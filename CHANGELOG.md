@@ -12,6 +12,114 @@ The format follows [Keep a Changelog](https://keepachangelog.com/) and this proj
 
 ### Fixed
 
+## [0.10.1] - 2026-12-11
+
+### Fixed
+
+This release is the outcome of a full-project code-quality audit: every module
+was reviewed, and the defects below were reproduced before the fix and are now
+covered by regression tests.
+
+- **The table grid mixed a type icon into the column name.** Every consumer
+  that read the header text — commit, sort, copy, the column manager, the saved
+  view profile — got `"Abc name"` instead of `name`, so the generated SQL
+  referenced a column that does not exist. All of them now go through one
+  identifier accessor, and saving a view profile no longer crashes.
+
+- **The SQL preview did not show what the commit would do.** The preview
+  planned the raw edit stack while the commit merged it first, so a preview of
+  two edits in one row showed one statement while the commit wrote two.
+
+- **The SQL editor executed twice after "stop",** and raised on every cursor
+  move and every repaint: `QTextEdit` was imported from `QtGui` (it lives in
+  `QtWidgets`), `selectedTexts()` was called on a `QPlainTextEdit` (which has
+  `selectedText`), and a `QTextBlock` was asked for a `boundingRect` it does
+  not have.
+
+- **SQL Server never ran `USE`, and ClickHouse batch writes never wrote.** The
+  `USE` statement was handed to a thread executor as if it were synchronous,
+  and the ClickHouse driver was given a whole `INSERT` statement where it
+  expects a table name — the error was then swallowed and reported as "0 rows
+  inserted".
+
+- **Restoring a backup crashed, and then deleted the backup.** The restore path
+  called the connector API wrongly (a `TypeError` on every restore), and the
+  "is this a temporary file?" test compared a normalised path against the raw
+  argument, so it always concluded the user's own backup was a temporary file.
+  Dumps are now written to a temporary file and moved into place atomically.
+
+- **Comparing PostgreSQL tables never worked — and reported "in sync".** The
+  PostgreSQL branch used MySQL's `%s` placeholders, so every metadata query
+  failed; the failure was swallowed into an empty result and the CLI printed
+  "✓ Tables are in sync!". A failed query is now an error, and the comparison
+  refuses tables without a primary key instead of matching them on the first
+  column (which merged rows and wrote wrong data).
+
+- **An incremental sync would delete the target's history.** The increment
+  filter was applied to the source only, so every historical row of the target
+  looked like a row to delete.
+
+- **Every MCP call failed.** The local configuration database was opened on the
+  importing thread while the MCP server runs its tools on a worker thread, so
+  SQLite refused every access ("SQLite objects created in a thread can only be
+  used in that same thread"). The store is now shared safely between threads.
+
+- **Closing the GUI hung the process.** An open connection keeps a non-daemon
+  worker thread alive (aiosqlite) and CPython joins those *before* running
+  atexit handlers, so the window closed and the process stayed alive. The
+  connection pool is now closed when the window closes and when the app exits.
+
+- **The AI agent's second tool call was always rejected.** The tool message
+  carried no `tool_call_id` and the assistant message carried no `tool_calls`,
+  so OpenAI-compatible endpoints answered 400 and the agent stopped after its
+  first tool call.
+
+- **The confirmation prompt could be walked straight past.** Only the first
+  statement of a script was classified and unknown statements were treated as
+  harmless, so `GRANT`, `LOAD DATA`, `CALL` and `SELECT 1; DROP TABLE users`
+  ran without a prompt. The whole script is classified now and anything that
+  cannot be proven read-only asks first — in the CLI and in the GUI editor too.
+
+- **Credentials leaked into logs.** `redis://:password@host`, passwords
+  containing `@`, JSON `"password"` fields and `access_token=` were not
+  redacted at all; the stored ciphertext is masked too now.
+
+- **MySQL and PostgreSQL ignored "Use SSL".** Both profiles sent the password
+  and every result set in clear text even with SSL ticked.
+
+- **A cell containing `[active]` disappeared from the CLI output.** Database
+  values were handed to Rich as markup, so they were swallowed as style tags.
+
+- **`data export --limit 10` wrote 1000 rows,** and the import/export wizard
+  opened with an empty database and table, so it could only ever fail. The
+  wizard now has a real "select database and table" step, pre-filled from the
+  object browser.
+
+- **The data transfer drove the GUI's event loop from its worker thread.**
+  asyncio loops belong to the thread that runs them, so a transfer and a query
+  at the same time could break the connection. The transfer now owns its own
+  event loop and its own connectors.
+
+- **Smaller ones, also fixed:** DuckDB dropped its bound parameters and
+  violated the connector contract; SQLite lost the rows of a `WITH` query or an
+  `INSERT ... RETURNING`; the SSH tunnel reported an `AttributeError` instead of
+  the real reason and only accepted RSA keys; MongoDB URIs did not encode
+  credentials; "Copy URI" lost the SSL flag, the charset and the timeout;
+  `ai config --api-key` never reached disk; `mysqldump` put the password on the
+  command line; the schema sync dropped tables in an order that broke foreign
+  keys and missed renamed indexes and changed column defaults.
+
+### Security
+
+- **Database and SSH passwords are encrypted at rest.** They were stored in
+  clear text in `connections.sqlite`, even though the project shipped a Fernet
+  helper for exactly this. Stored values now carry an `enc:v1:` marker, and
+  existing plain-text rows are migrated in place when the database is opened.
+  The key lives next to the database (`%APPDATA%/OpenNavicat/data/.machine_key`),
+  which protects against a copied configuration folder but not against someone
+  who already has access to your user account. The documentation now says so
+  instead of claiming the system keychain is used.
+
 ## [0.10.0] - 2026-11-23
 
 ### Added
