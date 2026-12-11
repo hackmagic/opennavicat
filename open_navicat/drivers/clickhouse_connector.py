@@ -28,7 +28,7 @@ except ImportError:  # pragma: no cover - exercised by the registry
     clickhouse_connect = None  # type: ignore[assignment]
 
 from open_navicat.drivers.base_connector import BaseConnector
-from open_navicat.errors import DriverNotFoundError
+from open_navicat.errors import ConnectionClosedError, DriverNotFoundError, NavicatError
 from open_navicat.models import (
     ColumnInfo,
     ColumnMeta,
@@ -295,15 +295,32 @@ class ClickHouseConnector(BaseConnector):
             return [tuple(row) for row in rs.result_rows]
 
     async def execute_many(self, sql: str, params_list: list[tuple]) -> int:
-        if self._client is None or not params_list:
+        """Run *sql* once per parameter set.
+
+        clickhouse-connect has no "executemany" primitive: ``insert()`` only
+        accepts an INSERT against a table, while ``command()`` takes a single
+        parameter set.  The statement is therefore sent once per parameter set
+        and the first failure aborts the batch, so a caller never sees a
+        successful return for a partially applied batch.
+
+        Parameters are bound by the driver itself -- a mapping uses the
+        ``%(name)s`` form, a sequence the ``%s`` form -- so values are never
+        concatenated into the statement here.
+        """
+        if not params_list:
             return 0
+        if self._client is None:
+            exc = ConnectionClosedError("ClickHouse connection is not open")
+            self._last_error = exc
+            raise exc
         try:
             async with self._lock:
-                await self._run(self._client.insert, sql, [list(p) for p in params_list])
+                for params in params_list:
+                    await self._run(self._client.command, sql, params)
             return len(params_list)
         except Exception as exc:
             self._last_error = exc
-            return 0
+            raise NavicatError.from_exception(exc) from exc
 
     async def fetch_page(
         self,
@@ -324,19 +341,31 @@ class ClickHouseConnector(BaseConnector):
         return await self.execute(sql)
 
     async def batch_insert(self, database: str, table: str, rows: list[dict]) -> int:
-        if not rows or self._client is None:
+        """Insert *rows* into ``database.table`` with a single request.
+
+        The driver takes the *table* plus the column names, not a finished
+        INSERT statement: ``insert()`` resolves the column types from the
+        table definition and builds the statement itself, so handing it the
+        whole ``INSERT INTO ...`` text would produce a ``DESCRIBE TABLE
+        INSERT INTO ...`` lookup and fail.
+        """
+        if not rows:
             return 0
+        if self._client is None:
+            exc = ConnectionClosedError("ClickHouse connection is not open")
+            self._last_error = exc
+            raise exc
         db, name = _split_qualified(table, database or "default")
         columns = list(rows[0].keys())
         data = [[r.get(c) for c in columns] for r in rows]
-        sql = f"INSERT INTO {_quote(db)}.{_quote(name)} ({', '.join(_quote(c) for c in columns)})"
+        quoted_table = f"{_quote(db)}.{_quote(name)}"
         try:
             async with self._lock:
-                await self._run(self._client.insert, sql, data)
+                await self._run(self._client.insert, quoted_table, data, column_names=columns)
             return len(rows)
         except Exception as exc:
             self._last_error = exc
-            return 0
+            raise NavicatError.from_exception(exc) from exc
 
     async def update_row(self, database: str, table: str, values: dict, where: dict) -> int:
         db, name = _split_qualified(table, database or "default")

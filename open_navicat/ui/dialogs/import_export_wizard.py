@@ -67,8 +67,173 @@ class FormatPage(QWizardPage):
         return self.FORMATS[self._group.checkedId()][0]
 
 
+class DatabaseTablePage(QWizardPage):
+    """Page 2: pick the database and the table.
+
+    The import wizard writes into the selected table, the export wizard
+    reads from it.  Both lists come from the live connector
+    (``list_databases`` / ``list_tables``); a listing failure is reported
+    on the page instead of leaving the combos silently empty.
+    """
+
+    def __init__(self, connection_id: str, is_import: bool = True, parent=None) -> None:
+        super().__init__(parent)
+        self._connection_id = connection_id
+        self._is_import = is_import
+        self._default_database = ""
+        self._default_table = ""
+        self._error = ""
+        self._loaded = False
+
+        self.setTitle(t("import_export.step_target"))
+        layout = QFormLayout(self)
+        self._db_combo = QComboBox(self)
+        self._table_combo = QComboBox(self)
+        self._status = QLabel(self)
+        self._status.setWordWrap(True)
+        if is_import:
+            db_label = t("import_export.label.target_database")
+            table_label = t("import_export.label.target_table")
+        else:
+            db_label = t("import_export.label.source_database")
+            table_label = t("import_export.label.source_table")
+        layout.addRow(db_label, self._db_combo)
+        layout.addRow(table_label, self._table_combo)
+        layout.addRow(self._status)
+        self._db_combo.currentTextChanged.connect(self._on_database_changed)
+
+    # ---- public API ----
+
+    def set_defaults(self, database: str, table: str) -> None:
+        """Pre-select ``database``/``table``.
+
+        Only a pre-fill: the user can still pick another database or table.
+        """
+        self._default_database = (database or "").strip()
+        self._default_table = (table or "").strip()
+        if self._db_combo.count():
+            self._select_database(self._default_database)
+
+    def refresh_databases(self) -> None:
+        """Reload the database list, then the tables of the selected one."""
+        self._error = ""
+        connector = connection_pool.get(self._connection_id)
+        if not connector:
+            self._set_error(t("import_export.msg.not_connected"))
+            return
+        try:
+            rows = _get_loop().run_until_complete(connector.list_databases())
+        except Exception as e:  # noqa: BLE001 - the page reports any failure
+            self._set_error(t("import_export.msg.load_databases_failed", error=str(e)))
+            return
+        names = [str(getattr(row, "name", row) or "") for row in (rows or [])]
+        names = [name for name in names if name]
+        self._db_combo.blockSignals(True)
+        try:
+            self._db_combo.clear()
+            self._db_combo.addItems(names)
+        finally:
+            self._db_combo.blockSignals(False)
+        if not names:
+            self._set_error(t("import_export.msg.no_databases"))
+            return
+        self._select_database(self._default_database)
+
+    def database(self) -> str:
+        return self._db_combo.currentText().strip()
+
+    def table(self) -> str:
+        return self._table_combo.currentText().strip()
+
+    def error_message(self) -> str:
+        """The reason the lists could not be filled, if any."""
+        return self._error
+
+    def isComplete(self) -> bool:
+        """The page is complete once a database and a table are selected.
+
+        A failed listing still lets the user continue: the reason is shown
+        on the page and repeated on the result page, so nobody is stuck.
+        """
+        if self._error:
+            return True
+        return bool(self.database()) and bool(self.table())
+
+    # ---- internals ----
+
+    def initializePage(self) -> None:
+        if not self._loaded:
+            self._loaded = True
+            self.refresh_databases()
+
+    def _on_database_changed(self, name: str) -> None:
+        if not name:
+            return
+        self._load_tables(name)
+
+    def _select_database(self, preferred: str) -> None:
+        """Select ``preferred`` when the connection offers it, else the first."""
+        index = self._db_combo.findText(preferred) if preferred else -1
+        self._db_combo.blockSignals(True)
+        try:
+            self._db_combo.setCurrentIndex(index if index >= 0 else 0)
+        finally:
+            self._db_combo.blockSignals(False)
+        self._load_tables(self._db_combo.currentText())
+
+    def _load_tables(self, database: str) -> None:
+        self._error = ""
+        self._status.setText("")
+        if not database:
+            return
+        connector = connection_pool.get(self._connection_id)
+        if not connector:
+            self._set_error(t("import_export.msg.not_connected"))
+            return
+        try:
+            rows = _get_loop().run_until_complete(connector.list_tables(database))
+        except Exception as e:  # noqa: BLE001 - the page reports any failure
+            self._set_error(t("import_export.msg.load_tables_failed", error=str(e)))
+            return
+        names = [str(row) for row in (rows or [])]
+        self._table_combo.blockSignals(True)
+        try:
+            self._table_combo.clear()
+            self._table_combo.addItems(names)
+        finally:
+            self._table_combo.blockSignals(False)
+        if not names:
+            self._set_error(t("import_export.msg.no_tables"))
+            return
+        if database == self._default_database and self._default_table:
+            index = self._match_index(names, self._default_table)
+            if index >= 0:
+                self._table_combo.setCurrentIndex(index)
+
+    @staticmethod
+    def _match_index(names: list[str], wanted: str) -> int:
+        """Index of ``wanted`` in ``names``, tolerating a schema prefix.
+
+        PostgreSQL lists tables as ``schema.table`` while the object browser
+        shows the bare table name, so the tail is compared as a fallback.
+        """
+        if not wanted:
+            return -1
+        if wanted in names:
+            return names.index(wanted)
+        tail = wanted.rpartition(".")[2]
+        for index, name in enumerate(names):
+            if name.rpartition(".")[2] == tail:
+                return index
+        return -1
+
+    def _set_error(self, message: str) -> None:
+        self._error = message
+        self._status.setText(message)
+
+
 class FilePage(QWizardPage):
-    """Page 2: select source/target file path."""
+    """Page 3: select source/target file path."""
 
     def __init__(self, is_import: bool) -> None:
         super().__init__()
@@ -86,10 +251,14 @@ class FilePage(QWizardPage):
         self.registerField("file_path*", self._path_input)
 
     def _browse(self) -> None:
+        data_label = t("import_export.filter.data_files")
+        all_label = t("common.filter.all_files")
         if self._is_import:
-            filter_str = "数据文件 (*.csv *.tsv *.json *.jsonl *.xlsx);;所有文件 (*)"
+            filter_str = f"{data_label} (*.csv *.tsv *.json *.jsonl *.xlsx);;{all_label} (*)"
         else:
-            filter_str = "数据文件 (*.csv *.tsv *.json *.md *.xlsx *.sql);;所有文件 (*)"
+            filter_str = (
+                f"{data_label} (*.csv *.tsv *.json *.md *.xlsx *.sql);;{all_label} (*)"
+            )
         if self._is_import:
             path, _ = QFileDialog.getOpenFileName(
                 self, t("import_export.import_file_dialog"), "", filter_str
@@ -106,7 +275,7 @@ class FilePage(QWizardPage):
 
 
 class OptionsPage(QWizardPage):
-    """Page 3: encoding, delimiter, header row, etc."""
+    """Page 4: encoding, delimiter, header row, etc."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -187,13 +356,18 @@ class ImportWizard(QWizard):
         self.setWindowTitle(t("import_export.wizard_title_import"))
         self.setMinimumSize(500, 400)
         self._format_page = FormatPage(is_import=True)
+        self._target_page = DatabaseTablePage(connection_id, is_import=True)
         self._file_page = FilePage(is_import=True)
         self._options_page = OptionsPage()
         self._confirm_page = ConfirmPage(is_import=True)
         self.addPage(self._format_page)
+        self.addPage(self._target_page)
         self.addPage(self._file_page)
         self.addPage(self._options_page)
         self.addPage(self._confirm_page)
+        # ``database``/``table`` only pre-fill the page; the user picks the
+        # real target there.
+        self._target_page.set_defaults(database, table)
 
     def accept(self) -> None:
         self._run_import()
@@ -216,6 +390,17 @@ class ImportWizard(QWizard):
         delim = self._options_page.delimiter() or None
         enc = self._options_page.encoding() or None
 
+        error = self._target_page.error_message()
+        if error:
+            self._confirm_page.set_result(f"{t('import_export.msg.import_failed')}: {error}")
+            return
+
+        database = self._target_page.database() or self._database
+        table = self._target_page.table() or self._table
+        if not database or not table:
+            self._confirm_page.set_result(t("import_export.msg.select_target"))
+            return
+
         connector = connection_pool.get(self._connection_id)
         if not connector:
             self._confirm_page.set_result(t("import_export.msg.not_connected"))
@@ -230,7 +415,7 @@ class ImportWizard(QWizard):
         )
         try:
             result = _get_loop().run_until_complete(
-                run_migration(connector, self._database, self._table, path, options=options)
+                run_migration(connector, database, table, path, options=options)
             )
         except ImportFileError as e:
             self._confirm_page.set_result(f"{t('import_export.msg.import_failed')}: {e}")
@@ -271,13 +456,18 @@ class ExportWizard(QWizard):
         self.setWindowTitle(t("import_export.wizard_title_export"))
         self.setMinimumSize(500, 400)
         self._format_page = FormatPage(is_import=False)
+        self._target_page = DatabaseTablePage(connection_id, is_import=False)
         self._file_page = FilePage(is_import=False)
         self._options_page = OptionsPage()
         self._confirm_page = ConfirmPage(is_import=False)
         self.addPage(self._format_page)
+        self.addPage(self._target_page)
         self.addPage(self._file_page)
         self.addPage(self._options_page)
         self.addPage(self._confirm_page)
+        # ``database``/``table`` only pre-fill the page; the user picks the
+        # real source there.
+        self._target_page.set_defaults(database, table)
 
     def accept(self) -> None:
         self._run_export()
@@ -299,6 +489,17 @@ class ExportWizard(QWizard):
         has_header = self._options_page.has_header()
         batch_size = max(1, self._options_page.batch_size())
 
+        error = self._target_page.error_message()
+        if error:
+            self._confirm_page.set_result(f"{t('import_export.msg.export_failed')}: {error}")
+            return
+
+        database = self._target_page.database() or self._database
+        table = self._target_page.table() or self._table
+        if not database or not table:
+            self._confirm_page.set_result(t("import_export.msg.select_target"))
+            return
+
         connector = connection_pool.get(self._connection_id)
         if not connector:
             self._confirm_page.set_result(t("import_export.msg.not_connected"))
@@ -314,7 +515,7 @@ class ExportWizard(QWizard):
 
         info = getattr(connector, "_info", None)
         engine = getattr(info, "engine", "mysql") if info else "mysql"
-        ref = quote_qualified(self._table, engine, self._database)
+        ref = quote_qualified(table, engine, database)
         header: list[str] = []
 
         def _pages():
@@ -344,7 +545,7 @@ class ExportWizard(QWizard):
                 return
             out_header = list(header) if has_header else []
             written = export_rows(
-                path, out_header, itertools.chain([first], pages), kind, table=self._table
+                path, out_header, itertools.chain([first], pages), kind, table=table
             )
             if not written:
                 self._confirm_page.set_result(t("import_export.msg.no_data"))

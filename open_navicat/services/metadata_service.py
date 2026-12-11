@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from typing import Any, Optional
 
@@ -124,7 +125,15 @@ class MetadataService:
         q = '"' if engine == "postgresql" else "`"
         return f"{q}{name}{q}"
 
-    def get_create_table_sql(self, connection_id: str, database: str, table: str) -> str:
+    def get_create_table_sql(
+        self,
+        connection_id: str,
+        database: str,
+        table: str,
+        *,
+        connector: BaseConnector | None = None,
+        loop: asyncio.AbstractEventLoop | None = None,
+    ) -> str:
         """The CREATE TABLE statement for ``table``, engine-appropriate.
 
         The PostgreSQL branch used ``pg_get_tabledef``, which is a pgAdmin
@@ -133,18 +142,23 @@ class MetadataService:
         placeholder, so "copy DDL" was dead on PostgreSQL. Delegate to the real
         ``pg_dump`` binary (schema-only, single table, no owner/privileges noise)
         and rebuild the statement from the catalog when it is not on PATH.
+
+        ``connector`` and ``loop`` let a caller that owns its own event loop
+        (the data-transfer worker) use this without borrowing the pool's
+        connector and loop, which belong to another thread.
         """
-        connector = self._connector(connection_id)
-        if not connector:
+        conn = connector if connector is not None else self._connector(connection_id)
+        if not conn:
             return ""
-        engine = self._engine_of(connector)
+        run_loop = loop if loop is not None else _pool_loop()
+        engine = self._engine_of(conn)
         if engine == "postgresql":
-            dumped = self._pg_dump_table(connector, database, table)
+            dumped = self._pg_dump_table(conn, database, table)
             if dumped:
                 return dumped
-            return self._pg_rebuild_ddl(connector, database, table)
-        result = _pool_loop().run_until_complete(
-            connector.execute(f"SHOW CREATE TABLE `{database}`.`{table}`")
+            return self._pg_rebuild_ddl(conn, database, table, loop=run_loop)
+        result = run_loop.run_until_complete(
+            conn.execute(f"SHOW CREATE TABLE `{database}`.`{table}`")
         )
         if result.success and result.rows and len(result.rows[0]) > 1:
             return result.rows[0][1]
@@ -246,7 +260,14 @@ class MetadataService:
         ]
         return "\n".join(kept).strip()
 
-    def _pg_rebuild_ddl(self, connector, database: str, table: str) -> str:
+    def _pg_rebuild_ddl(
+        self,
+        connector,
+        database: str,
+        table: str,
+        *,
+        loop: asyncio.AbstractEventLoop | None = None,
+    ) -> str:
         """Rebuild a ``CREATE TABLE`` from catalog metadata, without pg_dump.
 
         This is the path a packaged build actually takes: the frozen binary
@@ -259,8 +280,9 @@ class MetadataService:
         Everything here is read from ``TableInfo``, which the connector fills
         from the catalogs, so no external process is involved.
         """
+        run_loop = loop if loop is not None else _pool_loop()
         try:
-            info = _pool_loop().run_until_complete(
+            info = run_loop.run_until_complete(
                 connector.get_table_info(database, table)
             )
         except Exception:  # noqa: BLE001 - DDL reconstruction is best effort

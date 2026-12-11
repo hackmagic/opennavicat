@@ -211,6 +211,21 @@ def get_spec(engine: str) -> DriverSpec:
     return spec
 
 
+def _install_hint(spec: DriverSpec) -> str:
+    """The command that makes ``spec``'s driver available.
+
+    Optional engines ship as a pip extra; the others are base dependencies,
+    so their package is named directly.  SQLite imports ``aiosqlite`` at
+    module level, so a broken install still has to say what to install
+    instead of ending in an empty "install it with: ".
+    """
+    if spec.install_hint:
+        return spec.install_hint
+    if spec.package:
+        return f"pip install {spec.package}"
+    return ""
+
+
 @lru_cache(maxsize=None)
 def get_connector_class(engine: str) -> type["BaseConnector"]:
     """Import and return the connector class for ``engine``.
@@ -224,7 +239,7 @@ def get_connector_class(engine: str) -> type["BaseConnector"]:
     except ImportError as exc:
         raise DriverNotFoundError(
             f"{spec.display_name} driver is not installed ({spec.engine}); "
-            f"install it with: {spec.install_hint}",
+            f"install it with: {_install_hint(spec)}",
             code=ERR_DRIVER_MISSING,
             from_exc=exc,
         ) from exc

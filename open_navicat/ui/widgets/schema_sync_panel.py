@@ -285,6 +285,16 @@ class SchemaSyncPanel(QWidget):
                         "DROP INDEX",
                     ]).setForeground(0, _DiffColors.REMOVE)
 
+                # A primary key is dropped as a constraint, not as an index.
+                if td.removed_primary_index:
+                    QTreeWidgetItem(table_item, [
+                        t(
+                            "schema_sync.diff_label.removed_primary_key",
+                            name=td.removed_primary_index,
+                        ),
+                        "DROP PRIMARY KEY",
+                    ]).setForeground(0, _DiffColors.REMOVE)
+
                 for fk in td.added_foreign_keys:
                     QTreeWidgetItem(table_item, [
                         t("schema_sync.diff_label.added_foreign_key", name=fk.name, column=fk.column, ref_table=fk.ref_table, ref_column=fk.ref_column),

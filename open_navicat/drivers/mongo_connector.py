@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from typing import Any
+from urllib.parse import quote
 
 from open_navicat.drivers.base_connector import BaseConnector
 from open_navicat.errors import DriverNotFoundError
@@ -18,6 +19,23 @@ from open_navicat.models import (
 )
 
 # ponytail: motor is optional — import guarded, fails at connect() if missing
+
+
+def build_mongo_uri(info: ConnectionInfo) -> str:
+    """Build the MongoDB connection URI for ``info``.
+
+    The credentials are percent-encoded: the MongoDB URI spec reserves
+    ``@ : / ? # [ ]`` inside the userinfo section, so a password such as
+    ``p@ss:word`` would otherwise cut the URI in half and make the
+    connection fail for a reason that has nothing to do with the server.
+    """
+    auth = ""
+    if info.user or info.password:
+        user = quote(info.user or "", safe="")
+        password = quote(info.password or "", safe="")
+        auth = f"{user}:{password}@"
+    db_part = quote(info.database or "", safe="")
+    return f"mongodb://{auth}{info.host}:{info.port}/{db_part}"
 
 
 def _python_type_to_str(val: Any) -> str:
@@ -56,11 +74,7 @@ class MongoConnector(BaseConnector):
                 from_exc=exc,
             ) from exc
         try:
-            auth = ""
-            if self._info.user:
-                auth = f"{self._info.user}:{self._info.password}@"
-            db_part = self._info.database or ""
-            uri = f"mongodb://{auth}{self._info.host}:{self._info.port}/{db_part}"
+            uri = build_mongo_uri(self._info)
             self._client = _motor.AsyncIOMotorClient(
                 uri,
                 serverSelectionTimeoutMS=self._info.connect_timeout * 1000,

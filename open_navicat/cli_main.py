@@ -31,13 +31,9 @@ def _close_open_connections() -> None:
     *before* running atexit handlers, so a plain ``atexit`` hook never gets a
     chance to close them — this must run from a ``finally`` in ``main``.
     """
-    try:
-        from open_navicat.dal.connection_pool import connection_pool
+    from open_navicat.dal.connection_pool import close_open_connections
 
-        if connection_pool.active_connections:
-            connection_pool.close_all()
-    except Exception:  # noqa: BLE001 - teardown must never mask the real exit code
-        pass
+    close_open_connections()
 
 
 def main() -> None:

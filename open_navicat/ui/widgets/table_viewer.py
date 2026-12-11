@@ -722,10 +722,9 @@ class TableViewerWidget(QWidget):
 
     def _on_header_clicked(self, col: int) -> None:
         """Toggle sort by column."""
-        header = self._table_widget.horizontalHeaderItem(col)
-        if not header:
+        col_name = self._column_name_at(col)
+        if not col_name:
             return
-        col_name = header.text()
         if self._order_by == col_name:
             self._order_dir = "DESC" if self._order_dir == "ASC" else "ASC"
         else:
@@ -745,6 +744,19 @@ class TableViewerWidget(QWidget):
     def _quote(self, name: str) -> str:
         """Quote an identifier for the current engine."""
         return quote_identifier(name, self._engine())
+
+    def _column_name_at(self, col: int) -> str:
+        """The clean column name behind a logical column index.
+
+        Header items carry a display-only type icon (``"Abc name"``, ``"# id"``),
+        so reading ``horizontalHeaderItem(col).text()`` as an identifier produces
+        invalid SQL.  ``_loaded_column_names`` is the authoritative list; the
+        header text is only a fallback for columns rendered outside ``_render``.
+        """
+        if 0 <= col < len(self._loaded_column_names):
+            return self._loaded_column_names[col]
+        header = self._table_widget.horizontalHeaderItem(col)
+        return header.text() if header else ""
 
     def _table_ref(self) -> str:
         """The `db`.`table` reference for the current engine."""
@@ -869,7 +881,9 @@ class TableViewerWidget(QWidget):
             col_types = self._fetch_column_types()
 
             self._table_widget.setColumnCount(len(cols))
-            # Add type icons to headers
+            # Add type icons to headers.  The icon is display-only: anything that
+            # needs an identifier must go through ``_column_name_at`` rather than
+            # reading the header item's text.
             headers = []
             for c in cols:
                 dtype = col_types.get(c, "")
@@ -1197,7 +1211,7 @@ class TableViewerWidget(QWidget):
             return
 
         new_value = item.text()
-        col_name = self._table_widget.horizontalHeaderItem(col).text()
+        col_name = self._column_name_at(col)
         if not col_name:
             return
 
@@ -1296,8 +1310,12 @@ class TableViewerWidget(QWidget):
 
         Read-only text: values are inlined and escaped so the user can see the
         effect.  Execution always goes through bound parameters, never this.
+
+        The preview must show exactly what :meth:`_commit_batch` will run, so it
+        merges the edit stack the same way; without that, edits to two columns of
+        one row previewed only the last one while the commit wrote both.
         """
-        previews = plan_changes(self._pending_changes(), self._engine())
+        previews = plan_changes(merge_cell_edits(self._pending_changes()), self._engine())
         if not previews:
             return ""
         return "\n\n".join(p.sql_with_values for p in previews)
@@ -1617,7 +1635,7 @@ class TableViewerWidget(QWidget):
             self,
             t("table_viewer.import"),
             "",
-            "CSV 文件 (*.csv);;Excel 文件 (*.xlsx);;所有文件 (*)",
+            f"{t('common.filter.csv')};;{t('common.filter.excel')};;{t('common.filter.all_files')}",
         )
         if not path:
             return
@@ -1786,18 +1804,16 @@ class TableViewerWidget(QWidget):
             return
 
         # Get current column order
-        headers = [
-            self._table.horizontalHeaderItem(i).text() for i in range(self._table.columnCount())
-        ]
+        headers = [self._column_name_at(i) for i in range(self._table_widget.columnCount())]
 
-        # Get current sort
-        sort_col = self._table.horizontalHeader().sortIndicatorSection()
-        sort_order = (
-            "asc"
-            if self._table.horizontalHeader().sortIndicatorOrder() == Qt.SortOrder.AscendingOrder
-            else "desc"
+        # Get current sort.  Sorting is server-side (``_order_by`` / ``_order_dir``);
+        # the header indicator is a client-side artefact and would only describe
+        # the page that happened to be on screen.
+        sort = (
+            [{"column": self._order_by, "order": self._order_dir.lower()}]
+            if self._order_by
+            else []
         )
-        sort = [{"column": headers[sort_col], "order": sort_order}] if sort_col >= 0 else []
 
         # Get current filter
         filter_sql = (
@@ -1810,7 +1826,7 @@ class TableViewerWidget(QWidget):
             "name": name.strip(),
             "conn_id": self._connection_id,
             "database": self._database,
-            "table": self._table_name,
+            "table": self._table,
             "columns": headers,
             "sort": sort,
             "filter": filter_sql,
@@ -1827,7 +1843,7 @@ class TableViewerWidget(QWidget):
         """Load a saved view profile."""
         from open_navicat.dal.local_config import local_db
 
-        table_ref = f"{self._connection_id}/{self._database}/{self._table_name}"
+        table_ref = f"{self._connection_id}/{self._database}/{self._table}"
         profiles = local_db.list_profiles(table_ref)
 
         if not profiles:
@@ -1863,17 +1879,11 @@ class TableViewerWidget(QWidget):
         if profile.get("sort"):
             sort_info = profile["sort"][0]
             col_name = sort_info.get("column", "")
-            headers = [
-                self._table.horizontalHeaderItem(i).text() for i in range(self._table.columnCount())
-            ]
-            if col_name in headers:
-                col_idx = headers.index(col_name)
-                order = (
-                    Qt.SortOrder.AscendingOrder
-                    if sort_info.get("order") == "asc"
-                    else Qt.SortOrder.DescendingOrder
+            if col_name in self._loaded_column_names:
+                direction = (
+                    "DESC" if str(sort_info.get("order", "asc")).lower() == "desc" else "ASC"
                 )
-                self._table.sortByColumn(col_idx, order)
+                self._apply_sort(col_name, direction)
 
     def _commit_transaction(self) -> None:
         connector = connection_pool.get(self._connection_id)
@@ -2103,10 +2113,9 @@ class TableViewerWidget(QWidget):
 
         menu = QMenu(self)
         for i in range(self._table_widget.columnCount()):
-            h = self._table_widget.horizontalHeaderItem(i)
-            if not h:
+            col_name = self._column_name_at(i)
+            if not col_name:
                 continue
-            col_name = h.text()
             asc_act = menu.addAction(f"↑ {col_name} ASC")
             asc_act.triggered.connect(lambda checked, c=col_name: self._apply_sort(c, "ASC"))
             desc_act = menu.addAction(f"↓ {col_name} DESC")
@@ -2127,10 +2136,10 @@ class TableViewerWidget(QWidget):
         menu = QMenu(self)
         actions = []
         for i in range(self._table_widget.columnCount()):
-            h = self._table_widget.horizontalHeaderItem(i)
-            if not h:
+            col_name = self._column_name_at(i)
+            if not col_name:
                 continue
-            act = menu.addAction(h.text())
+            act = menu.addAction(col_name)
             act.setCheckable(True)
             act.setChecked(not self._table_widget.isColumnHidden(i))
             actions.append((i, act))
@@ -2396,7 +2405,9 @@ class TableViewerWidget(QWidget):
         col = self._table_widget.horizontalHeader().logicalIndexAt(pos)
         if col < 0:
             return
-        col_name = self._table_widget.horizontalHeaderItem(col).text()
+        col_name = self._column_name_at(col)
+        if not col_name:
+            return
         engine = self._engine()
         menu = QMenu(self)
         menu.addAction(t("context.column_name", name=col_name)).setEnabled(False)
@@ -2501,8 +2512,7 @@ class TableViewerWidget(QWidget):
         """Reorder the grid columns so pinned ones lead."""
         header = self._table_widget.horizontalHeader()
         current = [
-            self._table_widget.horizontalHeaderItem(i).text()
-            for i in range(self._table_widget.columnCount())
+            self._column_name_at(i) for i in range(self._table_widget.columnCount())
         ]
         if not current:
             return
@@ -2529,8 +2539,7 @@ class TableViewerWidget(QWidget):
 
     def _selected_rows_data(self) -> list[dict[str, str]]:
         headers = [
-            self._table_widget.horizontalHeaderItem(c).text()
-            for c in range(self._table_widget.columnCount())
+            self._column_name_at(c) for c in range(self._table_widget.columnCount())
         ]
         rows = set()
         data = []
@@ -2610,7 +2619,7 @@ class TableViewerWidget(QWidget):
 
     def _copy_all_csv(self) -> None:
         tw = self._table_widget
-        rows = [",".join(f'"{tw.horizontalHeaderItem(c).text()}"' for c in range(tw.columnCount()))]
+        rows = [",".join(f'"{self._column_name_at(c)}"' for c in range(tw.columnCount()))]
         for r in range(tw.rowCount()):
             vals = []
             for c in range(tw.columnCount()):

@@ -12,7 +12,7 @@ from typing import Optional
 from open_navicat.models.table_schema import ColumnInfo, ForeignKeyInfo, IndexInfo, TableInfo
 from open_navicat.services.metadata_service import metadata_service
 from open_navicat.sql.plan import Plan, plan_from_statements
-from open_navicat.sql.quoting import quote_identifier
+from open_navicat.sql.quoting import normalize_engine, quote_identifier
 from open_navicat.sql.schema_diff import (
     _add_index_statements,
     _drop_index_statement,
@@ -68,6 +68,9 @@ class TableDiff:
     modified_columns: list[ColumnDiff] = field(default_factory=list)
     added_indexes: list[IndexInfo] = field(default_factory=list)
     removed_indexes: list[str] = field(default_factory=list)
+    #: Name of a primary key that has to be dropped as a *constraint*: MySQL
+    #: has no ``DROP INDEX `PRIMARY```.
+    removed_primary_index: str = ""
     added_foreign_keys: list[ForeignKeyInfo] = field(default_factory=list)
     removed_foreign_keys: list[str] = field(default_factory=list)
 
@@ -95,6 +98,7 @@ class SyncDiff:
                 + len(td.modified_columns)
                 + len(td.added_indexes)
                 + len(td.removed_indexes)
+                + (1 if td.removed_primary_index else 0)
                 + len(td.added_foreign_keys)
                 + len(td.removed_foreign_keys)
             )
@@ -103,6 +107,45 @@ class SyncDiff:
     @property
     def has_changes(self) -> bool:
         return self.total_changes > 0
+
+
+# ── Comparison helpers ────────────────────────────────────────────────────
+
+
+def _index_signature(index: IndexInfo) -> tuple[tuple[str, ...], bool]:
+    """What makes an index what it is: its columns and its uniqueness.
+
+    The name is *not* part of it -- two indexes may share a name only by
+    being the same index, and the name alone says nothing about the columns
+    the index covers.
+    """
+    return (tuple(index.columns), bool(index.is_unique))
+
+
+def _default_signature(value: object) -> str:
+    """Comparable form of a column default.
+
+    ``None``, ``""`` and ``"NULL"`` all mean "no default" and compare equal;
+    every other default is compared as the trimmed text the server reported.
+    """
+    if value is None:
+        return ""
+    text = str(value).strip()
+    if text.upper() == "NULL":
+        return ""
+    return text
+
+
+def _drop_primary_key_statement(ref: str, index_name: str, engine: str) -> str:
+    """Drop the primary key of a table.
+
+    MySQL has no ``DROP INDEX `PRIMARY``` -- the primary key is dropped as a
+    constraint.  Every other engine drops the index that backs it, which
+    takes the constraint with it.
+    """
+    if normalize_engine(engine) in ("mysql", "mariadb"):
+        return f"ALTER TABLE {ref} DROP PRIMARY KEY;"
+    return _drop_index_statement(ref, index_name, engine)
 
 
 # ── Sync Engine ───────────────────────────────────────────────────────────
@@ -145,9 +188,13 @@ class SyncEngine:
                 if td is not None:
                     diff.modified_tables.append(td)
 
-        # Record what the target's surviving tables point at, so a later drop can
-        # be ordered without re-reading the schema.
-        for name in sorted(tgt_tables & src_tables):
+        # Record what the target's tables point at, so a later drop can be
+        # ordered without re-reading the schema.  Removed tables need this
+        # too: two tables that are both dropped may reference each other, and
+        # the child has to go first -- dropping the parent first fails with
+        # "Cannot drop table ... referenced by a foreign key constraint" and
+        # leaves the target half-synchronised.
+        for name in sorted(tgt_tables):
             info = metadata_service.get_table_info(tcid, target_db, name)
             if info and info.foreign_keys:
                 diff.target_references[name] = {fk.ref_table for fk in info.foreign_keys}
@@ -183,18 +230,40 @@ class SyncEngine:
                         new_type=sc.data_type,
                         old_nullable=tc.nullable,
                         new_nullable=sc.nullable,
+                        old_default=_default_signature(tc.default),
+                        new_default=_default_signature(sc.default),
                         source_column=sc,
                     )
                 )
 
-        # Indexes
+        # Indexes.  A same-named index whose *columns* (or uniqueness) changed
+        # is a different index: comparing by name alone reported "no change"
+        # for ``idx_a(email)`` -> ``idx_a(name)``, so the sync script never
+        # fixed the index and the comparison claimed the schemas were equal.
         src_idx = {i.name: i for i in src.indexes}
         tgt_idx = {i.name: i for i in tgt.indexes}
-        src_idx_names = set(src_idx.keys())
-        tgt_idx_names = set(tgt_idx.keys())
-        for name in sorted(src_idx_names - tgt_idx_names):
+        shared = src_idx.keys() & tgt_idx.keys()
+        redefined = [
+            name
+            for name in sorted(shared)
+            if _index_signature(src_idx[name]) != _index_signature(tgt_idx[name])
+        ]
+        for name in redefined:
+            # The old definition has to be dropped before the new one can be
+            # created -- the name is the same.
             td.added_indexes.append(src_idx[name])
-        td.removed_indexes = sorted(tgt_idx_names - src_idx_names)
+            if tgt_idx[name].is_primary:
+                td.removed_primary_index = name
+            else:
+                td.removed_indexes.append(name)
+        for name in sorted(src_idx.keys() - tgt_idx.keys()):
+            td.added_indexes.append(src_idx[name])
+        for name in sorted(tgt_idx.keys() - src_idx.keys()):
+            if tgt_idx[name].is_primary:
+                td.removed_primary_index = name
+            else:
+                td.removed_indexes.append(name)
+        td.removed_indexes.sort()
 
         # Foreign keys
         src_fk = {f.name: f for f in src.foreign_keys}
@@ -212,6 +281,7 @@ class SyncEngine:
             and not td.modified_columns
             and not td.added_indexes
             and not td.removed_indexes
+            and not td.removed_primary_index
             and not td.added_foreign_keys
             and not td.removed_foreign_keys
         ):
@@ -235,6 +305,10 @@ class SyncEngine:
         if a.numeric_precision != b.numeric_precision:
             return True
         if a.numeric_scale != b.numeric_scale:
+            return True
+        # A changed DEFAULT is a changed column: without this the
+        # comparison called two columns with different defaults equal.
+        if _default_signature(a.default) != _default_signature(b.default):
             return True
         return False
 
@@ -310,10 +384,16 @@ class SyncEngine:
                         _modify_column_statement(ref, column_diff.column_name, source, engine)
                     )
 
-            for index in td.added_indexes:
-                statements.extend(_add_index_statements(ref, index, engine))
             for index_name in td.removed_indexes:
                 statements.append(_drop_index_statement(ref, index_name, engine))
+            # A redefined index is dropped and re-created under the same name,
+            # so the DROP has to come first.
+            if td.removed_primary_index:
+                statements.append(
+                    _drop_primary_key_statement(ref, td.removed_primary_index, engine)
+                )
+            for index in td.added_indexes:
+                statements.extend(_add_index_statements(ref, index, engine))
 
             add_kw, drop_kw = _fk_clauses(engine)
             for fk in td.added_foreign_keys:

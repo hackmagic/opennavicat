@@ -218,6 +218,11 @@ _OUTFILE = re.compile(r"\binto\s+(outfile|dumpfile)\b", re.IGNORECASE)
 _GLOBAL_MUTATION = re.compile(r"\b(set\s+global|alter\s+system)\b", re.IGNORECASE)
 _WHERE = re.compile(r"\bwhere\b", re.IGNORECASE)
 _DML_IN_CTE = re.compile(r"\b(insert|update|delete|merge)\b", re.IGNORECASE)
+#: A statement that really starts a write, so a column merely *named* ``update``
+#: is not mistaken for one.
+_CTE_DML = re.compile(
+    r"\b(delete\s+from|insert\s+into|merge\s+into|update\s+[`\"\[\w])", re.IGNORECASE
+)
 _EXECUTABLE_DDL = re.compile(
     r"create\s+(?:or\s+replace\s+)?(?:function|procedure|trigger|rule|event)\b", re.IGNORECASE
 )
@@ -369,6 +374,33 @@ def _worst(risks: list[str]) -> str:
     return max(risks, key=lambda risk: RISK_ORDER[risk]) if risks else RISK_READ
 
 
+def _cte_dml_statements(probe: str) -> list[tuple[str, bool]]:
+    """Every data-modifying statement hidden behind a ``WITH`` prefix.
+
+    ``WITH d AS (DELETE FROM users RETURNING *) SELECT * FROM d`` deletes every
+    row while the leading verb reads as ``WITH``.  Each write is therefore rated
+    on its own text, bounded by the parenthesis group it sits in, so an
+    unqualified ``DELETE`` inside a CTE is high-risk exactly like a bare one.
+    """
+    found: list[tuple[str, bool]] = []
+    for match in _CTE_DML.finditer(probe):
+        verb = match.group(1).split()[0].upper()
+        depth = probe.count("(", 0, match.start()) - probe.count(")", 0, match.start())
+        end = len(probe)
+        for index in range(match.end(), len(probe)):
+            char = probe[index]
+            if char == "(":
+                depth += 1
+            elif char == ")":
+                depth -= 1
+                if depth < 0:
+                    end = index
+                    break
+        segment = probe[match.end():end]
+        found.append((verb, bool(_WHERE.search(segment))))
+    return found
+
+
 def classify_statement(sql: str) -> Statement:
     """Rate a single statement as read / write / high-risk."""
     body = _strip_comments(sql).strip().rstrip(";").strip()
@@ -415,6 +447,14 @@ def classify_statement(sql: str) -> Statement:
     if verb == "WITH" and _DML_IN_CTE.search(probe):
         risk = _escalate(risk, RISK_WRITE)
         reasons.append("common table expression ends in a data-modifying statement")
+        for dml_verb, dml_qualified in _cte_dml_statements(probe):
+            if dml_verb in ("UPDATE", "DELETE"):
+                qualified = dml_qualified if qualified is None else (qualified and dml_qualified)
+                if not dml_qualified:
+                    risk = _escalate(risk, RISK_HIGH)
+                    reasons.append(
+                        f"{dml_verb} inside a CTE without a WHERE clause touches every row"
+                    )
     if verb == "EXPLAIN" and _ANALYZE_WORD.search(probe):
         inner = _EXPLAIN_PREFIX.sub("", body, count=1)
         if inner and _leading_verb(inner) != "EXPLAIN":

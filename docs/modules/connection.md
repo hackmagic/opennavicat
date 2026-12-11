@@ -96,14 +96,14 @@ CREATE TABLE connections (
     host TEXT NOT NULL DEFAULT '127.0.0.1',
     port INTEGER NOT NULL DEFAULT 3306,
     user TEXT NOT NULL DEFAULT 'root',
-    password TEXT DEFAULT '',          -- AES-GCM 加密
+    password TEXT DEFAULT '',          -- Fernet 密文，前缀 enc:v1:
     database TEXT DEFAULT '',
     charset TEXT DEFAULT 'utf8mb4',
     use_ssh INTEGER DEFAULT 0,
     ssh_host TEXT DEFAULT '',
     ssh_port INTEGER DEFAULT 22,
     ssh_user TEXT DEFAULT '',
-    ssh_password TEXT DEFAULT '',
+    ssh_password TEXT DEFAULT '',      -- Fernet 密文，前缀 enc:v1:
     ssh_key_file TEXT DEFAULT '',
     use_ssl INTEGER DEFAULT 0,
     ssl_ca TEXT DEFAULT '',

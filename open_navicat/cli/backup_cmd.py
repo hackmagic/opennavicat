@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import subprocess
+
 import typer
 from rich.console import Console
 from rich.panel import Panel
 
+from open_navicat.errors import NavicatError
 from open_navicat.services.connection_manager import connection_manager
 from open_navicat.utils.output_formatter import format_output
 
@@ -59,11 +62,17 @@ def backup_database(
     try:
         record = backup_service.create_backup(info, database, output or None, compress)
         console.print(f"[green]✓ Backup completed: {record.file_name} ({record.size_human})[/green]")
+    except NavicatError as e:
+        console.print(f"[red]{e.render()}[/red]")
+        raise typer.Exit(1)
     except FileNotFoundError as e:
         console.print(f"[red]{e}[/red]")
         raise typer.Exit(1)
     except RuntimeError as e:
         console.print(f"[red]{e}[/red]")
+        raise typer.Exit(1)
+    except subprocess.TimeoutExpired as e:
+        console.print(f"[red]Backup timed out: {e}[/red]")
         raise typer.Exit(1)
 
 
@@ -84,11 +93,17 @@ def restore_database(
     try:
         backup_service.restore_backup(info, database, input_file, create_db)
         console.print(f"[green]✓ Database '{database}' restored from {input_file}[/green]")
+    except NavicatError as e:
+        console.print(f"[red]{e.render()}[/red]")
+        raise typer.Exit(1)
     except FileNotFoundError as e:
         console.print(f"[red]{e}[/red]")
         raise typer.Exit(1)
     except RuntimeError as e:
         console.print(f"[red]{e}[/red]")
+        raise typer.Exit(1)
+    except subprocess.TimeoutExpired as e:
+        console.print(f"[red]Restore timed out: {e}[/red]")
         raise typer.Exit(1)
 
 

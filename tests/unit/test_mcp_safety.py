@@ -121,6 +121,27 @@ class TestClassificationEdges:
         sql = "WITH c AS (SELECT id FROM t) DELETE FROM logs WHERE id IN (SELECT id FROM c)"
         assert s.analyze(sql).risk == s.RISK_WRITE
 
+    @pytest.mark.parametrize(
+        "sql",
+        [
+            "WITH d AS (DELETE FROM users RETURNING *) SELECT * FROM d",
+            "WITH c AS (SELECT 1) UPDATE users SET active = false",
+            "WITH d AS (UPDATE users SET active = false RETURNING *) SELECT * FROM d",
+        ],
+    )
+    def test_unqualified_write_inside_a_cte_is_high_risk(self, sql: str) -> None:
+        """A ``WITH`` prefix must not launder an unbounded UPDATE/DELETE."""
+        analysis = s.analyze(sql)
+        assert analysis.risk == s.RISK_HIGH
+        assert any("without a WHERE clause" in reason for reason in analysis.reasons)
+
+    def test_qualified_write_inside_a_cte_stays_write(self) -> None:
+        sql = "WITH d AS (DELETE FROM users WHERE id = 7 RETURNING *) SELECT * FROM d"
+        assert s.analyze(sql).risk == s.RISK_WRITE
+
+    def test_column_named_update_is_not_a_write(self) -> None:
+        assert s.analyze("SELECT update FROM audit").risk == s.RISK_READ
+
     def test_explain_analyze_inherits_the_inner_statement(self) -> None:
         assert s.analyze("EXPLAIN ANALYZE SELECT 1").risk == s.RISK_READ
         assert s.analyze("EXPLAIN ANALYZE DELETE FROM logs WHERE id = 1").risk == s.RISK_WRITE

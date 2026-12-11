@@ -75,6 +75,12 @@ ERR_PLUGIN_VERSION_INCOMPATIBLE = "ONV-PLG-005"
 ERR_PLUGIN_PACKAGE_MALFORMED = "ONV-PLG-006"
 ERR_PLUGIN_DEPENDENCY_CONFLICT = "ONV-PLG-007"
 ERR_CONFIG_INVALID = "ONV-CFG-001"
+#: A password stored in the local configuration database could not be decrypted.
+ERR_PASSWORD_DECRYPT_FAILED = "ONV-CFG-002"
+#: A password could not be encrypted for the local configuration database.
+ERR_PASSWORD_ENCRYPT_FAILED = "ONV-CFG-003"
+#: Legacy plaintext passwords could not be migrated to encrypted storage.
+ERR_PASSWORD_MIGRATION_FAILED = "ONV-CFG-004"
 #: The operation was refused by an access policy (MCP tiers, read-only mode).
 ERR_POLICY_DENIED = "ONV-SEC-001"
 
@@ -99,34 +105,68 @@ ERROR_CATALOG: dict[str, str] = {
     ERR_PLUGIN_PACKAGE_MALFORMED: "the plugin package is malformed",
     ERR_PLUGIN_DEPENDENCY_CONFLICT: "the plugin conflicts with an installed plugin",
     ERR_CONFIG_INVALID: "configuration value is invalid",
+    ERR_PASSWORD_DECRYPT_FAILED: "a stored password could not be decrypted",
+    ERR_PASSWORD_ENCRYPT_FAILED: "a password could not be encrypted for local storage",
+    ERR_PASSWORD_MIGRATION_FAILED: (
+        "legacy plaintext passwords could not be migrated to encrypted storage"
+    ),
     ERR_POLICY_DENIED: "the operation is not permitted by the current access policy",
 }
 
 # ---- redaction -----------------------------------------------------------
 
-_REDACT_TOKEN = re.compile(
-    r"(?i)\b(password|passwd|pwd|token|secret|api[_-]?key)\b(\s*[:=]\s*)(['\"]?)(\S+?)\3(?=\s|$|,)"
+# Key names that carry a secret.  An optional single ``prefix_`` segment is
+# allowed so ``access_token`` / ``client_secret`` / ``refresh_token`` are
+# covered, while ``max_tokens`` is not (``token`` must end on a word
+# boundary).  ``auth`` matches a bare ``auth=`` pair only, not ``Authorization``
+# (no boundary after ``auth``), which stays with the bearer rule below.
+_REDACT_KEY = (
+    r"(?:[a-z]+[_-])?"
+    r"(?:password|passwd|pwd|passphrase|secret|token|"
+    r"api[_-]?key|apikey|private[_-]?key|access[_-]?key|secret[_-]?key|auth)"
 )
-_REDACT_DSN = re.compile(r"(?i)(://[^@\s/]+):([^@\s]+)@")
+# ``key=value`` / ``key: value`` / JSON ``"key": "value"``.  The optional quote
+# after the key name is what makes the JSON spelling redactable.
+_REDACT_TOKEN = re.compile(
+    rf"(?i)\b({_REDACT_KEY})\b(['\"]?)(\s*[:=]\s*)(['\"]?)([^\s'\"]+)\4?"
+)
+# ``scheme://user:password@host``.  The user part may be empty (``redis://:pw@h``)
+# and the password may itself contain ``@`` (``mongodb://u:p@ss@host``), so the
+# password is matched as one or more ``@``-separated segments up to the last
+# ``@`` of the run; the final segment may not contain ``/`` so that a plain URL
+# with an ``@`` in its path is left alone.
+_REDACT_DSN = re.compile(r"(?i)(://[^@\s/]*):((?:[^\s@]+@)*[^\s@/]+)@")
 _REDACT_BEARER = re.compile(r"(?i)\b(bearer)\s+\S+")
+# A stored secret: the ciphertext of a local-config password.  The value is
+# already encrypted, but it must not reach a log line either -- it is the
+# live secret for that connection.
+_REDACT_STORED = re.compile(r"(?i)\benc:v1:[A-Za-z0-9_\-=]+")
 # ``user:password@host`` with no scheme, e.g. a bare DSN body or a JDBC URL
 # fragment. Kept separate from _REDACT_DSN so both spellings are covered.
-_REDACT_USERINFO = re.compile(r"(?<![\w@/:])([\w.+-]+):([^@\s/]+)@")
+_REDACT_USERINFO = re.compile(r"(?<![\w@/:])([\w.+-]+):((?:[^\s@]+@)*[^\s@/]+)@")
+
+
+def _redact_pair(match: re.Match[str]) -> str:
+    """Rebuild a ``key=value`` match with the value replaced by ``***``."""
+    key, key_quote, sep, value_quote, _value = match.groups()
+    return f"{key}{key_quote}{sep}{value_quote}***{value_quote}"
 
 
 def redact(text: str) -> str:
     """Strip credentials out of ``text`` so it is safe to log or display.
 
-    Handles ``password=x`` / ``password: x`` pairs, ``scheme://user:pass@host``
-    credentials and ``Bearer <token>`` headers.  Returns the input unchanged
-    for non-strings.
+    Handles ``password=x`` / ``password: x`` / ``"password": "x"`` pairs,
+    ``scheme://user:pass@host`` credentials (including an empty user name and
+    passwords that contain ``@``) and ``Bearer <token>`` headers.  Returns an
+    empty string for non-strings.
     """
     if not text:
         return ""
     out = str(text)
-    out = _REDACT_TOKEN.sub(lambda m: f"{m.group(1)}{m.group(2)}{m.group(3)}***{m.group(3)}", out)
+    out = _REDACT_TOKEN.sub(_redact_pair, out)
     out = _REDACT_DSN.sub(r"\1:***@", out)
     out = _REDACT_BEARER.sub(r"\1 ***", out)
+    out = _REDACT_STORED.sub("enc:v1:***", out)
     out = _REDACT_USERINFO.sub(r"\1:***@", out)
     return out
 
@@ -386,6 +426,44 @@ class ConfigError(NavicatError):
     SOURCE = SOURCE_CONFIG
 
 
+class PasswordDecryptionError(NavicatError):
+    """A password kept in the local configuration database could not be read.
+
+    Raised instead of handing back an empty password: the local encryption
+    key is missing, unreadable or belongs to another machine, and silently
+    returning ``""`` would turn a broken key into a failed authentication
+    with no explanation.
+    """
+
+    CODE = ERR_PASSWORD_DECRYPT_FAILED
+    MESSAGE_KEY = "config.passwordDecryptFailed"
+    SOURCE = SOURCE_CONFIG
+    STAGE = STAGE_LOAD
+
+
+class PasswordEncryptionError(NavicatError):
+    """A password could not be encrypted with the local encryption key."""
+
+    CODE = ERR_PASSWORD_ENCRYPT_FAILED
+    MESSAGE_KEY = "config.passwordEncryptFailed"
+    SOURCE = SOURCE_CONFIG
+    STAGE = STAGE_EXECUTE
+
+
+class PasswordMigrationError(NavicatError):
+    """Legacy plaintext passwords could not be migrated to encrypted storage.
+
+    The migration never drops a password: when it cannot rewrite a row the
+    original value stays untouched and this error reports which connection
+    needs attention.
+    """
+
+    CODE = ERR_PASSWORD_MIGRATION_FAILED
+    MESSAGE_KEY = "config.passwordMigrationFailed"
+    SOURCE = SOURCE_CONFIG
+    STAGE = STAGE_LOAD
+
+
 class PolicyDeniedError(NavicatError):
     """The caller is not allowed to perform this operation.
 
@@ -450,6 +528,9 @@ __all__ = [
     "ERR_SQL_SYNTAX",
     "ERR_AI_FAILED",
     "ERR_AI_TRANSIENT",
+    "ERR_PASSWORD_DECRYPT_FAILED",
+    "ERR_PASSWORD_ENCRYPT_FAILED",
+    "ERR_PASSWORD_MIGRATION_FAILED",
     "NavicatError",
     "AIError",
     "AITransientError",
@@ -460,6 +541,9 @@ __all__ = [
     "EngineNotSupportedError",
     "PluginError",
     "PolicyDeniedError",
+    "PasswordDecryptionError",
+    "PasswordEncryptionError",
+    "PasswordMigrationError",
     "QueryCanceledError",
     "QueryExecutionError",
     "QueryTimeoutError",

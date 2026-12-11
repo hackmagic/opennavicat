@@ -6,7 +6,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from open_navicat.drivers.mongo_connector import MongoConnector, _python_type_to_str
+from open_navicat.drivers.dsn import dsn_to_connection
+from open_navicat.drivers.mongo_connector import (
+    MongoConnector,
+    _python_type_to_str,
+    build_mongo_uri,
+)
 from open_navicat.errors import DriverNotFoundError
 from open_navicat.models import ConnectionInfo
 
@@ -44,6 +49,64 @@ class TestPythonTypeToStr:
 
     def test_dict(self) -> None:
         assert _python_type_to_str({"a": 1}) == "object"
+
+
+class TestMongoUri:
+    """The URI has to carry the credentials percent-encoded.
+
+    The MongoDB URI spec reserves ``@ : / ? # [ ]`` inside the userinfo
+    section, so an unencoded password cut the URI in half.
+    """
+
+    def test_plain_credentials_are_unchanged(self) -> None:
+        info = ConnectionInfo(
+            id="m2",
+            name="plain",
+            engine="mongodb",
+            host="db.local",
+            port=27017,
+            user="app",
+            password="secret",
+            database="shop",
+        )
+        assert build_mongo_uri(info) == "mongodb://app:secret@db.local:27017/shop"
+
+    def test_reserved_characters_are_percent_encoded(self) -> None:
+        info = ConnectionInfo(
+            id="m3",
+            name="reserved",
+            engine="mongodb",
+            host="db.local",
+            port=27017,
+            user="us@er",
+            password="p@ss:word/1?#[]",
+            database="shop",
+        )
+        uri = build_mongo_uri(info)
+        assert uri == "mongodb://us%40er:p%40ss%3Aword%2F1%3F%23%5B%5D@db.local:27017/shop"
+        # no reserved character survives in the userinfo section
+        assert "us@er" not in uri
+        assert "p@ss" not in uri
+
+    def test_without_credentials(self) -> None:
+        info = ConnectionInfo(
+            id="m4",
+            name="anon",
+            engine="mongodb",
+            host="db.local",
+            port=27017,
+            user="",
+            password="",
+            database="shop",
+        )
+        assert build_mongo_uri(info) == "mongodb://db.local:27017/shop"
+
+    def test_dsn_password_is_encoded_again(self) -> None:
+        # The DSN parser decodes the percent escapes, so the connector has to
+        # encode them again -- otherwise "p%40ss" would arrive as "p@ss".
+        info = dsn_to_connection("mongodb://user:p%40ss%3Aword@db.local:27017/shop")
+        assert info.password == "p@ss:word"
+        assert "p%40ss%3Aword" in build_mongo_uri(info)
 
 
 class TestMongoConnector:

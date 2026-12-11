@@ -70,7 +70,16 @@ class Application:
         self._main_window = MainWindow()
         self._main_window.show()
         self._hide_splash()
-        return self._qt_app.exec()
+        try:
+            return self._qt_app.exec()
+        finally:
+            # Closing the window is not enough: an open connection keeps a
+            # non-daemon worker thread alive (aiosqlite) and CPython joins
+            # those *before* atexit handlers run, so the GUI would hang on
+            # exit instead of terminating.
+            from open_navicat.dal.connection_pool import close_open_connections
+
+            close_open_connections()
 
     # ---- internal helpers ----
 

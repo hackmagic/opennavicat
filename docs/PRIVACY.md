@@ -60,9 +60,9 @@ export OPENNAVICAT_AI_API_BASE=http://localhost:11434
 
 ## Credential storage
 
-- Database passwords are encrypted with AES-GCM (`cryptography` library)
-- Encryption keys are stored in your system's native keychain (via `keyring`)
-- Connection data persists in `%APPDATA%/OpenNavicat/data/connections.sqlite` (encrypted)
+- Database and SSH passwords are encrypted at rest with Fernet (`cryptography` library) and stored with an `enc:v1:` marker; legacy plaintext rows are migrated in place when the database is opened
+- The encryption key is a machine-specific file next to the database (`%APPDATA%/OpenNavicat/data/.machine_key`). It protects against casual inspection of the file or a copied configuration folder — **not** against someone who already has access to your user account
+- `connections.sqlite` itself is **not** encrypted; only the password columns are. The rest of each connection profile (host, port, user, database) is stored in plain text
 - AI API keys are stored in `settings.json` (plaintext) — or use environment variables instead
 
 ## Best practices

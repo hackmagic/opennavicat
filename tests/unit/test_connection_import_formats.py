@@ -255,6 +255,54 @@ class TestDataGrip:
             parse_datagrip(path)
 
 
+class TestDataGripPassword:
+    """DataGrip stores the password in IntelliJ's PasswordSafe.
+
+    The value in ``dataSources.local.xml`` is an obfuscated blob, not a
+    credential: importing it would produce a profile that can never
+    authenticate.  The rule the module documents -- another tool's encrypted
+    password is never recovered -- applies to DataGrip as well.
+    """
+
+    LOCAL_XML_WITH_PASSWORD = """<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="DataSourceManagerImpl">
+    <data-source source="LOCAL" name="prod-pg" uuid="u1">
+      <database-info product="PostgreSQL"/>
+      <user-name>ro</user-name>
+      <password>eyJ0b2tlbiI6Ik9wZW5OYXZpY2F0U2FmZSJ9</password>
+    </data-source>
+  </component>
+</project>
+"""
+
+    def _connection(self, tmp_path):
+        _write(tmp_path, "dataSources.local.xml", self.LOCAL_XML_WITH_PASSWORD)
+        path = _write(tmp_path, "dataSources.xml", DATAGRIP_XML)
+        return {c.name: c for c in parse_datagrip(path).connections}["prod-pg"]
+
+    def test_password_is_not_imported(self, tmp_path) -> None:
+        connection = self._connection(tmp_path)
+        assert connection.password == ""
+
+    def test_password_is_not_imported_into_the_stored_profile(self, tmp_path) -> None:
+        connection = self._connection(tmp_path)
+        info = connection.to_connection_info()
+        assert info.password == ""
+        assert "eyJ0b2tlbiI6Ik9wZW5OYXZpY2F0U2FmZSJ9" not in info.password
+
+    def test_a_note_explains_the_missing_password(self, tmp_path) -> None:
+        connection = self._connection(tmp_path)
+        assert "password" in connection.note
+        assert "fill it in" in connection.note
+
+    def test_a_data_source_without_a_password_still_gets_a_note(self, tmp_path) -> None:
+        path = _write(tmp_path, "dataSources.xml", DATAGRIP_XML)
+        connection = {c.name: c for c in parse_datagrip(path).connections}["prod-pg"]
+        assert connection.password == ""
+        assert "password" in connection.note
+
+
 # ── RedisDesktopManager ────────────────────────────────────────────────────
 
 

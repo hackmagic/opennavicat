@@ -51,7 +51,9 @@ def _fail(message: str, hint: str = "") -> None:
 
 def _handle_plugin_error(exc: PluginError) -> None:
     """Translate a plugin error into an actionable CLI message."""
-    message = f"{exc.code}: {exc.message}"
+    # ``NavicatError`` carries ``detail``; there is no ``message`` attribute, so
+    # reading one raised AttributeError and replaced every hint with a traceback.
+    message = f"{exc.code}: {exc.detail}"
     if isinstance(exc, PluginPermissionError):
         _fail(message, "add the author's public key with: opennavicat plugin key add <key>")
     if isinstance(exc, PluginSignatureError):

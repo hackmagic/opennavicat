@@ -7,12 +7,20 @@ import itertools
 import typer
 from rich.console import Console
 
+from open_navicat.errors import NavicatError
 from open_navicat.services.connection_manager import connection_manager
 from open_navicat.services.query_engine import query_engine
 from open_navicat.utils.output_formatter import format_output
 
 data_app = typer.Typer(name="data", help="Browse, export, import & sync data", no_args_is_help=True)
 console = Console()
+
+
+def _fail(context: str, err: NavicatError) -> None:
+    """Print a structured error and exit with a usage-error status."""
+    console.print(f"[red]x {context}[/red]")
+    console.print(f"  [bold red]{err.code}[/bold red] {err.detail}")
+    raise typer.Exit(2)
 
 
 def _get_active_conn() -> str:
@@ -127,10 +135,16 @@ def export_data(
         """Yield one page of rows at a time; never holds the whole table."""
         offset = 0
         while True:
+            # The page size must never exceed what is still missing: asking for
+            # a full batch and only breaking out afterwards exported the whole
+            # batch, so ``--limit 10`` wrote 1000 rows.
+            size = page if not limit else min(page, limit - offset)
+            if size <= 0:
+                break
             parts = [f"SELECT * FROM {ref}"]
             if where:
                 parts.append(f"WHERE {where}")
-            parts.append(limit_clause(page, offset, engine))
+            parts.append(limit_clause(size, offset, engine))
             result = query_engine.execute(cid, " ".join(parts))
             if not result.success:
                 console.print(f"[red]Error: {result.error_message}[/red]")
@@ -142,6 +156,8 @@ def export_data(
                 break
             if not offset:
                 header[:] = [c.name for c in result.columns]
+            if limit and len(rows) > limit - offset:
+                rows = rows[: limit - offset]
             yield rows
             offset += len(rows)
             if limit and offset >= limit:
@@ -368,7 +384,11 @@ def data_compare(
     tgt_conn, tgt_db, tgt_tbl = parse_table(target)
 
     console.print(f"[yellow]Comparing {src_db}.{src_tbl} → {tgt_db}.{tgt_tbl}...[/yellow]")
-    result = data_sync_engine.compare_tables(src_conn, src_db, src_tbl, tgt_conn, tgt_db, tgt_tbl)
+    try:
+        result = data_sync_engine.compare_tables(src_conn, src_db, src_tbl, tgt_conn, tgt_db, tgt_tbl)
+    except NavicatError as err:
+        _fail("Comparison failed", err)
+        return
     console.print(
         f"[bold]Source:[/bold] {result.source_rows} rows, [bold]Target:[/bold] {result.target_rows} rows"
     )
@@ -418,7 +438,11 @@ def data_sync(
     tgt_conn, tgt_db, tgt_tbl = parse_table(target)
 
     console.print(f"[yellow]Comparing {src_db}.{src_tbl} → {tgt_db}.{tgt_tbl}...[/yellow]")
-    result = data_sync_engine.compare_tables(src_conn, src_db, src_tbl, tgt_conn, tgt_db, tgt_tbl)
+    try:
+        result = data_sync_engine.compare_tables(src_conn, src_db, src_tbl, tgt_conn, tgt_db, tgt_tbl)
+    except NavicatError as err:
+        _fail("Comparison failed", err)
+        return
 
     if result.total_diffs == 0:
         console.print("[green]✓ Tables are already in sync![/green]")
@@ -456,5 +480,13 @@ def data_sync(
     for stmt in script.split("\n"):
         stmt = stmt.strip()
         if stmt:
-            pool_loop.run_until_complete(tgt_connector.execute(stmt))
+            applied = pool_loop.run_until_complete(tgt_connector.execute(stmt))
+            # A statement that failed must not be counted as applied.
+            if not getattr(applied, "success", True):
+                console.print(
+                    f"[red]Statement failed: "
+                    f"{getattr(applied, 'error_message', '') or 'unknown error'}[/red]"
+                )
+                console.print(f"  [dim]{stmt}[/dim]")
+                raise typer.Exit(1)
     console.print(f"[green]✓ Synced {result.total_diffs} changes to target.[/green]")

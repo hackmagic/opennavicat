@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from open_navicat.services.ai_service import AIError
+from open_navicat.services.ai_service import AIError, _debug_enabled, _LLM_TIMEOUT_S
 
 
 @pytest.fixture
@@ -24,16 +25,60 @@ def ai_service():
         return svc
 
 
+class _FakeConfig:
+    """In-memory stand-in for ``open_navicat.config.config``."""
+
+    def __init__(self, data: dict[str, str] | None = None) -> None:
+        self.data: dict[str, str] = dict(data or {})
+        self.written: dict[str, object] = {}
+
+    def get(self, key: str, default: object = None) -> object:
+        value = self.data.get(key, default)
+        return value if value is not None else default
+
+    def set(self, key: str, value: object) -> None:
+        self.written[key] = value
+        self.data[key] = value  # type: ignore[assignment]
+
+
+@pytest.fixture
+def fake_config():
+    """Replace the global config with an in-memory store.
+
+    Without this the service would write to the real settings file of the
+    machine running the tests.
+    """
+    fake = _FakeConfig({
+        "ai.provider": "openai",
+        "ai.api_key": "",
+        "ai.api_base": "",
+        "ai.model": "gpt-4o-mini",
+    })
+    with patch("open_navicat.config.config", fake):
+        yield fake
+
+
+def _mock_llm_response(content: str = "Hello") -> MagicMock:
+    msg = MagicMock(content=content)
+    msg.tool_calls = None
+    response = MagicMock()
+    response.choices = [MagicMock(message=msg)]
+    return response
+
+
 class TestAIService:
     def test_init_defaults(self, ai_service):
         assert ai_service._provider == "openai"
         assert ai_service._api_key == "test-key"
         assert ai_service._model == "test-model"
 
-    def test_update_config(self, ai_service):
+    def test_update_config(self, ai_service, fake_config):
         ai_service.update_config({"provider": "ollama", "model": "llama3"})
         assert ai_service._provider == "ollama"
         assert ai_service._model == "llama3"
+        # The change is written back, otherwise it is lost with the process.
+        assert fake_config.written["ai.provider"] == "ollama"
+        assert fake_config.written["ai.model"] == "llama3"
 
     def test_set_system_prompt(self, ai_service):
         ai_service.set_system_prompt("Custom prompt")
@@ -337,3 +382,211 @@ class TestAIService:
         assert "ask_ai" in names
         assert "generate_report" in names
         assert len(tools) == 5
+
+    # ---- tool-call protocol regressions ----
+
+    def test_agent_replays_tool_calls_with_matching_ids(self, ai_service):
+        """The second request must carry assistant ``tool_calls`` and ``tool_call_id``.
+
+        Without both, an OpenAI-compatible endpoint rejects the follow-up request
+        with a 400 and the agent dies after its first tool call.
+        """
+        seen: list[list[dict]] = []
+
+        def fake_call_llm(messages, temperature=0.1, tools=None):
+            seen.append([dict(m) for m in messages])
+            if len(seen) == 1:
+                return ("", [{"id": "call_1", "name": "ask_ai", "arguments": {"question": "q"}}])
+            return ("done", None)
+
+        with patch.object(ai_service, "_call_llm", side_effect=fake_call_llm):
+            with patch.object(ai_service, "ask", return_value="answer"):
+                ai_service.agent("hello", max_steps=2)
+
+        second = seen[1]
+        assistant = [m for m in second if m["role"] == "assistant"]
+        tool_msgs = [m for m in second if m["role"] == "tool"]
+        assert assistant[-1]["tool_calls"][0]["id"] == "call_1"
+        assert tool_msgs
+        assert all(m.get("tool_call_id") == "call_1" for m in tool_msgs)
+
+    def test_call_openai_keeps_tool_call_ids(self, ai_service):
+        """Tool calls must keep the provider's id so results can be matched back."""
+        tc = MagicMock()
+        tc.id = "call_abc"
+        tc.function.name = "list_tables"
+        tc.function.arguments = '{"database": "db1"}'
+        msg = MagicMock(content="")
+        msg.tool_calls = [tc]
+        response = MagicMock()
+        response.choices = [MagicMock(message=msg)]
+
+        with patch("openai.OpenAI") as MockOpenAI:
+            MockOpenAI.return_value.chat.completions.create.return_value = response
+            _text, tools = ai_service._call_openai(
+                [{"role": "user", "content": "hi"}], 0.1, tools=[{}]
+            )
+
+        assert tools == [
+            {"id": "call_abc", "name": "list_tables", "arguments": {"database": "db1"}}
+        ]
+
+    def test_api_error_without_status_code_is_not_masked(self, ai_service):
+        """A bare ``APIError`` has no ``status_code``; reading it raised AttributeError."""
+        import httpx
+        from openai import APIError
+
+        err = APIError("boom", httpx.Request("POST", "https://example.invalid/v1"), body=None)
+        with patch("openai.OpenAI") as MockOpenAI:
+            MockOpenAI.return_value.chat.completions.create.side_effect = err
+            with pytest.raises(AIError):
+                ai_service._call_openai([{"role": "user", "content": "hi"}], 0.1)
+
+
+class TestConfirmationGateway:
+    """The gateway must not let a write slip through unconfirmed."""
+
+    def test_write_hidden_behind_select_needs_confirmation(self, ai_service):
+        """``SELECT 1; DROP TABLE users`` used to be classified as a plain read."""
+        assert ai_service._needs_confirmation("SELECT 1; DROP TABLE users") is True
+
+    @pytest.mark.parametrize(
+        "sql",
+        [
+            "GRANT ALL ON *.* TO bob",
+            "REVOKE ALL ON db.t FROM bob",
+            "LOAD DATA INFILE 'x.txt' INTO TABLE users",
+            "CALL do_something()",
+            "EXEC do_something",
+            "TRUNCATE TABLE users",
+            "MERGE INTO t USING s ON (t.id = s.id) WHEN MATCHED THEN UPDATE SET t.x = 1",
+            "REPLACE INTO users VALUES (1)",
+            "COPY users FROM STDIN",
+            "SET autocommit = 1",
+        ],
+    )
+    def test_write_verbs_need_confirmation(self, ai_service, sql):
+        assert ai_service._needs_confirmation(sql) is True
+
+    def test_unrecognised_statement_needs_confirmation(self, ai_service):
+        """The gate fails closed: an unknown statement is not a harmless read."""
+        assert ai_service._needs_confirmation("gibberish") is True
+
+    def test_select_does_not_need_confirmation(self, ai_service):
+        assert ai_service._needs_confirmation("SELECT * FROM users") is False
+
+    def test_agent_confirm_callback_cancels_hidden_write(self, ai_service):
+        """A write hidden behind a read must still reach the confirmation."""
+        callback = MagicMock(return_value=False)
+        sql = "SELECT 1; DROP TABLE users"
+        tool_calls = [{"name": "execute_sql", "arguments": {"sql": sql}}]
+        with patch.object(ai_service, "_call_llm", return_value=("", tool_calls)):
+            result = ai_service.agent("drop table", connection_id="c1", database="db1",
+                                      max_steps=1, confirm_callback=callback)
+        callback.assert_called_once_with(sql)
+        assert any("cancelled" in s.observation for s in result.steps)
+
+
+class TestConfigPersistence:
+    """``ai config --api-key`` must survive the end of the process."""
+
+    def test_api_key_is_written_to_the_config(self, ai_service, fake_config):
+        ai_service.update_config({"api_key": "sk-persisted"})
+        assert fake_config.written["ai.api_key"] == "sk-persisted"
+
+    def test_api_key_is_read_by_a_new_process(self, fake_config):
+        """A fresh service instance only knows the key through the config."""
+        from open_navicat.services.ai_service import AIService
+
+        first = AIService()
+        first.update_config({"api_key": "sk-persisted"})
+        assert fake_config.written["ai.api_key"] == "sk-persisted"
+
+        second = AIService()
+        assert second._api_key == "sk-persisted"
+
+    def test_only_changed_keys_are_persisted(self, ai_service, fake_config):
+        ai_service.update_config({"model": "llama3"})
+        assert fake_config.written == {"ai.model": "llama3"}
+
+    def test_test_config_does_not_persist(self, ai_service, fake_config):
+        """Testing a configuration must not overwrite the saved one."""
+        with patch.object(ai_service, "_call_llm_text", return_value="OK"):
+            ok, _msg = ai_service.test_config({"api_key": "sk-temporary"})
+        assert ok is True
+        assert fake_config.written == {}
+
+    def test_api_key_is_not_logged(self, ai_service, fake_config, caplog):
+        """The key is stored, never written to the log."""
+        with caplog.at_level(logging.DEBUG, logger="opennavicat.ai"):
+            ai_service.update_config({"api_key": "sk-not-in-the-log"})
+        assert "sk-not-in-the-log" not in caplog.text
+
+
+class TestLlmTimeout:
+    """Every backend must carry an explicit request timeout."""
+
+    def test_timeout_constant(self):
+        assert _LLM_TIMEOUT_S == 120
+
+    def test_openai_client_sets_timeout(self, ai_service):
+        with patch("openai.OpenAI") as MockOpenAI:
+            MockOpenAI.return_value.chat.completions.create.return_value = _mock_llm_response()
+            ai_service._call_openai([{"role": "user", "content": "hi"}], 0.1)
+        assert MockOpenAI.call_args.kwargs["timeout"] == _LLM_TIMEOUT_S
+
+    def test_deepseek_client_sets_timeout(self, ai_service):
+        ai_service._provider = "deepseek"
+        with patch("openai.OpenAI") as MockOpenAI:
+            MockOpenAI.return_value.chat.completions.create.return_value = _mock_llm_response()
+            ai_service._call_deepseek([{"role": "user", "content": "hi"}], 0.1)
+        assert MockOpenAI.call_args.kwargs["timeout"] == _LLM_TIMEOUT_S
+
+
+class TestAiDebugSwitch:
+    """``OPENNAVICAT_AI_DEBUG`` dumps the prompt — without leaking secrets."""
+
+    @pytest.mark.parametrize("value", ["true", "TRUE", "1", "yes", "on"])
+    def test_truthy_values_enable_debug(self, monkeypatch, value):
+        monkeypatch.setenv("OPENNAVICAT_AI_DEBUG", value)
+        assert _debug_enabled() is True
+
+    @pytest.mark.parametrize("value", ["", "false", "0", "no", "off", "maybe"])
+    def test_falsy_values_disable_debug(self, monkeypatch, value):
+        monkeypatch.setenv("OPENNAVICAT_AI_DEBUG", value)
+        assert _debug_enabled() is False
+
+    def test_debug_logs_the_prompt(self, ai_service, monkeypatch, caplog):
+        monkeypatch.setenv("OPENNAVICAT_AI_DEBUG", "true")
+        with caplog.at_level(logging.INFO, logger="opennavicat.ai"):
+            with patch.object(ai_service, "_call_openai", return_value=("OK", None)):
+                ai_service._call_llm([{"role": "user", "content": "count the users"}])
+        assert "LLM prompt" in caplog.text
+        assert "count the users" in caplog.text
+
+    def test_debug_does_not_leak_credentials(self, ai_service, monkeypatch, caplog):
+        monkeypatch.setenv("OPENNAVICAT_AI_DEBUG", "true")
+        ai_service._api_key = "sk-configured-secret"
+        prompt = (
+            "connect to mysql://root:sup3rs3cret@localhost:3306/app "
+            "with api_key=sk-inline-secret and sk-configured-secret"
+        )
+        with caplog.at_level(logging.INFO, logger="opennavicat.ai"):
+            with patch.object(ai_service, "_call_openai", return_value=("OK", None)):
+                ai_service._call_llm([{"role": "user", "content": prompt}])
+        text = caplog.text
+        assert "connect to mysql" in text
+        assert "sup3rs3cret" not in text
+        assert "sk-inline-secret" not in text
+        assert "sk-configured-secret" not in text
+
+    def test_debug_disabled_logs_nothing(self, ai_service, monkeypatch, caplog):
+        monkeypatch.setenv("OPENNAVICAT_AI_DEBUG", "false")
+        with caplog.at_level(logging.INFO, logger="opennavicat.ai"):
+            with patch.object(ai_service, "_call_openai", return_value=("OK", None)):
+                ai_service._call_llm([{"role": "user", "content": "count the users"}])
+        assert "LLM prompt" not in caplog.text
+
+    def test_debug_prompt_is_length_capped(self, ai_service):
+        text = ai_service._debug_prompt([{"role": "user", "content": "x" * 10000}])
+        assert len(text) < 10000

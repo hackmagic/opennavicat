@@ -8,7 +8,7 @@
 |------|------|
 | **最小权限** | 使用连接数据库时建议使用最低必要权限的账号 |
 | **传输加密** | 所有网络传输支持 SSH/SSL 加密 |
-| **存储加密** | 敏感信息 (密码) 使用 AES-GCM 加密存储 |
+| **存储加密** | 敏感信息 (密码) 使用 Fernet 加密存储（口令列带 `enc:v1:` 标记） |
 | **参数化查询** | 所有用户输入通过参数化查询，杜绝 SQL 注入 |
 | **密钥本地化** | 加密密钥由本地机器标识派生，不通过网络传输 |
 | **无遥测** | 不上传任何用户数据、查询日志或统计信息 |
@@ -20,14 +20,17 @@
 ```
 用户密码
     ↓
-cryptography.Fernet (AES-128-GCM)
+cryptography.Fernet (AES-128-CBC + HMAC-SHA256)
     ↓
 PBKDF2HMAC (SHA-256, 100000 iterations)
     ↓
 机器标识 (COMPUTERNAME / hostname)
     ↓
-加密密文 → SQLite (local_config.connections.password)
+加密密文 → SQLite (local_config.connections.password, 标记 enc:v1:)
 ```
+
+连接库与 SSH 口令在写入 `local_config` 时即以该方案加密（`enc:v1:` 前缀区分密文与旧明文），
+旧库里的明文口令在打开数据库时原地迁移，迁移幂等。
 
 ### 代码实现
 

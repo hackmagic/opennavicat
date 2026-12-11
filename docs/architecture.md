@@ -139,7 +139,7 @@ main.py
 |------|------|
 | `sql_formatter.py` | SQL 美化、压缩、解析、分类 |
 | `sql_generator.py` | DDL/DML 代码生成 |
-| `safe_password.py` | 密码 AES-GCM 加密存储 |
+| `safe_password.py` | 密码 Fernet 加密存储（口令列标记 `enc:v1:`） |
 | `output_formatter.py` | CLI 输出格式化 (table/json/csv/markdown) |
 | `query_cache.py` | LRU 查询结果缓存 (TTL 60s, max 256) |
 | `cloud_discovery.py` | 云数据库发现服务 |

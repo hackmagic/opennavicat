@@ -360,7 +360,11 @@ class DataSyncPanel(QWidget):
             if not stmt:
                 continue
             try:
-                pool_loop.run_until_complete(connector.execute(stmt))
+                applied = pool_loop.run_until_complete(connector.execute(stmt))
+                # ``execute`` reports failures in the result, it does not raise.
+                if not getattr(applied, "success", True):
+                    reason = getattr(applied, "error_message", "") or "unknown error"
+                    errors.append(f"{stmt[:60]}... → {reason}")
             except Exception as e:
                 errors.append(f"{stmt[:60]}... → {e}")
             done += 1

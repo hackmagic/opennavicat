@@ -243,6 +243,55 @@ class TestInfoToDsn:
             assert again.user == info.user
             assert again.password == info.password
 
+    def test_ssl_charset_and_timeout_survive_the_round_trip(self) -> None:
+        # Copying the URI used to drop these, so the pasted connection came
+        # back as plaintext, utf8mb4 and 10 seconds.
+        from open_navicat.models.connection import ConnectionInfo
+
+        info = ConnectionInfo(
+            engine="postgresql",
+            user="app",
+            password="p@ss",
+            host="db.internal",
+            port=5432,
+            database="prod",
+            use_ssl=True,
+            charset="latin1",
+            connect_timeout=30,
+            pool_min=2,
+            pool_max=20,
+        )
+        uri = info_to_dsn(info, include_password=True)
+        assert "ssl=true" in uri
+        assert "charset=latin1" in uri
+        assert "connect_timeout=30" in uri
+
+        again = dsn_to_connection(uri)
+        assert again.use_ssl is True
+        assert again.charset == "latin1"
+        assert again.connect_timeout == 30
+        assert (again.pool_min, again.pool_max) == (2, 20)
+        assert (again.host, again.port, again.database) == ("db.internal", 5432, "prod")
+        assert again.user == "app"
+        assert again.password == "p@ss"
+
+    def test_default_profile_renders_without_options(self) -> None:
+        from open_navicat.models.connection import ConnectionInfo
+
+        info = ConnectionInfo(
+            engine="postgresql", user="pg", host="db.example.com", port=5432, database="analytics"
+        )
+        assert info_to_dsn(info) == "postgresql://pg@db.example.com:5432/analytics"
+
+    def test_ssl_off_stays_off(self) -> None:
+        from open_navicat.models.connection import ConnectionInfo
+
+        info = ConnectionInfo(
+            engine="postgresql", user="pg", host="h", port=5432, database="db", use_ssl=False
+        )
+        again = dsn_to_connection(info_to_dsn(info))
+        assert again.use_ssl is False
+
 
 class TestDsnDataclass:
     def test_redacted_hides_password(self) -> None:

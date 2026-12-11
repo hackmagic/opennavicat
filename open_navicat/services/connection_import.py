@@ -30,7 +30,7 @@ import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 from xml.etree import ElementTree
 
 from open_navicat.drivers.registry import get_spec, is_file_engine, normalize_engine
@@ -611,13 +611,13 @@ def _datagrip_engine(fragment: dict[str, str]) -> tuple[str | None, str]:
     return None, ""
 
 
-def _parse_datagrip_sources(text: str) -> dict[str, dict[str, str]]:
+def _parse_datagrip_sources(text: str) -> dict[str, dict[str, Any]]:
     """Index ``dataSources.xml`` / ``dataSources.local.xml`` by data-source uuid."""
     try:
         root = ElementTree.fromstring(text)
     except ElementTree.ParseError as err:
         raise ValueError(f"DataGrip config is not well-formed XML: {err}") from err
-    found: dict[str, dict[str, str]] = {}
+    found: dict[str, dict[str, Any]] = {}
     for element in root.iter():
         if _local(element.tag) != "data-source":
             continue
@@ -650,7 +650,11 @@ def _parse_datagrip_sources(text: str) -> dict[str, dict[str, str]]:
             elif tag in ("user-name", "user"):
                 entry["user"] = value
             elif tag == "password":
-                entry["password"] = value
+                # DataGrip keeps this value in IntelliJ's PasswordSafe --
+                # obfuscated or encrypted, never a usable credential.  Only
+                # its *presence* is recorded; the value itself must never
+                # reach our configuration store.
+                entry["has_password"] = True
     return found
 
 
@@ -665,7 +669,7 @@ def parse_datagrip(path: str | Path, local_path: str | Path | None = None) -> Co
     shared = _parse_datagrip_sources(file.read_text(encoding="utf-8", errors="replace"))
 
     local_file = Path(local_path) if local_path else _datagrip_sibling(file, "dataSources.local.xml")
-    local: dict[str, dict[str, str]] = {}
+    local: dict[str, dict[str, Any]] = {}
     if local_file is not None:
         try:
             local = _parse_datagrip_sources(local_file.read_text(encoding="utf-8", errors="replace"))
@@ -677,7 +681,7 @@ def parse_datagrip(path: str | Path, local_path: str | Path | None = None) -> Co
         merged = dict(shared_entry)
         # The local file wins on credentials/product, the shared file on the URL.
         for key, value in local.get(uuid, {}).items():
-            if key in ("user", "password", "product", "group") or not merged.get(key):
+            if key in ("user", "password", "product", "group", "has_password") or not merged.get(key):
                 merged[key] = value
 
         name = merged.get("name") or uuid
@@ -713,11 +717,20 @@ def parse_datagrip(path: str | Path, local_path: str | Path | None = None) -> Co
                 host=host,
                 port=_port(merged.get("port"), engine),
                 user=merged.get("user", ""),
-                password=merged.get("password", ""),
+                # DataGrip stores the password in IntelliJ's PasswordSafe: the
+                # value in these files is an obfuscated blob, not the password.
+                # Importing it would produce a profile that can never
+                # authenticate, so the field stays empty and the note says why
+                # -- the same rule the Navicat and registry importers follow.
+                password="",
                 database=database,
                 options={"jdbc_url": jdbc_url} if jdbc_url else {},
                 source="datagrip",
-                note="" if merged.get("password") else "password not available in these files - fill it in",
+                note=(
+                    "password not imported (encrypted by DataGrip) - fill it in"
+                    if merged.get("has_password")
+                    else "password not available in these files - fill it in"
+                ),
                 group=merged.get("group", ""),
             )
         )

@@ -8,6 +8,7 @@ import json
 from typing import Any
 
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table as RichTable
 
 _console = Console()
@@ -47,7 +48,13 @@ def _try_plugin_format(rows: list[dict], fmt: str, title: str) -> None:
 
 
 def _print_table(rows: list[dict], title: str = "") -> None:
-    """Render as a Rich table."""
+    """Render as a Rich table.
+
+    Column names and cell values come straight from the database, so they are
+    escaped before Rich sees them: a cell such as ``[active]`` would otherwise
+    be parsed as a style tag and printed as nothing, and ``[/]`` would raise
+    ``MarkupError`` and abort the whole command.
+    """
     if not rows:
         return
 
@@ -56,7 +63,7 @@ def _print_table(rows: list[dict], title: str = "") -> None:
                       border_style="dim")
     columns = list(rows[0].keys())
     for col in columns:
-        table.add_column(col)
+        table.add_column(escape(str(col)))
 
     for row in rows:
         values = []
@@ -64,11 +71,8 @@ def _print_table(rows: list[dict], title: str = "") -> None:
             val = row.get(col, "")
             if val is None or val == "":
                 values.append("[dim]-[/dim]")
-            elif isinstance(val, str) and val.startswith("[") and val.endswith("]"):
-                # Rich markup passthrough
-                values.append(val)
             else:
-                values.append(str(val))
+                values.append(escape(str(val)))
         table.add_row(*values)
 
     _console.print(table)
@@ -78,7 +82,7 @@ def _print_json(rows: list[dict], title: str = "") -> None:
     """Render as pretty-printed JSON."""
     data = rows if not title else {"title": title, "data": rows}
     text = json.dumps(data, indent=2, ensure_ascii=False, default=str)
-    _console.print(text)
+    _console.print(text, markup=False, highlight=False)
 
 
 def _print_csv(rows: list[dict]) -> None:
@@ -89,7 +93,7 @@ def _print_csv(rows: list[dict]) -> None:
     writer = csv.DictWriter(output, fieldnames=list(rows[0].keys()))
     writer.writeheader()
     writer.writerows(rows)
-    _console.print(output.getvalue())
+    _console.print(output.getvalue(), markup=False, highlight=False)
 
 
 def _print_markdown(rows: list[dict]) -> None:
@@ -98,9 +102,9 @@ def _print_markdown(rows: list[dict]) -> None:
         return
     columns = list(rows[0].keys())
     # Header
-    _console.print("| " + " | ".join(columns) + " |")
-    _console.print("| " + " | ".join("---" for _ in columns) + " |")
+    _console.print("| " + " | ".join(escape(str(c)) for c in columns) + " |", markup=False)
+    _console.print("| " + " | ".join("---" for _ in columns) + " |", markup=False)
     # Rows
     for row in rows:
-        vals = [str(row.get(c, "")) for c in columns]
-        _console.print("| " + " | ".join(vals) + " |")
+        vals = [escape(str(row.get(c, ""))) for c in columns]
+        _console.print("| " + " | ".join(vals) + " |", markup=False)

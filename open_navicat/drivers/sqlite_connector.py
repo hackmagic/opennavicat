@@ -211,28 +211,26 @@ class SQLiteConnector(BaseConnector):
             return QueryResult(success=False, error_message="Not connected")
         start = time.monotonic()
         try:
-            # Determine if SELECT
-            stripped = sql.strip().upper()
-            is_select = (
-                stripped.startswith("SELECT")
-                or stripped.startswith("PRAGMA")
-                or stripped.startswith("EXPLAIN")
-            )
-
-            if is_select:
-                cursor = await self._db.execute(sql, _adapt_params(params))
+            cursor = await self._db.execute(sql, _adapt_params(params))
+            # Whether a statement returns rows is a property of the statement,
+            # not of its first keyword: `WITH ... SELECT` and
+            # `INSERT ... RETURNING` both produce a result set, while a plain
+            # `INSERT` does not.  Sniffing the prefix dropped the rows of
+            # every CTE and made `RETURNING` fail with "cannot commit
+            # transaction - SQL statements in progress".  `cursor.description`
+            # is the driver's own answer to the question.
+            if cursor.description:
                 rows = await cursor.fetchall()
-                columns = []
-                if cursor.description:
-                    for i, desc in enumerate(cursor.description):
-                        columns.append(
-                            ColumnMeta(
-                                name=desc[0],
-                                table_name="",
-                                data_type="TEXT",
-                                ordinal_position=i + 1,
-                            )
-                        )
+                columns = [
+                    ColumnMeta(
+                        name=desc[0],
+                        table_name="",
+                        data_type="TEXT",
+                        ordinal_position=i + 1,
+                    )
+                    for i, desc in enumerate(cursor.description)
+                ]
+                await self._db.commit()
                 elapsed = (time.monotonic() - start) * 1000
                 return QueryResult(
                     success=True,
@@ -242,7 +240,6 @@ class SQLiteConnector(BaseConnector):
                     execution_time_ms=elapsed,
                 )
             else:
-                cursor = await self._db.execute(sql, _adapt_params(params))
                 await self._db.commit()
                 elapsed = (time.monotonic() - start) * 1000
                 return QueryResult(

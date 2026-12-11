@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import logging
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, unquote, urlsplit
 
@@ -314,8 +314,44 @@ def dsn_to_connection(url: str, *, name: str = "", **overrides: Any) -> Connecti
     return ConnectionInfo(**fields)
 
 
+def _connection_defaults() -> dict[str, Any]:
+    """Default value of every :class:`ConnectionInfo` field.
+
+    Read from the dataclass instead of hard-coded here, so an option is
+    left out of a DSN because the profile still carries the default -- not
+    because a copy of that default drifted out of date in this module.
+    """
+    from open_navicat.models.connection import ConnectionInfo
+
+    return {f.name: f.default for f in fields(ConnectionInfo)}
+
+
+def _dsn_options(info: ConnectionInfo) -> dict[str, str]:
+    """Query-string options that carry the profile's non-default settings."""
+    defaults = _connection_defaults()
+    options: dict[str, str] = {}
+    if info.charset and info.charset != defaults["charset"]:
+        options["charset"] = info.charset
+    if bool(info.use_ssl) != bool(defaults["use_ssl"]):
+        options["ssl"] = "true" if info.use_ssl else "false"
+    if info.pool_min != defaults["pool_min"]:
+        options["pool_min"] = str(info.pool_min)
+    if info.pool_max != defaults["pool_max"]:
+        options["pool_max"] = str(info.pool_max)
+    if info.connect_timeout != defaults["connect_timeout"]:
+        options["connect_timeout"] = str(info.connect_timeout)
+    return options
+
+
 def info_to_dsn(info: ConnectionInfo, *, include_password: bool = False) -> str:
-    """Render a :class:`ConnectionInfo` as a connection string."""
+    """Render a :class:`ConnectionInfo` as a connection string.
+
+    The settings that differ from the :class:`ConnectionInfo` defaults are
+    written into the query string, so that pasting a copied URI back
+    restores the same profile instead of quietly downgrading it: a
+    connection that used SSL, a non-default charset or a longer timeout
+    used to come back as plaintext, ``utf8mb4`` and 10 seconds.
+    """
     parsed = Dsn(
         engine=normalize_engine(info.engine),
         host=info.host,
@@ -323,6 +359,7 @@ def info_to_dsn(info: ConnectionInfo, *, include_password: bool = False) -> str:
         user=info.user,
         password=info.password,
         database=info.database,
+        options=_dsn_options(info),
     )
     if parsed.engine in FILE_ENGINES:
         # Also accept the legacy layout where SQLite kept the path in `host`.

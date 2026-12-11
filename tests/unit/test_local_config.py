@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import tempfile
+import threading
 from pathlib import Path
 
 import pytest
@@ -211,3 +212,50 @@ class TestEnginePersistence:
         )
         migrated.save_connection(upgraded)
         assert migrated.get_connection("abc123").engine == "postgresql"
+
+
+class TestThreadSafety:
+    """``local_db`` is created on the importing thread but used by the MCP
+    service thread (``mcp/runner.py``); a plain sqlite3 connection refuses
+    that with ``ProgrammingError``."""
+
+    def test_read_and_write_from_another_thread(self, db: LocalConfigDB) -> None:
+        db.save_connection(ConnectionInfo(name="main thread", host="10.0.0.1"))
+        errors: list[BaseException] = []
+        seen: list[str] = []
+
+        def worker() -> None:
+            try:
+                db.save_connection(ConnectionInfo(name="worker", host="10.0.0.2"))
+                seen.extend(c.name for c in db.list_connections())
+                db.set_setting("from_worker", {"ok": True})
+                assert db.get_setting("from_worker") == {"ok": True}
+            except BaseException as exc:  # noqa: BLE001 - reported to the test
+                errors.append(exc)
+
+        thread = threading.Thread(target=worker)
+        thread.start()
+        thread.join(timeout=10)
+
+        assert not thread.is_alive()
+        assert errors == []
+        assert sorted(seen) == ["main thread", "worker"]
+
+    def test_concurrent_writers_do_not_lose_rows(self, db: LocalConfigDB) -> None:
+        errors: list[BaseException] = []
+
+        def worker(index: int) -> None:
+            try:
+                for step in range(10):
+                    db.add_query_history("conn", "db", f"select {index}-{step}", ms=1)
+            except BaseException as exc:  # noqa: BLE001 - reported to the test
+                errors.append(exc)
+
+        threads = [threading.Thread(target=worker, args=(i,)) for i in range(4)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=20)
+
+        assert errors == []
+        assert len(db.get_all_query_history()) == 40

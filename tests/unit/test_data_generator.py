@@ -91,3 +91,38 @@ def test_generate_respects_type_decimal() -> None:
     for _ in range(20):
         rows = data_generator.generate(info, 1)
         assert isinstance(rows[0]["val"], float)
+
+
+def _generate_column(name: str, data_type: str = "int") -> object:
+    """Generate one value for a single-column table and return it."""
+    from open_navicat.services.data_generator import data_generator
+    info = TableInfo(name="t", database="db")
+    info.columns = [ColumnInfo(name=name, data_type=data_type, nullable=False)]
+    return data_generator.generate(info, 1)[0][name]
+
+
+def test_amount_column_generates_an_integer() -> None:
+    """``amount`` counts things — it must not be filled with a float."""
+    for _ in range(20):
+        value = _generate_column("amount")
+        assert isinstance(value, int)
+        assert not isinstance(value, bool)
+
+
+def test_quantity_column_generates_an_integer() -> None:
+    for _ in range(20):
+        value = _generate_column("quantity")
+        assert isinstance(value, int)
+
+
+def test_price_column_generates_a_float() -> None:
+    for _ in range(20):
+        value = _generate_column("price", "decimal(10,2)")
+        assert isinstance(value, float)
+
+
+def test_monetary_column_name_still_generates_a_float() -> None:
+    """A monetary name keeps its decimals even though ``amount`` is a count."""
+    for _ in range(20):
+        value = _generate_column("total_amount", "decimal(10,2)")
+        assert isinstance(value, float)

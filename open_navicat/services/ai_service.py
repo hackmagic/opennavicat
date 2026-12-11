@@ -5,12 +5,44 @@ from __future__ import annotations
 import json
 import logging
 import os
+import sys
 from dataclasses import dataclass, field
 from typing import Any
 
 logger = logging.getLogger("opennavicat.ai")
 
 from open_navicat.models.table_schema import TableInfo
+
+#: Request timeout (seconds) applied to every LLM backend.  The OpenAI SDK
+#: defaults to 600s, which — multiplied by the retry loop in ``_call_llm`` —
+#: would block a single agent step for half an hour.
+_LLM_TIMEOUT_S = 120
+
+#: Environment variable that turns on the prompt dump (documented in
+#: AGENTS.md and docs/DEVELOPMENT.md).
+_DEBUG_ENV = "OPENNAVICAT_AI_DEBUG"
+
+#: Upper bound for the dumped prompt: a schema dump can be huge and the
+#: point of the switch is to eyeball the request, not to archive it.
+_DEBUG_PROMPT_LIMIT = 4000
+
+
+def _debug_enabled() -> bool:
+    """True when ``OPENNAVICAT_AI_DEBUG`` asks for the prompt dump."""
+    return os.environ.get(_DEBUG_ENV, "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _log_debug_prompt(text: str) -> None:
+    """Emit the prompt dump.
+
+    The record goes to the ``opennavicat.ai`` logger so it lands in the
+    normal log stream.  The CLI runs without any logging configuration,
+    where an INFO record would be dropped, so the dump is also written to
+    stderr — that is where someone who set the variable is looking.
+    """
+    logger.info("LLM prompt:\n%s", text)
+    if not logging.getLogger().handlers:
+        print(f"[AI DEBUG] LLM prompt:\n{text}", file=sys.stderr)
 
 
 class AIError(Exception):
@@ -35,18 +67,42 @@ class AIService:
         self._schema_embeddings: dict[str, str] = {}
         self._schema_embedding_conn: tuple[str, str] | None = None  # (connection_id, database) cache key
 
-    def update_config(self, cfg: dict) -> None:
-        """Update AI configuration at runtime from a config dict."""
+    def update_config(self, cfg: dict, persist: bool = True) -> None:
+        """Update AI configuration at runtime from a config dict.
+
+        The CLI runs one command per process, so a change that only lives in
+        the memory of this singleton is gone as soon as the process exits.
+        Unless ``persist`` is turned off, the changed values are therefore
+        written back to the on-disk settings file.
+        """
         self._provider = cfg.get("provider", self._provider)
         self._api_key = cfg.get("api_key", self._api_key)
         self._api_base = cfg.get("api_base", self._api_base)
         self._model = cfg.get("model", self._model)
+        if persist:
+            self._persist_config(cfg)
+
+    def _persist_config(self, cfg: dict) -> None:
+        """Write the given AI settings to the on-disk configuration.
+
+        Only the keys the caller actually changed are written, so a value
+        inherited from the environment is never copied into the settings file
+        behind the user's back.  The API key is stored like any other
+        setting and never logged.
+        """
+        from open_navicat.config import config
+
+        for key in ("provider", "api_key", "api_base", "model"):
+            if key in cfg:
+                config.set(f"ai.{key}", cfg[key])
 
     def test_config(self, cfg: dict | None = None) -> tuple[bool, str]:
         """Test the AI connection with given (or current) config. Returns (ok, message)."""
         if cfg:
             saved = (self._provider, self._api_key, self._api_base, self._model)
-            self.update_config(cfg)
+            # A test is a throw-away configuration: it must not overwrite the
+            # settings the user actually saved.
+            self.update_config(cfg, persist=False)
         else:
             saved = None
 
@@ -145,14 +201,14 @@ class AIService:
 
     # ---- core LLM call ----
 
-    def _call_llm_text(self, messages: list[dict[str, str]], temperature: float = 0.1) -> str:
+    def _call_llm_text(self, messages: list[dict[str, Any]], temperature: float = 0.1) -> str:
         """Convenience: call LLM and return only text content."""
         text, _ = self._call_llm(messages, temperature)
         return text
 
     def _call_llm(
         self,
-        messages: list[dict[str, str]],
+        messages: list[dict[str, Any]],
         temperature: float = 0.1,
         tools: list[dict] | None = None,
     ) -> tuple[str, list[dict] | None]:
@@ -162,6 +218,9 @@ class AIService:
         {"name": ..., "arguments": {...}} dicts, or None if no tools were used.
         """
         import time
+
+        if _debug_enabled():
+            _log_debug_prompt(self._debug_prompt(messages))
 
         provider_dispatch = {
             "openai": self._call_openai,
@@ -190,13 +249,13 @@ class AIService:
 
     def _call_openai(
         self,
-        messages: list[dict[str, str]],
+        messages: list[dict[str, Any]],
         temperature: float,
         tools: list[dict] | None = None,
     ) -> tuple[str, list[dict] | None]:
         try:
             from openai import APIConnectionError, APIError, APITimeoutError, OpenAI, RateLimitError
-            client = OpenAI(api_key=self._api_key, base_url=self._api_base or None)
+            client = OpenAI(api_key=self._api_key, base_url=self._api_base or None, timeout=_LLM_TIMEOUT_S)
             kwargs: dict[str, Any] = {
                 "model": self._model,
                 "messages": messages,
@@ -210,7 +269,11 @@ class AIService:
             tool_calls = None
             if msg.tool_calls:
                 tool_calls = [
-                    {"name": tc.function.name, "arguments": json.loads(tc.function.arguments)}
+                    {
+                        "id": tc.id,
+                        "name": tc.function.name,
+                        "arguments": json.loads(tc.function.arguments or "{}"),
+                    }
                     for tc in msg.tool_calls
                 ]
             return text, tool_calls
@@ -221,16 +284,18 @@ class AIService:
         except APIConnectionError as e:
             raise AITransientError(f"Connection failed: {e}") from e
         except APIError as e:
-            if e.status_code and 500 <= e.status_code < 600:
-                raise AITransientError(f"Server error ({e.status_code}): {e}") from e
-            raise AIError(f"API error ({e.status_code}): {e}") from e
+            # Only APIStatusError carries ``status_code``; a bare APIError does not.
+            status = getattr(e, "status_code", None)
+            if status and 500 <= status < 600:
+                raise AITransientError(f"Server error ({status}): {e}") from e
+            raise AIError(f"API error ({status}): {e}") from e
         except Exception as e:
             logger.error("Unexpected OpenAI error: %s", e, exc_info=True)
             raise AIError(str(e)) from e
 
     def _call_deepseek(
         self,
-        messages: list[dict[str, str]],
+        messages: list[dict[str, Any]],
         temperature: float,
         tools: list[dict] | None = None,
     ) -> tuple[str, list[dict] | None]:
@@ -239,6 +304,7 @@ class AIService:
             client = OpenAI(
                 api_key=self._api_key or os.environ.get("DEEPSEEK_API_KEY", ""),
                 base_url=self._api_base or "https://api.deepseek.com/v1",
+                timeout=_LLM_TIMEOUT_S,
             )
             kwargs: dict[str, Any] = {
                 "model": self._model or "deepseek-chat",
@@ -253,7 +319,11 @@ class AIService:
             tool_calls = None
             if msg.tool_calls:
                 tool_calls = [
-                    {"name": tc.function.name, "arguments": json.loads(tc.function.arguments)}
+                    {
+                        "id": tc.id,
+                        "name": tc.function.name,
+                        "arguments": json.loads(tc.function.arguments or "{}"),
+                    }
                     for tc in msg.tool_calls
                 ]
             return text, tool_calls
@@ -264,16 +334,18 @@ class AIService:
         except APIConnectionError as e:
             raise AITransientError(f"DeepSeek connection failed: {e}") from e
         except APIError as e:
-            if e.status_code and 500 <= e.status_code < 600:
-                raise AITransientError(f"DeepSeek server error ({e.status_code})") from e
-            raise AIError(f"DeepSeek API error ({e.status_code}): {e}") from e
+            # Only APIStatusError carries ``status_code``; a bare APIError does not.
+            status = getattr(e, "status_code", None)
+            if status and 500 <= status < 600:
+                raise AITransientError(f"DeepSeek server error ({status})") from e
+            raise AIError(f"DeepSeek API error ({status}): {e}") from e
         except Exception as e:
             logger.error("Unexpected DeepSeek error: %s", e, exc_info=True)
             raise AIError(str(e)) from e
 
     def _call_ollama(
         self,
-        messages: list[dict[str, str]],
+        messages: list[dict[str, Any]],
         temperature: float,
         tools: list[dict] | None = None,
     ) -> tuple[str, list[dict] | None]:
@@ -292,7 +364,7 @@ class AIService:
             response = httpx.post(
                 f"{base}/api/chat",
                 json=payload,
-                timeout=120,
+                timeout=_LLM_TIMEOUT_S,
             )
             response.raise_for_status()
             data = response.json()
@@ -310,7 +382,13 @@ class AIService:
                             args = json.loads(args)
                         except json.JSONDecodeError:
                             args = {}
-                    tool_calls.append({"name": fn.get("name", ""), "arguments": args})
+                    tool_calls.append(
+                        {
+                            "id": tc.get("id", ""),
+                            "name": fn.get("name", ""),
+                            "arguments": args,
+                        }
+                    )
             return text, tool_calls
         except httpx.TimeoutException as e:
             raise AITransientError(f"Ollama request timed out: {e}") from e
@@ -326,7 +404,7 @@ class AIService:
 
     def _call_custom(
         self,
-        messages: list[dict[str, str]],
+        messages: list[dict[str, Any]],
         temperature: float,
         tools: list[dict] | None = None,
     ) -> tuple[str, list[dict] | None]:
@@ -347,7 +425,7 @@ class AIService:
                 self._api_base or "http://localhost:8000/v1/chat/completions",
                 json=payload,
                 headers=headers,
-                timeout=120,
+                timeout=_LLM_TIMEOUT_S,
             )
             response.raise_for_status()
             data = response.json()
@@ -365,7 +443,13 @@ class AIService:
                             args = json.loads(args)
                         except json.JSONDecodeError:
                             args = {}
-                    tool_calls.append({"name": fn.get("name", ""), "arguments": args})
+                    tool_calls.append(
+                        {
+                            "id": tc.get("id", ""),
+                            "name": fn.get("name", ""),
+                            "arguments": args,
+                        }
+                    )
             return text, tool_calls
         except httpx.TimeoutException as e:
             raise AITransientError(f"Custom API request timed out: {e}") from e
@@ -724,10 +808,35 @@ class AIService:
         steps: list["AIService.AgentStep"] = field(default_factory=list)
         sql: str = ""
 
+    def _debug_prompt(self, messages: list[dict[str, Any]]) -> str:
+        """Render the outgoing prompt for the debug log, without secrets.
+
+        Credentials are removed before the text is logged: ``redact()`` masks
+        ``password=``/``api_key=`` pairs, DSN user info and ``Bearer`` tokens,
+        and the configured API key is masked wherever it appears.
+        """
+        from open_navicat.errors import redact
+
+        parts: list[str] = []
+        for msg in messages:
+            content = redact(str(msg.get("content", "")))
+            if self._api_key and len(self._api_key) >= 8:
+                content = content.replace(self._api_key, "***")
+            parts.append(f"[{msg.get('role', '')}] {content}")
+        text = "\n".join(parts)
+        if len(text) > _DEBUG_PROMPT_LIMIT:
+            text = text[:_DEBUG_PROMPT_LIMIT] + f"\n... (+{len(text) - _DEBUG_PROMPT_LIMIT} chars)"
+        return text
+
     def _needs_confirmation(self, sql: str) -> bool:
-        """Check if SQL requires user confirmation before execution."""
-        from open_navicat.utils.sql_formatter import classify_sql
-        return classify_sql(sql) in ("ddl", "dml")
+        """Check if SQL requires user confirmation before execution.
+
+        The whole script is classified, not just its first statement, and the
+        gate fails closed: only a provably read-only script may run without
+        asking.
+        """
+        from open_navicat.utils.sql_formatter import requires_confirmation
+        return requires_confirmation(sql)
 
     def agent(
         self,
@@ -760,7 +869,7 @@ class AIService:
             "When you have the answer, respond directly to the user."
         )
 
-        history: list[dict[str, str]] = [
+        history: list[dict[str, Any]] = [
             {"role": "system", "content": system},
         ]
 
@@ -778,11 +887,33 @@ class AIService:
             if not text and not tool_calls:
                 break
 
-            # Handle text response (could be final answer or text-based ReAct fallback)
-            if text:
+            if tool_calls:
+                # The API requires the assistant turn that asked for the tools to be
+                # replayed with its ``tool_calls``, and every result to carry the
+                # matching ``tool_call_id``.  Without both, the next request is
+                # rejected with a 400 and the agent dies after its first tool call.
+                history.append({
+                    "role": "assistant",
+                    "content": text or None,
+                    "tool_calls": [
+                        {
+                            "id": tc.get("id") or f"call_{step_i}_{i}",
+                            "type": "function",
+                            "function": {
+                                "name": tc.get("name", ""),
+                                "arguments": json.dumps(
+                                    tc.get("arguments", {}), ensure_ascii=False
+                                ),
+                            },
+                        }
+                        for i, tc in enumerate(tool_calls)
+                    ],
+                })
+            elif text:
+                # Handle text response (could be final answer or text-based ReAct fallback)
                 history.append({"role": "assistant", "content": text})
                 # Check if it looks like a final answer (no action JSON)
-                if not tool_calls and not text.strip().startswith("{"):
+                if not text.strip().startswith("{"):
                     result.answer = text
                     step.action = "answer"
                     step.observation = text
@@ -791,7 +922,8 @@ class AIService:
 
             # Handle tool calls
             if tool_calls:
-                for tc in tool_calls:
+                for call_index, tc in enumerate(tool_calls):
+                    call_id = tc.get("id") or f"call_{step_i}_{call_index}"
                     fn_name = tc.get("name", "")
                     fn_args = tc.get("arguments", {})
                     step = self.AgentStep()
@@ -834,6 +966,7 @@ class AIService:
                                     step.observation = "Execution cancelled by user"
                                     history.append({
                                         "role": "tool",
+                                        "tool_call_id": call_id,
                                         "content": step.observation,
                                     })
                                     result.steps.append(step)
@@ -878,6 +1011,7 @@ class AIService:
                     result.steps.append(step)
                     history.append({
                         "role": "tool",
+                        "tool_call_id": call_id,
                         "content": step.observation,
                     })
 

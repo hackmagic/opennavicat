@@ -204,7 +204,7 @@ class PostgreSQLConnector(BaseConnector):
         Pool creation and the on-demand sibling connections must agree on
         host/port/credentials/timeouts, so both derive them from here.
         """
-        return {
+        options: dict[str, object] = {
             "host": self._info.host,
             "port": self._info.port or 5432,
             "user": self._info.user,
@@ -212,6 +212,32 @@ class PostgreSQLConnector(BaseConnector):
             "database": database,
             "timeout": self._info.connect_timeout,
         }
+        ssl_option = self._ssl_option()
+        if ssl_option is not None:
+            options["ssl"] = ssl_option
+        return options
+
+    def _ssl_option(self) -> object | None:
+        """The asyncpg ``ssl`` setting, or ``None`` when the profile has SSL off.
+
+        The profile used to be ignored, so ticking "SSL" still sent the password
+        and every result set in clear text with no warning.  Verification is
+        enforced only when the profile pins a CA; without one the session is
+        encrypted but unverified, which is what ``sslmode=require`` means.
+        """
+        if not self._info.use_ssl:
+            return None
+        if not (self._info.ssl_ca or self._info.ssl_cert):
+            return "require"
+        import ssl as ssl_module
+
+        context = ssl_module.create_default_context(cafile=self._info.ssl_ca or None)
+        if not self._info.ssl_ca:
+            context.check_hostname = False
+            context.verify_mode = ssl_module.CERT_NONE
+        if self._info.ssl_cert:
+            context.load_cert_chain(self._info.ssl_cert, self._info.ssl_key or None)
+        return context
 
     async def connect(self) -> bool:
         if asyncpg is None:

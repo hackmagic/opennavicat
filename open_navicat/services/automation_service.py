@@ -16,6 +16,8 @@ import uuid
 from typing import Any, Callable
 
 from open_navicat.dal.local_config import local_db
+from open_navicat.drivers.registry import normalize_engine
+from open_navicat.sql.quoting import quote_identifier
 
 _log = logging.getLogger(__name__)
 
@@ -202,32 +204,74 @@ class AutomationService:
     # ── Internal: schedule ────────────────────────────────────────────
 
     def _schedule_job(self, job: dict) -> None:
-        """Register a job with APScheduler."""
+        """Register a job with APScheduler.
+
+        Two failures are told apart, because they need different fixes: a
+        cron expression the trigger cannot parse (the schedule is wrong) and
+        a scheduler that refuses the job (the scheduler is not running, the
+        job id is taken, ...).  Both used to be reported as "Invalid cron
+        expression", which left the user believing a job that was never
+        registered was still scheduled.
+        """
         job_id = job["id"]
         job_type = job.get("job_type", "backup")
         cron_expr = job.get("cron_expr", "0 2 * * *")
         fn = self._job_fns.get(job_type)
         if not fn:
+            _log.warning("Unknown job type '%s' for job %s", job_type, job_id)
+            return
+
+        trigger = self._build_trigger(cron_expr)
+        if trigger is None:
+            _log.warning("Invalid cron expression for job %s: %r", job_id, cron_expr)
             return
 
         try:
+            self.scheduler.add_job(
+                fn,
+                trigger,
+                args=[job],
+                id=job_id,
+                replace_existing=True,
+                misfire_grace_time=300,
+            )
+        except Exception as exc:
+            _log.warning(
+                "Failed to schedule job %s (cron expression %r is valid): %s",
+                job_id,
+                cron_expr,
+                exc,
+            )
+
+    @staticmethod
+    def _build_trigger(cron_expr: str) -> Any:
+        """Build the APScheduler trigger for ``cron_expr``.
+
+        Returns ``None`` when the expression cannot be parsed -- the caller
+        reports that as a cron problem, not as a scheduling problem.
+        """
+        try:
             from apscheduler.triggers.cron import CronTrigger
-            parts = cron_expr.strip().split()
-            if len(parts) == 5:
-                trigger = CronTrigger(
-                    minute=parts[0], hour=parts[1], day=parts[2],
-                    month=parts[3], day_of_week=parts[4],
-                )
-                self.scheduler.add_job(
-                    fn,
-                    trigger,
-                    args=[job],
-                    id=job_id,
-                    replace_existing=True,
-                    misfire_grace_time=300,
-                )
-        except Exception:
-            _log.warning("Invalid cron expression for job %s: %s", job_id, cron_expr)
+        except ImportError:  # pragma: no cover - APScheduler is a dependency
+            _log.warning("APScheduler is not installed: no job can be scheduled")
+            return None
+
+        parts = str(cron_expr or "").strip().split()
+        if len(parts) != 5:
+            _log.warning(
+                "Invalid cron expression %r: expected 5 fields, got %d",
+                cron_expr,
+                len(parts),
+            )
+            return None
+        try:
+            return CronTrigger(
+                minute=parts[0], hour=parts[1], day=parts[2],
+                month=parts[3], day_of_week=parts[4],
+            )
+        except Exception as exc:
+            _log.warning("Invalid cron expression %r: %s", cron_expr, exc)
+            return None
 
     # ── Job runners ───────────────────────────────────────────────────
 
@@ -305,11 +349,18 @@ class AutomationService:
             # Switch database if specified
             if database:
                 from open_navicat.dal.connection_pool import _loop
-                engine = conn_info.engine if conn_info else "mysql"
+                # ``ConnectionInfo.engine`` is free-form user input ("PostgreSQL",
+                # "pg"), so it is resolved through the driver registry before it
+                # decides the dialect.
+                engine = normalize_engine(conn_info.engine if conn_info else "mysql")
+                # The database name is quoted: an unquoted name is an
+                # injection point (a name containing a backtick ended the
+                # identifier and the rest of it was executed as SQL).
+                quoted = quote_identifier(database, engine)
                 if engine == "postgresql":
-                    _loop.run_until_complete(connector.execute(f"SET search_path TO {database}"))
+                    _loop.run_until_complete(connector.execute(f"SET search_path TO {quoted}"))
                 else:
-                    _loop.run_until_complete(connector.execute(f"USE `{database}`"))
+                    _loop.run_until_complete(connector.execute(f"USE {quoted}"))
 
             # Execute query
             from open_navicat.dal.connection_pool import _loop

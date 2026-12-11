@@ -10,14 +10,31 @@ Provides:
 from __future__ import annotations
 
 import gzip
+import logging
+import os
+import shutil
 import subprocess
+import tempfile
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Any, Coroutine, Optional, TypeVar
 
-from open_navicat.dal.connection_pool import connection_pool
+from open_navicat.dal.connection_pool import _get_loop, connection_pool
 from open_navicat.dal.local_config import local_db
+from open_navicat.drivers.base_connector import BaseConnector
+from open_navicat.errors import (
+    DatabaseConnectionError,
+    NavicatError,
+    QueryExecutionError,
+    QueryTimeoutError,
+)
 from open_navicat.models.connection import ConnectionInfo
+from open_navicat.sql.quoting import quote_identifier, quote_literal
+
+logger = logging.getLogger("opennavicat.backup")
+
+_T = TypeVar("_T")
 
 # ── Data model ───────────────────────────────────────────────────────────
 
@@ -64,6 +81,16 @@ class BackupRecord:
 # ── Backup Service ────────────────────────────────────────────────────────
 
 
+class BackupTimeoutError(QueryTimeoutError, RuntimeError):
+    """A dump or a restore exceeded its time budget.
+
+    It is a :class:`~open_navicat.errors.QueryTimeoutError` (so the CLI can
+    render its stable error code) *and* a :class:`RuntimeError` (so callers
+    that already treat a failed backup as ``RuntimeError`` — the GUI panel —
+    keep handling it).
+    """
+
+
 class BackupService:
     """Service for creating, restoring, and managing database backups.
 
@@ -72,6 +99,10 @@ class BackupService:
     """
 
     DEFAULT_OUTPUT_DIR = Path("./backups")
+
+    #: Seconds the dump / restore subprocess may run before it is killed.
+    DUMP_TIMEOUT = 3600
+    RESTORE_TIMEOUT = 7200
 
     def __init__(self) -> None:
         self._backup_dir: Path = self.DEFAULT_OUTPUT_DIR
@@ -96,8 +127,14 @@ class BackupService:
     ) -> BackupRecord:
         """Execute mysqldump (MySQL) or pg_dump (PostgreSQL) and return a BackupRecord.
 
+        The dump is written to a temporary sibling file and only moved onto
+        the requested output path once it is complete, so a failed dump
+        neither leaves a half-written file (it holds business data) behind
+        nor destroys an existing backup.
+
         Raises FileNotFoundError if the dump tool is not installed.
         Raises RuntimeError if the dump fails.
+        Raises BackupTimeoutError if the dump exceeds the timeout.
         """
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
         if not output_file:
@@ -114,38 +151,41 @@ class BackupService:
         else:
             cmd = self._build_mysqldump_cmd(conn_info, database)
 
-        dump_path = output_file.replace(".gz", "") if compress else output_file
+        final_path = Path(output_file)
+        dump_path = self._temp_sibling(final_path, "dump")
+
+        env = self._tool_env(conn_info, is_pg)
+
         try:
-            import os
-            env = os.environ.copy()
-            if is_pg and conn_info.password:
-                env["PGPASSWORD"] = conn_info.password
+            self._run_dump(cmd, dump_path, tool_name, is_pg, env)
+        except Exception:
+            # A failed dump must not leave its partial output on disk.
+            self._discard(dump_path)
+            raise
 
-            with open(dump_path, "w", encoding="utf-8") as f:
-                proc = subprocess.run(
-                    cmd, stdout=f, stderr=subprocess.PIPE, text=True,
-                    timeout=3600, env=env,
-                )
-                if proc.returncode != 0:
-                    stderr = proc.stderr or "unknown error"
-                    raise RuntimeError(f"{tool_name} failed: {stderr.strip()}")
-        except FileNotFoundError:
-            raise FileNotFoundError(
-                f"{tool_name} not found. Ensure {'PostgreSQL' if is_pg else 'MySQL'} "
-                "client tools are installed and available in PATH."
-            )
+        # Publish the result: gzip it into a temporary file and move that
+        # onto the final path (or move the plain dump when not compressing).
+        gz_path: Optional[Path] = self._temp_sibling(final_path, "gz") if compress else None
+        try:
+            if gz_path is not None:
+                with open(dump_path, "rb") as f_in:
+                    with gzip.open(gz_path, "wb") as f_out:
+                        shutil.copyfileobj(f_in, f_out)
+                os.replace(gz_path, final_path)
+            else:
+                os.replace(dump_path, final_path)
+        except Exception:
+            if gz_path is not None:
+                self._discard(gz_path)
+            raise
+        finally:
+            # The uncompressed dump is a temporary artifact in every case:
+            # it was either moved onto the final path (and no longer exists)
+            # or it was compressed and is now redundant.  The requested
+            # output file is never touched here.
+            self._discard(dump_path)
 
-        # Compress if requested
-        if compress:
-            with open(dump_path, "rb") as f_in:
-                with gzip.open(output_file, "wb") as f_out:
-                    f_out.writelines(f_in)
-            Path(dump_path).unlink()
-            final_path = output_file
-        else:
-            final_path = dump_path
-
-        stat = Path(final_path)
+        stat = final_path
         record = BackupRecord(
             file_path=str(stat.resolve()),
             database=database,
@@ -155,17 +195,93 @@ class BackupService:
         self._save_record(record)
         return record
 
+    def _run_dump(
+        self,
+        cmd: list[str],
+        dump_path: Path,
+        tool_name: str,
+        is_pg: bool,
+        env: dict[str, str],
+    ) -> None:
+        """Run the dump tool, writing its standard output into ``dump_path``."""
+        try:
+            dump_file = open(dump_path, "w", encoding="utf-8")
+        except OSError as exc:
+            raise RuntimeError(
+                f"cannot write backup file '{dump_path}': {exc}"
+            ) from exc
+
+        try:
+            with dump_file:
+                proc = subprocess.run(
+                    cmd, stdout=dump_file, stderr=subprocess.PIPE, text=True,
+                    timeout=self.DUMP_TIMEOUT, env=env,
+                )
+        except FileNotFoundError:
+            # Only the tool lookup can fail here; the dump file is opened
+            # before the call.
+            raise FileNotFoundError(
+                f"{tool_name} not found. Ensure {'PostgreSQL' if is_pg else 'MySQL'} "
+                "client tools are installed and available in PATH."
+            ) from None
+        except subprocess.TimeoutExpired as exc:
+            raise BackupTimeoutError(
+                f"{tool_name} timed out after {self.DUMP_TIMEOUT}s"
+            ) from exc
+
+        if proc.returncode != 0:
+            stderr = proc.stderr or "unknown error"
+            raise RuntimeError(f"{tool_name} failed: {stderr.strip()}")
+
+    @staticmethod
+    def _temp_sibling(final_path: Path, tag: str) -> Path:
+        """Return a temporary sibling path for ``final_path``.
+
+        The name is derived from the *suffix* of the target and never by
+        stripping text: the old ``output.replace(".gz", "")`` returned the
+        very same path for an output name without ``.gz`` — the compressed
+        backup then deleted its own result — and it also mangled
+        directories such as ``D:\\backup.gz\\mydb.sql.gz``.
+        """
+        return final_path.with_name(f"{final_path.stem}.{tag}.tmp")
+
+    @staticmethod
+    def _discard(path: Path) -> None:
+        """Remove a temporary artifact; a missing file is not an error."""
+        try:
+            path.unlink(missing_ok=True)
+        except OSError as exc:
+            logger.warning("could not remove temporary file %s: %s", path, exc)
+
+    @staticmethod
+    def _tool_env(conn_info: ConnectionInfo, is_pg: bool) -> dict[str, str]:
+        """Environment for the dump / restore subprocess, carrying the password.
+
+        The password travels in the environment (``PGPASSWORD`` for
+        PostgreSQL, ``MYSQL_PWD`` for the MySQL client tools) and *never* as a
+        command-line argument: an argument is world-readable on the machine
+        (task manager, ``wmic process get commandline``), the environment of
+        another process is not.  The variable is never logged -- the argument
+        list is what gets logged, and it does not contain the password.
+        """
+        env = os.environ.copy()
+        if conn_info.password:
+            env["PGPASSWORD" if is_pg else "MYSQL_PWD"] = conn_info.password
+        return env
+
     @staticmethod
     def _build_mysqldump_cmd(info: ConnectionInfo, database: str) -> list[str]:
-        """Build the mysqldump argument list from connection info."""
+        """Build the mysqldump argument list from connection info.
+
+        The password is *not* part of the argument list; it is passed through
+        the ``MYSQL_PWD`` environment variable (see :meth:`_tool_env`).
+        """
         cmd = [
             "mysqldump",
             f"--host={info.host}",
             f"--port={info.port}",
             f"--user={info.user}",
         ]
-        if info.password:
-            cmd.append(f"--password={info.password}")
         cmd.extend([
             "--routines",
             "--triggers",
@@ -177,6 +293,21 @@ class BackupService:
             database,
         ])
         return cmd
+
+    @staticmethod
+    def _build_mysql_cmd(info: ConnectionInfo, database: str) -> list[str]:
+        """Build the mysql argument list used by the restore path.
+
+        Like :meth:`_build_mysqldump_cmd`, the password is passed through the
+        ``MYSQL_PWD`` environment variable and never appears in argv.
+        """
+        return [
+            "mysql",
+            f"--host={info.host}",
+            f"--port={info.port}",
+            f"--user={info.user}",
+            database,
+        ]
 
     @staticmethod
     def _build_pg_dump_cmd(info: ConnectionInfo, database: str) -> list[str]:
@@ -236,7 +367,12 @@ class BackupService:
         backup_file: str,
         create_db: bool = True,
     ) -> None:
-        """Restore a database from a backup file using mysql/psql CLI."""
+        """Restore a database from a backup file using mysql/psql CLI.
+
+        The backup file the caller passed in is never modified nor removed:
+        a compressed backup is expanded into a temporary file that is deleted
+        once the restore finished.
+        """
         backup_path = Path(backup_file)
         if not backup_path.exists():
             raise FileNotFoundError(f"Backup file not found: {backup_file}")
@@ -245,74 +381,34 @@ class BackupService:
 
         # Create database if needed
         if create_db:
-            connector = connection_pool.get(conn_info.id)
-            if connector is None:
-                from open_navicat.dal.connection_pool import _get_loop
-                if is_pg:
-                    from open_navicat.drivers.postgresql_connector import PostgreSQLConnector
-                    connector = PostgreSQLConnector()
-                    _get_loop().run_until_complete(connector.connect(
-                        host=conn_info.host,
-                        port=conn_info.port,
-                        user=conn_info.user,
-                        password=conn_info.password,
-                        database="postgres",
-                    ))
-                    _get_loop().run_until_complete(
-                        connector.execute(f'CREATE DATABASE "{database}"')
-                    )
-                else:
-                    from open_navicat.drivers.mysql_connector import MySQLConnector
-                    connector = MySQLConnector()
-                    _get_loop().run_until_complete(connector.connect(
-                        host=conn_info.host,
-                        port=conn_info.port,
-                        user=conn_info.user,
-                        password=conn_info.password,
-                        database="mysql",
-                    ))
-                    _get_loop().run_until_complete(
-                        connector.execute(f"CREATE DATABASE IF NOT EXISTS `{database}`")
-                    )
+            self._create_database(conn_info, database)
 
-        # Decompress if needed
-        input_path = str(backup_path)
-        if str(backup_path).endswith(".gz"):
-            decompressed = str(backup_path.with_suffix(""))  # remove .gz
-            with gzip.open(backup_path, "rb") as f_in:
-                with open(decompressed, "wb") as f_out:
-                    f_out.write(f_in.read())
-            input_path = decompressed
+        # Decompress if needed.  The expanded copy is a temporary file — the
+        # original backup the user handed over has to survive the restore.
+        decompressed_tmp: Optional[Path] = None
+        input_path = backup_path
+        if backup_path.suffix.lower() == ".gz":
+            decompressed_tmp = self._decompress_to_temp(backup_path)
+            input_path = decompressed_tmp
 
-        import os
-        env = os.environ.copy()
-        if is_pg and conn_info.password:
-            env["PGPASSWORD"] = conn_info.password
+        env = self._tool_env(conn_info, is_pg)
 
         try:
             if is_pg:
                 # pg_restore for .dump/.backup files, psql for .sql
-                is_binary = backup_path.suffix in (".dump", ".backup", ".custom")
+                is_binary = input_path.suffix in (".dump", ".backup", ".custom")
                 if is_binary:
                     cmd = self._build_pg_restore_cmd(conn_info, database)
-                    cmd.append(input_path)
+                    cmd.append(str(input_path))
                 else:
                     cmd = self._build_psql_cmd(conn_info, database)
             else:
-                cmd = [
-                    "mysql",
-                    f"--host={conn_info.host}",
-                    f"--port={conn_info.port}",
-                    f"--user={conn_info.user}",
-                ]
-                if conn_info.password:
-                    cmd.append(f"--password={conn_info.password}")
-                cmd.append(database)
+                cmd = self._build_mysql_cmd(conn_info, database)
 
             with open(input_path, "r", encoding="utf-8") as f:
                 proc = subprocess.run(
                     cmd, stdin=f, capture_output=True, text=True,
-                    timeout=7200, env=env,
+                    timeout=self.RESTORE_TIMEOUT, env=env,
                 )
                 if proc.returncode != 0:
                     stderr = proc.stderr or "unknown error"
@@ -323,10 +419,148 @@ class BackupService:
             raise FileNotFoundError(
                 f"{tool} client not found. Ensure {'PostgreSQL' if is_pg else 'MySQL'} "
                 "client tools are installed."
-            )
+            ) from None
+        except subprocess.TimeoutExpired as exc:
+            tool = "pg_restore/psql" if is_pg else "mysql"
+            raise BackupTimeoutError(
+                f"{tool} restore timed out after {self.RESTORE_TIMEOUT}s"
+            ) from exc
         finally:
-            if input_path != backup_file and Path(input_path).exists():
-                Path(input_path).unlink()
+            # Only the file this method created is removed — never the
+            # backup the caller passed in.
+            if decompressed_tmp is not None:
+                self._discard(decompressed_tmp)
+
+    # ── Restore helpers ──────────────────────────────────────────────
+
+    def _create_database(self, conn_info: ConnectionInfo, database: str) -> None:
+        """Create ``database`` when it does not exist yet.
+
+        A dedicated connection to the engine's *system* database is used: the
+        pooled connector (if there is one) is bound to the profile's
+        database, which is not necessarily the database being restored into,
+        and the CLI never opens the pool at all.
+        """
+        is_pg = conn_info.engine == "postgresql"
+        engine_key = "postgresql" if is_pg else "mysql"
+        system_db = "postgres" if is_pg else "mysql"
+
+        pooled = connection_pool.get(conn_info.id)
+        if pooled is not None:
+            connector = pooled
+            owned = False
+        else:
+            connector = self._open_admin_connector(conn_info, system_db)
+            owned = True
+
+        try:
+            if is_pg and self._database_exists(connector, database, engine_key):
+                return
+            quoted = quote_identifier(database, engine_key)
+            if is_pg:
+                sql = f"CREATE DATABASE {quoted}"
+            else:
+                sql = f"CREATE DATABASE IF NOT EXISTS {quoted}"
+            result = self._run(connector.execute(sql))
+            if not result.success:
+                raise QueryExecutionError(
+                    f"could not create database '{database}': {result.error_message}"
+                )
+        finally:
+            if owned:
+                self._close_connector(connector)
+
+    def _open_admin_connector(
+        self, conn_info: ConnectionInfo, system_db: str
+    ) -> BaseConnector:
+        """Open a short-lived connection to the engine's system database."""
+        admin_info = replace(conn_info, database=system_db)
+        connector_cls: type[BaseConnector]
+        if conn_info.engine == "postgresql":
+            from open_navicat.drivers.postgresql_connector import PostgreSQLConnector
+            connector_cls = PostgreSQLConnector
+        else:
+            from open_navicat.drivers.mysql_connector import MySQLConnector
+            connector_cls = MySQLConnector
+
+        connector = connector_cls(admin_info)
+        try:
+            connected = self._run(connector.connect())
+            if not connected:
+                raw = getattr(connector, "last_error", None)
+                detail = (
+                    f"could not connect to {conn_info.host}:{conn_info.port} as "
+                    f"{conn_info.user}"
+                )
+                if raw is not None:
+                    detail = f"{detail}: {raw}"
+                raise DatabaseConnectionError(
+                    detail,
+                    from_exc=raw if isinstance(raw, BaseException) else None,
+                )
+        except NavicatError:
+            self._close_connector(connector)
+            raise
+        except Exception as exc:
+            self._close_connector(connector)
+            raise DatabaseConnectionError(
+                f"could not connect to {conn_info.host}:{conn_info.port} as "
+                f"{conn_info.user} to create the target database",
+                from_exc=exc,
+            ) from exc
+        return connector
+
+    def _database_exists(
+        self, connector: BaseConnector, database: str, engine_key: str
+    ) -> bool:
+        """Report whether ``database`` already exists (PostgreSQL only).
+
+        PostgreSQL has no ``CREATE DATABASE IF NOT EXISTS`` and creating an
+        existing database is an error, which would abort a restore into a
+        database the user already has.
+        """
+        sql = (
+            "SELECT 1 FROM pg_database WHERE datname = "
+            f"{quote_literal(database, engine_key)}"
+        )
+        result = self._run(connector.execute(sql))
+        if not result.success:
+            raise QueryExecutionError(
+                f"could not check whether database '{database}' exists: "
+                f"{result.error_message}"
+            )
+        return bool(result.rows)
+
+    @staticmethod
+    def _close_connector(connector: BaseConnector) -> None:
+        """Close a temporary connector; a failure must not mask the error."""
+        try:
+            BackupService._run(connector.disconnect())
+        except Exception as exc:  # noqa: BLE001 - cleanup must never raise
+            logger.warning("could not close the temporary connection: %s", exc)
+
+    @staticmethod
+    def _decompress_to_temp(backup_path: Path) -> Path:
+        """Expand a gzipped backup into a temporary file next to it."""
+        suffix = backup_path.with_suffix("").suffix or ".sql"
+        fd, tmp_name = tempfile.mkstemp(
+            prefix=f"{backup_path.stem}.", suffix=suffix, dir=str(backup_path.parent)
+        )
+        os.close(fd)
+        tmp_path = Path(tmp_name)
+        try:
+            with gzip.open(backup_path, "rb") as f_in:
+                with open(tmp_path, "wb") as f_out:
+                    shutil.copyfileobj(f_in, f_out)
+        except Exception:
+            tmp_path.unlink(missing_ok=True)
+            raise
+        return tmp_path
+
+    @staticmethod
+    def _run(coro: Coroutine[Any, Any, _T]) -> _T:
+        """Run a coroutine on the connection-pool event loop."""
+        return _get_loop().run_until_complete(coro)
 
     # ── List backups ─────────────────────────────────────────────────
 

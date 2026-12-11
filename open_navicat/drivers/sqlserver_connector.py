@@ -31,7 +31,7 @@ except ImportError:  # pragma: no cover - exercised by the registry
     pyodbc = None  # type: ignore[assignment]
 
 from open_navicat.drivers.base_connector import BaseConnector
-from open_navicat.errors import DriverNotFoundError
+from open_navicat.errors import ConnectionClosedError, DriverNotFoundError, NavicatError
 from open_navicat.models import (
     ColumnInfo,
     ColumnMeta,
@@ -236,12 +236,22 @@ class SQLServerConnector(BaseConnector):
             return []
 
     async def _use_database(self, database: str) -> None:
-        """Switch the connection's database for schema-less introspection."""
+        """Switch the connection's current database.
+
+        The write paths qualify their identifiers with ``[schema].[name]`` only,
+        and SQL Server resolves that schema against the *current* database, so
+        the ``USE`` has to reach the server before the statement runs.  A
+        failure is fatal for the caller: continuing would silently read and
+        write the same table name in the connection's initial database.
+        """
         safe = database.replace("]", "]]")
+        statement = f"USE [{safe}]"
         try:
-            await self._run(self._execute_raw, f"USE [{safe}]")
-        except Exception as exc:  # noqa: BLE001 - non-fatal, metadata only
+            async with self._lock:
+                await self._run(self._execute_raw, statement)
+        except Exception as exc:
             self._last_error = exc
+            raise NavicatError.from_exception(exc) from exc
 
     async def get_table_info(self, database: str, table: str) -> TableInfo:
         schema, name = _split_qualified(table)
@@ -472,20 +482,21 @@ class SQLServerConnector(BaseConnector):
 
     # ---- private helpers ----
 
-    async def _execute_raw(self, sql: str) -> None:
-        """Run a statement with no parameters and discard any result."""
+    def _execute_raw(self, sql: str) -> None:
+        """Run a statement with no parameters and discard any result.
+
+        Synchronous on purpose: it is handed to the worker thread through
+        ``_run``, which requires a plain callable.  Passing the coroutine
+        function itself would only create a coroutine object in the worker
+        thread and drop it, so the statement would never reach the server.
+        """
         if self._conn is None:
-            return
-
-        def _work() -> None:
-            cursor = self._conn.cursor()
-            try:
-                cursor.execute(sql)
-            finally:
-                cursor.close()
-
-        async with self._lock:
-            await self._run(_work)
+            raise ConnectionClosedError("SQL Server connection is not open")
+        cursor = self._conn.cursor()
+        try:
+            cursor.execute(sql)
+        finally:
+            cursor.close()
 
     async def _fetch_all(self, sql: str, params: tuple = ()) -> list[tuple]:
         if self._conn is None:

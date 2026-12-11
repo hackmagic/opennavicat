@@ -21,6 +21,11 @@ from open_navicat.models import (
     QueryResult,
     TableInfo,
 )
+from open_navicat.sql.quoting import quote_identifier, quote_qualified
+
+#: Sort directions MySQL accepts.  ``order_dir`` reaches the statement as
+#: text, so it is validated against this list instead of being pasted in.
+_ORDER_DIRECTIONS = ("ASC", "DESC")
 
 
 class MySQLConnector(BaseConnector):
@@ -33,6 +38,26 @@ class MySQLConnector(BaseConnector):
 
     # ---- connection lifecycle ----
 
+    def _ssl_context(self):
+        """The PyMySQL TLS context, or ``None`` when the profile has SSL off.
+
+        The profile used to be ignored, so ticking "SSL" still sent the password
+        and every result set in clear text with no warning.  Verification is
+        enforced only when the profile pins a CA; without one the session is
+        encrypted but unverified, which is what ``ssl-mode=REQUIRED`` means.
+        """
+        if not self._info.use_ssl:
+            return None
+        import ssl as ssl_module
+
+        context = ssl_module.create_default_context(cafile=self._info.ssl_ca or None)
+        if not self._info.ssl_ca:
+            context.check_hostname = False
+            context.verify_mode = ssl_module.CERT_NONE
+        if self._info.ssl_cert:
+            context.load_cert_chain(self._info.ssl_cert, self._info.ssl_key or None)
+        return context
+
     async def connect(self) -> bool:
         if aiomysql is None:
             raise DriverNotFoundError(
@@ -40,18 +65,22 @@ class MySQLConnector(BaseConnector):
                 "reinstall OpenNavicat to restore it"
             )
         try:
-            self._pool = await aiomysql.create_pool(
-                host=self._info.host,
-                port=self._info.port,
-                user=self._info.user,
-                password=self._info.password,
-                db=self._info.database if self._info.database else None,
-                charset=self._info.charset,
-                minsize=self._info.pool_min,
-                maxsize=self._info.pool_max,
-                connect_timeout=self._info.connect_timeout,
-                autocommit=True,
-            )
+            kwargs: dict = {
+                "host": self._info.host,
+                "port": self._info.port,
+                "user": self._info.user,
+                "password": self._info.password,
+                "db": self._info.database if self._info.database else None,
+                "charset": self._info.charset,
+                "minsize": self._info.pool_min,
+                "maxsize": self._info.pool_max,
+                "connect_timeout": self._info.connect_timeout,
+                "autocommit": True,
+            }
+            ssl_context = self._ssl_context()
+            if ssl_context is not None:
+                kwargs["ssl"] = ssl_context
+            self._pool = await aiomysql.create_pool(**kwargs)
             return True
         except Exception as exc:
             self._last_error = exc
@@ -289,8 +318,16 @@ class MySQLConnector(BaseConnector):
         order_by: str | None = None,
         order_dir: str = "ASC",
     ) -> QueryResult:
-        quoted_table = f"`{database}`.`{table}`"
-        order = f"ORDER BY `{order_by}` {order_dir}" if order_by else ""
+        # Identifiers come from the server's catalog, so a name that itself
+        # contains a backtick would close the quoting early; ``quote_*``
+        # doubles it instead.  ``order_dir`` is text, so it is whitelisted.
+        quoted_table = quote_qualified(table, "mysql", database)
+        direction = str(order_dir or "ASC").strip().upper()
+        if direction not in _ORDER_DIRECTIONS:
+            direction = "ASC"
+        order = (
+            f"ORDER BY {quote_identifier(order_by, 'mysql')} {direction}" if order_by else ""
+        )
         sql = f"SELECT * FROM {quoted_table} {order} LIMIT %s OFFSET %s"
         return await self.execute(sql, (limit, offset))
 
@@ -299,8 +336,11 @@ class MySQLConnector(BaseConnector):
             return 0
         columns = list(rows[0].keys())
         placeholders = ", ".join(["%s"] * len(columns))
-        col_names = ", ".join(f"`{c}`" for c in columns)
-        sql = f"INSERT INTO `{database}`.`{table}` ({col_names}) VALUES ({placeholders})"
+        col_names = ", ".join(quote_identifier(c, "mysql") for c in columns)
+        sql = (
+            f"INSERT INTO {quote_qualified(table, 'mysql', database)} "
+            f"({col_names}) VALUES ({placeholders})"
+        )
         params = [[r[c] for c in columns] for r in rows]
         return await self.execute_many(sql, params)
 
@@ -311,16 +351,19 @@ class MySQLConnector(BaseConnector):
         values: dict,
         where: dict,
     ) -> int:
-        set_clause = ", ".join(f"`{k}` = %s" for k in values)
-        where_clause = " AND ".join(f"`{k}` = %s" for k in where)
-        sql = f"UPDATE `{database}`.`{table}` SET {set_clause} WHERE {where_clause}"
+        set_clause = ", ".join(f"{quote_identifier(k, 'mysql')} = %s" for k in values)
+        where_clause = " AND ".join(f"{quote_identifier(k, 'mysql')} = %s" for k in where)
+        sql = (
+            f"UPDATE {quote_qualified(table, 'mysql', database)} "
+            f"SET {set_clause} WHERE {where_clause}"
+        )
         params = tuple(list(values.values()) + list(where.values()))
         result = await self.execute(sql, params)
         return result.affected_rows
 
     async def delete_row(self, database: str, table: str, where: dict) -> int:
-        where_clause = " AND ".join(f"`{k}` = %s" for k in where)
-        sql = f"DELETE FROM `{database}`.`{table}` WHERE {where_clause}"
+        where_clause = " AND ".join(f"{quote_identifier(k, 'mysql')} = %s" for k in where)
+        sql = f"DELETE FROM {quote_qualified(table, 'mysql', database)} WHERE {where_clause}"
         result = await self.execute(sql, tuple(where.values()))
         return result.affected_rows
 

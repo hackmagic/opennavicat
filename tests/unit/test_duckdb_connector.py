@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+import inspect
+from unittest.mock import patch
 
 import pytest
 
+from open_navicat.drivers.base_connector import BaseConnector
 from open_navicat.drivers.duckdb_connector import DuckDBConnector
+from open_navicat.errors import DriverNotFoundError
 from open_navicat.models import ConnectionInfo
 
 
@@ -25,6 +28,14 @@ class TestDuckDBConnector:
         c = DuckDBConnector(conn_info)
         result = await c.connect()
         assert result is True
+
+    async def test_connect_without_duckdb_is_a_typed_driver_error(self, conn_info) -> None:
+        # A missing driver must raise DriverNotFoundError (AGENTS.md contract);
+        # returning False sent the user looking for a database problem.
+        c = DuckDBConnector(conn_info)
+        with patch.dict("sys.modules", {"duckdb": None}):
+            with pytest.raises(DriverNotFoundError):
+                await c.connect()
 
     async def test_disconnect(self, conn_info) -> None:
         c = DuckDBConnector(conn_info)
@@ -58,6 +69,25 @@ class TestDuckDBConnector:
         result = await c.execute("BROKEN SQL")
         assert result.success is False
 
+    async def test_execute_with_params(self, conn_info) -> None:
+        # The parameters used to be dropped on the floor, so every
+        # parameterised statement failed with "Values were not provided for
+        # the following prepared statement parameters".
+        c = DuckDBConnector(conn_info)
+        await c.connect()
+        result = await c.execute("SELECT ?::INTEGER + 1 AS x", (41,))
+        assert result.success is True
+        assert list(result.rows[0]) == [42]
+
+    async def test_insert_with_params(self, conn_info) -> None:
+        c = DuckDBConnector(conn_info)
+        await c.connect()
+        await c.execute("CREATE TABLE test_params (id INTEGER, name VARCHAR)")
+        inserted = await c.execute("INSERT INTO test_params VALUES (?, ?)", (1, "alice"))
+        assert inserted.success is True
+        stored = await c.execute("SELECT name FROM test_params WHERE id = ?", (1,))
+        assert stored.rows[0][0] == "alice"
+
     async def test_fetch_page(self, conn_info) -> None:
         c = DuckDBConnector(conn_info)
         await c.connect()
@@ -65,6 +95,24 @@ class TestDuckDBConnector:
         await c.execute("INSERT INTO test_page VALUES (1, 'a'), (2, 'b'), (3, 'c')")
         result = await c.fetch_page("", "test_page", 0, 2)
         assert len(result.rows) == 2
+
+    async def test_fetch_page_accepts_order_dir(self, conn_info) -> None:
+        # The base contract calls the direction "order_dir"; the connector
+        # used to call it "ascending", so paging with order_dir="DESC" died
+        # with a TypeError.
+        c = DuckDBConnector(conn_info)
+        await c.connect()
+        await c.execute("CREATE TABLE test_page (id INTEGER, name VARCHAR)")
+        await c.execute("INSERT INTO test_page VALUES (1, 'a'), (2, 'b'), (3, 'c')")
+        result = await c.fetch_page("", "test_page", 0, 2, order_by="id", order_dir="DESC")
+        assert [r[0] for r in result.rows] == [3, 2]
+
+    async def test_signatures_match_the_base_contract(self, conn_info) -> None:
+        c = DuckDBConnector(conn_info)
+        for name in ("execute", "execute_many", "fetch_page", "update_row", "delete_row"):
+            bound = list(inspect.signature(getattr(c, name)).parameters)
+            declared = list(inspect.signature(getattr(BaseConnector, name)).parameters)[1:]
+            assert bound == declared, f"{name} does not match BaseConnector"
 
     async def test_batch_insert(self, conn_info) -> None:
         c = DuckDBConnector(conn_info)
@@ -78,8 +126,8 @@ class TestDuckDBConnector:
         await c.connect()
         await c.execute("CREATE TABLE test_upd (id INTEGER, name VARCHAR)")
         await c.execute("INSERT INTO test_upd VALUES (1, 'old')")
-        ok = await c.update_row("", "test_upd", {"name": "new"}, "id", 1)
-        assert ok is True
+        affected = await c.update_row("", "test_upd", {"name": "new"}, {"id": 1})
+        assert affected == 1
         result = await c.execute("SELECT name FROM test_upd WHERE id = 1")
         assert result.rows[0][0] == "new"
 
@@ -88,8 +136,8 @@ class TestDuckDBConnector:
         await c.connect()
         await c.execute("CREATE TABLE test_del (id INTEGER)")
         await c.execute("INSERT INTO test_del VALUES (1)")
-        ok = await c.delete_row("", "test_del", "id", 1)
-        assert ok is True
+        affected = await c.delete_row("", "test_del", {"id": 1})
+        assert affected == 1
         result = await c.execute("SELECT COUNT(*) FROM test_del")
         assert result.rows[0][0] == 0
 

@@ -4,11 +4,109 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 from pathlib import Path
 from typing import Any
 
 from open_navicat.config import CONNECTION_DB
+from open_navicat.errors import PasswordEncryptionError, PasswordMigrationError
 from open_navicat.models.connection import ConnectionInfo
+from open_navicat.utils.safe_password import (
+    decrypt_stored_password,
+    encrypt_stored_password,
+    is_encrypted,
+)
+
+
+class _SerializedCursor:
+    """Cursor facade that keeps every fetch inside the connection lock.
+
+    ``execute()`` hands the cursor back to the caller, which then reads it
+    outside the lock; without this the rows of one thread could interleave
+    with another thread's statement on the same connection.
+    """
+
+    __slots__ = ("_cursor", "_lock")
+
+    def __init__(self, cursor: sqlite3.Cursor, lock: threading.RLock) -> None:
+        self._cursor = cursor
+        self._lock = lock
+
+    def fetchone(self) -> Any:
+        with self._lock:
+            return self._cursor.fetchone()
+
+    def fetchmany(self, size: int | None = None) -> list[Any]:
+        with self._lock:
+            return self._cursor.fetchmany() if size is None else self._cursor.fetchmany(size)
+
+    def fetchall(self) -> list[Any]:
+        with self._lock:
+            return self._cursor.fetchall()
+
+    def __iter__(self) -> Any:
+        with self._lock:
+            rows = self._cursor.fetchall()
+        return iter(rows)
+
+    @property
+    def lastrowid(self) -> int | None:
+        with self._lock:
+            return self._cursor.lastrowid
+
+    @property
+    def rowcount(self) -> int:
+        with self._lock:
+            return self._cursor.rowcount
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._cursor, name)
+
+
+class _SerializedConnection:
+    """One SQLite connection shared safely between threads.
+
+    ``local_db`` is a module-level singleton created on the importing thread,
+    while the MCP server runs its tools on a dedicated worker thread
+    (``mcp/runner.py``).  A plain ``sqlite3.Connection`` refuses that outright
+    ("SQLite objects created in a thread can only be used in that same
+    thread"), so every MCP call that touched local config failed.  The
+    connection is therefore opened with ``check_same_thread=False`` and all
+    access is serialized through one re-entrant lock.
+    """
+
+    __slots__ = ("_conn", "_lock")
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+        self._lock = threading.RLock()
+
+    def execute(self, sql: str, params: Any = ()) -> _SerializedCursor:
+        with self._lock:
+            return _SerializedCursor(self._conn.execute(sql, params), self._lock)
+
+    def executemany(self, sql: str, seq: Any) -> _SerializedCursor:
+        with self._lock:
+            return _SerializedCursor(self._conn.executemany(sql, seq), self._lock)
+
+    def executescript(self, script: str) -> _SerializedCursor:
+        with self._lock:
+            return _SerializedCursor(self._conn.executescript(script), self._lock)
+
+    def commit(self) -> None:
+        with self._lock:
+            self._conn.commit()
+
+    def rollback(self) -> None:
+        with self._lock:
+            self._conn.rollback()
+
+    def close(self) -> None:
+        with self._lock:
+            self._conn.close()
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._conn, name)
 
 
 class LocalConfigDB:
@@ -16,14 +114,24 @@ class LocalConfigDB:
 
     def __init__(self, db_path: Path = CONNECTION_DB) -> None:
         self._db_path = db_path
-        self._conn: sqlite3.Connection | None = None
+        self._conn: _SerializedConnection | None = None
         self._init_db()
 
-    def _connect(self) -> sqlite3.Connection:
+    def _connect(self) -> _SerializedConnection:
         if self._conn is None:
-            self._conn = sqlite3.connect(str(self._db_path))
-            self._conn.row_factory = sqlite3.Row
+            raw = sqlite3.connect(str(self._db_path), check_same_thread=False)
+            raw.row_factory = sqlite3.Row
+            self._conn = _SerializedConnection(raw)
         return self._conn
+
+    def _commit(self) -> None:
+        """Commit through the connection accessor.
+
+        Methods used to commit via ``self._conn``, which is ``None`` until the
+        first ``_connect()``; going through the accessor keeps that from ever
+        mattering and keeps every write under the connection lock.
+        """
+        self._connect().commit()
 
     def _init_db(self) -> None:
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -137,6 +245,66 @@ class LocalConfigDB:
             except sqlite3.OperationalError:
                 pass
         conn.commit()
+        # Passwords written by older versions are still plaintext in the file;
+        # rewrite them in the encrypted form before anything reads them.
+        self._migrate_plaintext_passwords()
+
+    # ---- password storage ----
+
+    def _migrate_plaintext_passwords(self) -> None:
+        """Rewrite legacy plaintext passwords in place, in encrypted form.
+
+        The migration is idempotent: only a value *without* the encrypted
+        marker is rewritten, so running it again never encrypts a ciphertext
+        twice and never damages an already migrated database.  When a row
+        cannot be rewritten the original value is left untouched and the
+        failure is reported — a password is never dropped silently.
+        """
+        conn = self._connect()
+        rows = conn.execute("SELECT id, password, ssh_password FROM connections").fetchall()
+        updates: list[tuple[str, str, str]] = []
+        for row in rows:
+            password = row["password"] or ""
+            ssh_password = row["ssh_password"] or ""
+            if password and not is_encrypted(password):
+                password = self._encrypt_legacy_password(row["id"], password)
+            if ssh_password and not is_encrypted(ssh_password):
+                ssh_password = self._encrypt_legacy_password(row["id"], ssh_password)
+            if password != (row["password"] or "") or ssh_password != (row["ssh_password"] or ""):
+                updates.append((password, ssh_password, row["id"]))
+        if not updates:
+            return
+        conn.executemany(
+            "UPDATE connections SET password = ?, ssh_password = ? WHERE id = ?",
+            updates,
+        )
+        conn.commit()
+        self._scrub_residual_plaintext()
+
+    @staticmethod
+    def _encrypt_legacy_password(connection_id: str, plaintext: str) -> str:
+        """Encrypt one legacy plaintext password or report the failure."""
+        try:
+            return encrypt_stored_password(plaintext)
+        except PasswordEncryptionError as exc:
+            raise PasswordMigrationError(
+                f"the plaintext password of connection '{connection_id}' could not be "
+                "migrated to encrypted storage; the local encryption key is unusable",
+                from_exc=exc,
+            ) from exc
+
+    def _scrub_residual_plaintext(self) -> None:
+        """Rebuild the database file so freed pages no longer hold the secret.
+
+        Rewriting a row leaves the old bytes in the free space of the SQLite
+        page, so the file is vacuumed once after a migration.  This is a
+        best-effort scrub: the stored values are encrypted either way, only
+        the leftover bytes would still be readable.
+        """
+        try:
+            self._connect().executescript("VACUUM;")
+        except sqlite3.OperationalError:
+            pass
 
     # ---- connection CRUD ----
 
@@ -168,14 +336,14 @@ class LocalConfigDB:
                 info.host,
                 info.port,
                 info.user,
-                info.password,
+                encrypt_stored_password(info.password),
                 info.database,
                 info.charset,
                 1 if info.use_ssh else 0,
                 info.ssh_host,
                 info.ssh_port,
                 info.ssh_user,
-                info.ssh_password,
+                encrypt_stored_password(info.ssh_password),
                 info.ssh_key_file,
                 1 if info.use_ssl else 0,
                 info.ssl_ca,
@@ -189,7 +357,7 @@ class LocalConfigDB:
 
     def delete_connection(self, connection_id: str) -> None:
         self._connect().execute("DELETE FROM connections WHERE id = ?", (connection_id,))
-        self._conn.commit()
+        self._commit()
 
     def list_connections(self, group: str = "") -> list[ConnectionInfo]:
         if group:
@@ -215,6 +383,23 @@ class LocalConfigDB:
         return self._row_to_connection(row) if row else None
 
     @staticmethod
+    def _read_stored_password(value: str | None) -> str:
+        """Read one password column, decrypting it when it is marked.
+
+        A value carrying the encrypted marker is decrypted and a failure is
+        reported as an error — never as an empty password.  A value without
+        the marker is a legacy plaintext password; the migration rewrites it
+        when the database is opened, and until then it is returned unchanged
+        so the secret stays available.
+        """
+        raw = value or ""
+        if not raw:
+            return ""
+        if is_encrypted(raw):
+            return decrypt_stored_password(raw)
+        return raw
+
+    @staticmethod
     def _row_to_connection(row: sqlite3.Row) -> ConnectionInfo:
         return ConnectionInfo(
             id=row["id"],
@@ -223,14 +408,14 @@ class LocalConfigDB:
             host=row["host"],
             port=row["port"],
             user=row["user"],
-            password=row["password"] or "",
+            password=LocalConfigDB._read_stored_password(row["password"]),
             database=row["database"] or "",
             charset=row["charset"] or "utf8mb4",
             use_ssh=bool(row["use_ssh"]),
             ssh_host=row["ssh_host"] or "",
             ssh_port=row["ssh_port"] or 22,
             ssh_user=row["ssh_user"] or "",
-            ssh_password=row["ssh_password"] or "",
+            ssh_password=LocalConfigDB._read_stored_password(row["ssh_password"]),
             ssh_key_file=row["ssh_key_file"] or "",
             use_ssl=bool(row["use_ssl"]),
             ssl_ca=row["ssl_ca"] or "",
@@ -257,7 +442,7 @@ class LocalConfigDB:
             "UPDATE connections SET conn_group = ? WHERE conn_group = ?",
             (new_name, old_name),
         )
-        self._conn.commit()
+        self._commit()
 
     def delete_group(self, name: str) -> None:
         """Delete a connection group (set group to empty for all connections in it)."""
@@ -265,7 +450,7 @@ class LocalConfigDB:
             "UPDATE connections SET conn_group = '' WHERE conn_group = ?",
             (name,),
         )
-        self._conn.commit()
+        self._commit()
 
     # ---- settings ----
 
@@ -283,7 +468,7 @@ class LocalConfigDB:
             "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
             (key, json.dumps(value)),
         )
-        self._conn.commit()
+        self._commit()
 
     # ---- snippets ----
 
@@ -292,7 +477,7 @@ class LocalConfigDB:
             "INSERT INTO snippets (name, sql_text, description) VALUES (?, ?, ?)",
             (name, sql_text, description),
         )
-        self._conn.commit()
+        self._commit()
         return cur.lastrowid
 
     def list_snippets(self) -> list[dict]:
@@ -310,11 +495,11 @@ class LocalConfigDB:
             "UPDATE snippets SET name = ?, sql_text = ?, description = ? WHERE id = ?",
             (name, sql_text, description, snippet_id),
         )
-        self._conn.commit()
+        self._commit()
 
     def delete_snippet(self, snippet_id: int) -> None:
         self._connect().execute("DELETE FROM snippets WHERE id = ?", (snippet_id,))
-        self._conn.commit()
+        self._commit()
 
     # ---- saved queries ----
 
@@ -374,14 +559,14 @@ class LocalConfigDB:
 
     def delete_query(self, query_id: int) -> None:
         self._connect().execute("DELETE FROM saved_queries WHERE id = ?", (query_id,))
-        self._conn.commit()
+        self._commit()
 
     def rename_query(self, query_id: int, new_name: str) -> None:
         self._connect().execute(
             "UPDATE saved_queries SET name = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
             (new_name, query_id),
         )
-        self._conn.commit()
+        self._commit()
 
     # ---- favorites ----
 
@@ -390,7 +575,7 @@ class LocalConfigDB:
             "INSERT INTO favorites (connection_id, database_name, object_type, object_name) VALUES (?, ?, ?, ?)",
             (connection_id, database, obj_type, obj_name),
         )
-        self._conn.commit()
+        self._commit()
 
     def remove_favorite(
         self, connection_id: str, database: str, obj_type: str, obj_name: str
@@ -399,7 +584,7 @@ class LocalConfigDB:
             "DELETE FROM favorites WHERE connection_id = ? AND database_name = ? AND object_type = ? AND object_name = ?",
             (connection_id, database, obj_type, obj_name),
         )
-        self._conn.commit()
+        self._commit()
 
     def is_favorite(self, connection_id: str, database: str, obj_type: str, obj_name: str) -> bool:
         row = (
@@ -449,11 +634,11 @@ class LocalConfigDB:
                 job.get("last_status", ""),
             ),
         )
-        self._conn.commit()
+        self._commit()
 
     def delete_job(self, job_id: str) -> None:
         self._connect().execute("DELETE FROM automation_jobs WHERE id = ?", (job_id,))
-        self._conn.commit()
+        self._commit()
 
     def list_jobs(self) -> list[dict]:
         rows = (
@@ -497,7 +682,7 @@ class LocalConfigDB:
             "UPDATE automation_jobs SET last_status = ?, last_run = ? WHERE id = ?",
             (status, datetime.now().isoformat(), job_id),
         )
-        self._conn.commit()
+        self._commit()
 
     # ---- query history ----
 
@@ -508,7 +693,7 @@ class LocalConfigDB:
             "INSERT INTO query_history (connection_id, database_name, sql_text, execution_time_ms, status) VALUES (?,?,?,?,?)",
             (connection_id, database, sql, ms, status),
         )
-        self._conn.commit()
+        self._commit()
 
     def get_all_query_history(self) -> list[tuple]:
         rows = (
@@ -522,7 +707,7 @@ class LocalConfigDB:
 
     def clear_query_history(self) -> None:
         self._connect().execute("DELETE FROM query_history")
-        self._conn.commit()
+        self._commit()
 
     # ---- table profiles ----
 
@@ -540,7 +725,7 @@ class LocalConfigDB:
                 profile.get("filter", ""),
             ),
         )
-        self._conn.commit()
+        self._commit()
 
     def list_profiles(self, table_ref: str = "") -> list[dict]:
         if table_ref and "/" in table_ref:

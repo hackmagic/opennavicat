@@ -12,6 +12,7 @@ from PySide6.QtGui import (
     QPainter,
     QSyntaxHighlighter,
     QTextCharFormat,
+    QTextCursor,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -243,10 +244,10 @@ class CodeFoldingArea(QWidget):
         editor = self._editor_widget._editor
         block = editor.firstVisibleBlock()
         block_number = block.blockNumber()
-        top = round(block.blockBoundingGeometry().translated(editor.contentOffset()).top())
-        bottom = top + round(block.blockBoundingRect().height())
+        top = round(editor.blockBoundingGeometry(block).translated(editor.contentOffset()).top())
 
-        while block.isValid() and top <= event.pos().y():
+        while block is not None and block.isValid() and top <= event.pos().y():
+            bottom = top + round(editor.blockBoundingRect(block).height())
             if block.isVisible() and bottom >= event.pos().y():
                 for start, end in self._fold_regions:
                     if start == block_number:
@@ -260,7 +261,6 @@ class CodeFoldingArea(QWidget):
                         return
             block = block.next()
             top = bottom
-            bottom = top + round(block.blockBoundingRect().height())
             block_number += 1
 
 
@@ -543,6 +543,7 @@ class SQLEditorWidget(QWidget):
         self._explain_result: QueryResult | None = None
         self._current_query_id: int | None = None  # track for save-vs-update
         self._running = False
+        self._executing = False
         self._cancelled = False
         self._thread_id: int | None = None
         self._setup_ui()
@@ -890,9 +891,7 @@ class SQLEditorWidget(QWidget):
         self._line_area.update()
 
     def _highlight_current_line(self) -> None:
-        from PySide6.QtGui import QTextEdit
-
-        extras = self._editor.selectedTexts()
+        extras = self._editor.extraSelections()
         self._editor.setExtraSelections([])
         if not extras:
             selection = QTextEdit.ExtraSelection()
@@ -914,8 +913,6 @@ class SQLEditorWidget(QWidget):
 
     def _bracket_match_extra_selection(self) -> QTextEdit.ExtraSelection | None:
         """Find and highlight matching bracket for the character at cursor."""
-        from PySide6.QtGui import QTextCursor, QTextEdit
-
         cursor = self._editor.textCursor()
         pos = cursor.position()
         text = self._editor.toPlainText()
@@ -976,9 +973,9 @@ class SQLEditorWidget(QWidget):
         top = round(
             self._editor.blockBoundingGeometry(block).translated(self._editor.contentOffset()).top()
         )
-        bottom = top + round(self._editor.blockBoundingRect(block).height())
 
-        while block.isValid() and top <= event.rect().bottom():
+        while block is not None and block.isValid() and top <= event.rect().bottom():
+            bottom = top + round(self._editor.blockBoundingRect(block).height())
             if block.isVisible() and bottom >= event.rect().top():
                 number = str(block_number + 1)
                 painter.setPen(QColor("#858585"))
@@ -992,7 +989,6 @@ class SQLEditorWidget(QWidget):
                 )
             block = block.next()
             top = bottom
-            bottom = top + round(block.blockBoundingRect(block).height())
             block_number += 1
         painter.end()
 
@@ -1225,6 +1221,28 @@ class SQLEditorWidget(QWidget):
         else:
             self._execute()
 
+    def _begin_execution(self) -> bool:
+        """Claim the single execution slot; ``False`` means one is already in flight.
+
+        Statements run synchronously on the Qt thread, so a click made while one
+        is running is only delivered after it returns.  Without this guard the
+        queued click re-entered :meth:`_execute` and ran the same statement a
+        second time — which is exactly what the Stop button used to do.
+        """
+        if self._executing:
+            return False
+        self._executing = True
+        return True
+
+    def _end_execution(self) -> None:
+        """Release the slot once input queued during the run has been delivered."""
+        # Deliver queued input while ``_executing`` is still set, so a click that
+        # arrived mid-statement can only cancel, never start a second run.
+        QApplication.processEvents()
+        self._executing = False
+        self._set_running_state(False)
+        self._thread_id = None
+
     def _set_running_state(self, running: bool) -> None:
         self._running = running
         self._btn_run.setMenu(self._run_menu if not running else None)
@@ -1246,6 +1264,14 @@ class SQLEditorWidget(QWidget):
         self._btn_ai_run.style().polish(self._btn_ai_run)
 
     def _execute(self) -> None:
+        if not self._begin_execution():
+            return
+        try:
+            self._run_statement()
+        finally:
+            self._end_execution()
+
+    def _run_statement(self) -> None:
         cursor = self._editor.textCursor()
         if cursor.hasSelection():
             sql = cursor.selectedText().strip()
@@ -1254,9 +1280,12 @@ class SQLEditorWidget(QWidget):
         if not sql:
             return
 
-        from open_navicat.utils.sql_formatter import classify_sql
+        from open_navicat.utils.sql_formatter import requires_confirmation
 
-        if classify_sql(sql) in ("ddl", "dml"):
+        # Fail-closed: anything that cannot be proven read-only asks first.
+        # ``classify_sql`` alone let ``unknown`` statements (``GRANT``,
+        # ``LOAD DATA``, ``CALL``) and multi-statement scripts through.
+        if requires_confirmation(sql):
             from open_navicat.ui.dialogs.confirm_sql_dialog import ConfirmSQLDialog
 
             dlg = ConfirmSQLDialog(sql, self.window())
@@ -1303,12 +1332,20 @@ class SQLEditorWidget(QWidget):
                     self._explain_result = None
             else:
                 self._explain_result = None
-        finally:
-            self._set_running_state(False)
-            self._thread_id = None
+        except Exception as exc:  # noqa: BLE001 - a slot must not take the app down
+            _log.debug("statement failed: %s", exc, exc_info=True)
+            self._status_label.setText(t("sql_editor.status_error", error=str(exc)))
 
     @Slot()
     def _execute_all(self) -> None:
+        if not self._begin_execution():
+            return
+        try:
+            self._run_statements()
+        finally:
+            self._end_execution()
+
+    def _run_statements(self) -> None:
         sql = self._editor.toPlainText().strip()
         if not sql:
             return
@@ -1352,9 +1389,9 @@ class SQLEditorWidget(QWidget):
                     t("sql_editor.status_executed", done=len(results), total=len(statements))
                 )
             self.executed.emit(results[-1] if results else None)
-        finally:
-            self._set_running_state(False)
-            self._thread_id = None
+        except Exception as exc:  # noqa: BLE001 - a slot must not take the app down
+            _log.debug("multi-statement run failed: %s", exc, exc_info=True)
+            self._status_label.setText(t("sql_editor.status_error", error=str(exc)))
 
     def _insert_completion(self, text: str) -> None:
         """Insert a completion from the autocomplete popup."""
@@ -1391,7 +1428,7 @@ class SQLEditorWidget(QWidget):
             self,
             t("sql_editor.export_title"),
             "query_result",
-            "CSV 文件 (*.csv);;Excel 文件 (*.xlsx);;JSON 文件 (*.json)",
+            f"{t('common.filter.csv')};;{t('common.filter.excel')};;{t('common.filter.json')}",
         )
         if not path:
             return
@@ -1844,17 +1881,25 @@ class SQLEditorWidget(QWidget):
         if not selected:
             self._execute()
             return
-        connector = connection_pool.get(self._connection_id)
-        if not connector:
-            self._status_label.setText(t("sql_editor.status_disconnected"))
+        if not self._begin_execution():
             return
-        from open_navicat.dal.connection_pool import _get_loop as _pool_loop_getter
+        try:
+            connector = connection_pool.get(self._connection_id)
+            if not connector:
+                self._status_label.setText(t("sql_editor.status_disconnected"))
+                return
+            from open_navicat.dal.connection_pool import _get_loop as _pool_loop_getter
 
-        pool_loop = _pool_loop_getter()
-        result = pool_loop.run_until_complete(connector.execute(selected))
-        self._result = result
-        self._display_result(result)
-        self.executed.emit(result)
+            pool_loop = _pool_loop_getter()
+            result = pool_loop.run_until_complete(connector.execute(selected))
+            self._result = result
+            self._display_result(result)
+            self.executed.emit(result)
+        except Exception as exc:  # noqa: BLE001 - a slot must not take the app down
+            _log.debug("selected statement failed: %s", exc, exc_info=True)
+            self._status_label.setText(t("sql_editor.status_error", error=str(exc)))
+        finally:
+            self._end_execution()
 
     def _execute_explain(self) -> None:
         sql = self._editor.toPlainText().strip()
@@ -1863,7 +1908,11 @@ class SQLEditorWidget(QWidget):
         if not sql:
             return
         connector = connection_pool.get(self._connection_id)
-        if connector:
+        if not connector:
+            return
+        if not self._begin_execution():
+            return
+        try:
             from open_navicat.dal.connection_pool import _get_loop as _pool_loop_getter
 
             pool_loop = _pool_loop_getter()
@@ -1876,6 +1925,11 @@ class SQLEditorWidget(QWidget):
                 lines.append(" | ".join(str(v) if v is not None else "NULL" for v in row))
             self._plan_text.setPlainText("\n".join(lines))
             self._switch_result_tab("execution_plan")
+        except Exception as exc:  # noqa: BLE001 - a slot must not take the app down
+            _log.debug("explain failed: %s", exc, exc_info=True)
+            self._status_label.setText(t("sql_editor.status_error", error=str(exc)))
+        finally:
+            self._end_execution()
 
     def _stop_execution(self) -> None:
         if not self._running:

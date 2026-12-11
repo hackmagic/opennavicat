@@ -145,11 +145,13 @@ class DataGeneratorService:
         if any(k in col_name for k in ("type", "category", "kind")):
             return random.choice(["type_a", "type_b", "type_c", "default"])
 
-        # Price/Cost/Amount/Balance
-        if any(k in col_name for k in ("price", "cost", "amount", "balance", "total", "sum")):
+        # Price/Cost/Balance/Total/Sum — a monetary value, two decimals.
+        # ``amount`` is deliberately absent: it is a count of things, and a
+        # monetary column says so (``total_amount``, ``price``, ``cost``).
+        if any(k in col_name for k in ("price", "cost", "balance", "total", "sum")):
             return round(random.uniform(1.0, 9999.99), 2)
 
-        # Quantity/Count/Num
+        # Quantity/Count/Num/Amount — a whole number of items.
         if any(k in col_name for k in ("quantity", "count", "num", "amount")):
             return random.randint(1, 100)
 

@@ -21,7 +21,7 @@ from open_navicat.drivers.clickhouse_connector import (
     _quote,
     _split_qualified,
 )
-from open_navicat.errors import DriverNotFoundError
+from open_navicat.errors import ConnectionClosedError, DriverNotFoundError, NavicatError
 from open_navicat.models import ConnectionInfo
 
 
@@ -291,30 +291,65 @@ class TestMetadata:
 
 
 class TestWritePaths:
-    async def test_batch_insert(self) -> None:
+    async def test_batch_insert_passes_table_and_column_names(self) -> None:
+        # The driver takes a table name, not a finished INSERT statement.
         client = fake_client()
         c = make_connector(client)
         n = await c.batch_insert(
             "analytics", "events", [{"id": 1, "db": "x"}, {"id": 2, "db": "y"}]
         )
         assert n == 2
-        sql, data = client.insert.call_args[0]
-        assert "`analytics`.`events`" in sql
-        assert data == [[1, "x"], [2, "y"]]
+        client.insert.assert_called_once_with(
+            "`analytics`.`events`",
+            [[1, "x"], [2, "y"]],
+            column_names=["id", "db"],
+        )
 
-    async def test_batch_insert_failure_returns_zero(self) -> None:
+    async def test_batch_insert_uses_the_qualified_table_name(self) -> None:
+        client = fake_client()
+        c = make_connector(client)
+        await c.batch_insert("other", "shop.orders", [{"id": 1}])
+        assert client.insert.call_args[0][0] == "`shop`.`orders`"
+
+    async def test_batch_insert_failure_raises(self) -> None:
         client = MagicMock()
         client.insert.side_effect = Exception("bad row")
         c = make_connector(client)
-        assert await c.batch_insert("db", "t", [{"a": 1}]) == 0
+        with pytest.raises(NavicatError):
+            await c.batch_insert("db", "t", [{"a": 1}])
         assert c.last_error is not None
 
-    async def test_execute_many_inserts_rows(self) -> None:
+    async def test_batch_insert_without_connection_raises(self) -> None:
+        c = ClickHouseConnector(info())
+        with pytest.raises(ConnectionClosedError):
+            await c.batch_insert("db", "t", [{"a": 1}])
+
+    async def test_execute_many_runs_the_statement_once_per_parameter_set(self) -> None:
         client = fake_client()
         c = make_connector(client)
-        n = await c.execute_many("tbl", [(1,), (2,)])
+        n = await c.execute_many("INSERT INTO t VALUES (%s)", [(1,), (2,)])
         assert n == 2
-        client.insert.assert_called_once()
+        assert client.command.call_count == 2
+        assert client.command.call_args_list[0][0] == ("INSERT INTO t VALUES (%s)", (1,))
+        assert client.command.call_args_list[1][0] == ("INSERT INTO t VALUES (%s)", (2,))
+        client.insert.assert_not_called()
+
+    async def test_execute_many_failure_raises(self) -> None:
+        client = MagicMock()
+        client.command.side_effect = Exception("Code: 60. UNKNOWN_TABLE")
+        c = make_connector(client)
+        with pytest.raises(NavicatError):
+            await c.execute_many("INSERT INTO t VALUES (%s)", [(1,)])
+        assert c.last_error is not None
+
+    async def test_execute_many_empty_is_zero(self) -> None:
+        c = make_connector(fake_client())
+        assert await c.execute_many("INSERT INTO t VALUES (%s)", []) == 0
+
+    async def test_execute_many_without_connection_raises(self) -> None:
+        c = ClickHouseConnector(info())
+        with pytest.raises(ConnectionClosedError):
+            await c.execute_many("INSERT INTO t VALUES (%s)", [(1,)])
 
     async def test_update_row_uses_mutation(self) -> None:
         client = fake_client()

@@ -63,6 +63,57 @@ class TestRedaction:
         # `password` here is a column reference with no assignment, so it stays.
         assert "SELECT password FROM users" in redact(sql)
 
+    def test_masks_empty_user_dsn(self) -> None:
+        assert redact("redis://:MySecretPw@127.0.0.1:6379/0") == (
+            "redis://:***@127.0.0.1:6379/0"
+        )
+
+    def test_masks_password_containing_at_sign(self) -> None:
+        assert redact("mongodb://user:p@ss@host:27017/db") == (
+            "mongodb://user:***@host:27017/db"
+        )
+
+    def test_masks_scheme_less_password_containing_at_sign(self) -> None:
+        assert redact("user:p@ss@host:27017/db") == "user:***@host:27017/db"
+
+    def test_masks_json_quoted_pair(self) -> None:
+        out = redact('{"password": "hunter2", "user": "root"}')
+        assert "hunter2" not in out
+        assert '"password": "***"' in out
+        assert '"user": "root"' in out
+
+    def test_masks_prefixed_key_names(self) -> None:
+        for text in ("access_token=abc123", "client_secret: s3cr3t", "secret_key=zzz"):
+            assert "abc123" not in redact(text)
+            assert "s3cr3t" not in redact(text)
+            assert "zzz" not in redact(text)
+
+    def test_does_not_mask_non_secret_key_names(self) -> None:
+        # `token` must end on a word boundary, so a counter stays readable.
+        assert redact("max_tokens=100") == "max_tokens=100"
+        assert redact("tokenizer=nltk") == "tokenizer=nltk"
+
+    def test_does_not_mask_url_path_at_sign(self) -> None:
+        url = "http://host:8080/a@b"
+        assert redact(url) == url
+
+    def test_masks_dsn_followed_by_other_at_sign(self) -> None:
+        assert redact("mysql://root:pw@h:3306/db and mail a@b") == (
+            "mysql://root:***@h:3306/db and mail a@b"
+        )
+
+    def test_masks_stored_ciphertext(self) -> None:
+        token = "enc:v1:gAAAAABm1xYzZQ=="
+        assert redact(f"stored value {token} is invalid") == (
+            "stored value enc:v1:*** is invalid"
+        )
+
+    def test_masks_ciphertext_inside_a_kv_pair(self) -> None:
+        token = "enc:v1:gAAAAABm1xYzZQ=="
+        out = redact(f"password={token}")
+        assert token not in out
+        assert "***" in out
+
 
 class TestContract:
     def test_defaults_from_subclass(self) -> None:

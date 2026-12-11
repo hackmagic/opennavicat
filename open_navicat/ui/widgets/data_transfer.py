@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from dataclasses import replace
+from typing import Any
 
 from PySide6.QtCore import Qt, QThread, Signal, Slot
 from PySide6.QtWidgets import (
@@ -24,10 +27,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from open_navicat.dal.connection_pool import _get_loop as _pool_loop_getter
-
-pool_loop = _pool_loop_getter()
-from open_navicat.dal.connection_pool import connection_pool
+from open_navicat.drivers.registry import get_connector_class
 from open_navicat.i18n import t
 from open_navicat.services.connection_manager import connection_manager
 from open_navicat.services.metadata_service import metadata_service
@@ -37,7 +37,20 @@ _log = logging.getLogger(__name__)
 
 
 class _TransferWorker(QThread):
-    """Background thread for executing transfer."""
+    """Background thread for executing transfer.
+
+    The worker owns **its own event loop and its own connectors**.  It used to
+    drive the connection pool's loop -- a loop that belongs to the GUI thread --
+    from this thread, which is not thread-safe: asyncio loops are bound to the
+    thread that runs them, and the pool's connectors were created on that other
+    loop.  The symptom was "This event loop is already running" (or a silently
+    corrupt connection) as soon as the GUI ran a query while a transfer was in
+    flight.
+
+    Everything the transfer does now happens on the loop created in
+    :meth:`run`, against connectors opened here and closed again in the
+    ``finally`` block.
+    """
 
     progress = Signal(int, str)
     finished = Signal(int, list)
@@ -53,20 +66,72 @@ class _TransferWorker(QThread):
         self._tables = tables
         self._opts = opts
         self._processed = 0
+        self._loop: asyncio.AbstractEventLoop | None = None
+
+    # ---- loop / connector lifecycle ----
+
+    def _run(self, coro: Any) -> Any:
+        """Drive one coroutine on this worker's own loop."""
+        if self._loop is None:  # pragma: no cover - defensive
+            raise RuntimeError("the transfer loop is not running")
+        return self._loop.run_until_complete(coro)
+
+    def _open_connector(self, connection_id: str, database: str) -> Any:
+        """Open a dedicated connector for ``connection_id`` on our own loop.
+
+        The connector is built here rather than taken from the pool: a pooled
+        connector belongs to the pool's loop and cannot be used from this
+        thread.
+        """
+        info = connection_manager.get_saved(connection_id)
+        if info is None:
+            raise RuntimeError(f"connection '{connection_id}' is not saved locally")
+        # The user picked a database in the widget; the profile's default may
+        # be a different one.
+        if database and database != info.database:
+            info = replace(info, database=database)
+        connector_cls = get_connector_class(info.engine)
+        # The registry is typed as ``type[BaseConnector]``, whose constructor
+        # takes no arguments, while every concrete connector takes the
+        # profile -- the same call the connection pool makes.
+        connector = connector_cls(info)  # type: ignore[call-arg]
+        if not self._run(connector.connect()):
+            raise RuntimeError(f"could not connect to {info.host}:{info.port}")
+        return connector
 
     def run(self) -> None:
-        src = connection_pool.get(self._src_id)
-        tgt = connection_pool.get(self._tgt_id)
         errors: list[str] = []
         total = len(self._tables)
+        src: Any = None
+        tgt: Any = None
 
-        for i, table in enumerate(self._tables):
-            self.progress.emit(i, t("data_transfer.transferring_table", table=table))
+        self._loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(self._loop)
+        try:
+            src = self._open_connector(self._src_id, self._src_db)
+            tgt = self._open_connector(self._tgt_id, self._tgt_db)
+            for i, table in enumerate(self._tables):
+                self.progress.emit(i, t("data_transfer.transferring_table", table=table))
+                try:
+                    self._transfer_table(src, tgt, table, errors)
+                except Exception as e:
+                    errors.append(f"{table}: {e}")
+                self._processed += 1
+        except Exception as e:
+            errors.append(str(e))
+        finally:
+            for connector in (src, tgt):
+                if connector is None:
+                    continue
+                try:
+                    self._run(connector.disconnect())
+                except Exception as exc:  # noqa: BLE001 - teardown must not raise
+                    _log.warning("disconnect during transfer failed: %s", exc)
             try:
-                self._transfer_table(src, tgt, table, errors)
-            except Exception as e:
-                errors.append(f"{table}: {e}")
-            self._processed += 1
+                self._loop.close()
+            finally:
+                self._loop = None
+                asyncio.set_event_loop(None)
 
         self.finished.emit(total, errors)
 
@@ -85,12 +150,12 @@ class _TransferWorker(QThread):
             if ddl:
                 self._ensure_target_schema(tgt, table, tgt_engine, errors)
                 if opts.get("drop_if_exists", False):
-                    pool_loop.run_until_complete(
+                    self._run(
                         tgt.execute(
                             f"DROP TABLE IF EXISTS {quote_qualified(table, tgt_engine)}"
                         )
                     )
-                created = pool_loop.run_until_complete(tgt.execute(ddl))
+                created = self._run(tgt.execute(ddl))
                 if not created.success:
                     # Surface the database's own message instead of reporting
                     # success for a table that was never created.
@@ -100,7 +165,7 @@ class _TransferWorker(QThread):
         # 2. Copy data
         if opts.get("data", True):
             src_ref = quote_qualified(table, src_engine)
-            result = pool_loop.run_until_complete(src.execute(f"SELECT * FROM {src_ref}"))
+            result = self._run(src.execute(f"SELECT * FROM {src_ref}"))
             if not result.rows:
                 return
 
@@ -115,7 +180,7 @@ class _TransferWorker(QThread):
             insert_sql = f"INSERT INTO {tgt_ref} ({col_list}) VALUES ({placeholders})"
 
             if opts.get("truncate", False) and not opts.get("drop_if_exists", False):
-                pool_loop.run_until_complete(
+                self._run(
                     tgt.execute(f"TRUNCATE TABLE {tgt_ref}")
                 )
 
@@ -123,15 +188,14 @@ class _TransferWorker(QThread):
                 batch = result.rows[start : start + batch_size]
                 for row in batch:
                     try:
-                        pool_loop.run_until_complete(
+                        self._run(
                             tgt.execute(insert_sql, tuple(row))
                         )
                     except Exception as e:
                         errors.append(f"{table} row insert: {e}")
 
-    @staticmethod
     def _ensure_target_schema(
-        tgt, table: str, tgt_engine: str, errors: list[str]
+        self, tgt, table: str, tgt_engine: str, errors: list[str]
     ) -> None:
         """Create the target schema a cross-schema table needs.
 
@@ -149,7 +213,7 @@ class _TransferWorker(QThread):
             # is the schema, and it must already exist on the target server.
             return
         sql = f"CREATE SCHEMA IF NOT EXISTS {quote_identifier(schema, tgt_engine)}"
-        result = pool_loop.run_until_complete(tgt.execute(sql))
+        result = self._run(tgt.execute(sql))
         if not result.success and result.error_message:
             errors.append(f"{schema} schema: {result.error_message}")
 
@@ -171,16 +235,21 @@ class _TransferWorker(QThread):
 
         PostgreSQL used ``pg_get_tabledef``, a pgAdmin helper that does not
         exist in PostgreSQL, so structure copy always failed there. Route through
-        ``metadata_service``, which knows how to obtain the real DDL.
+        ``metadata_service``, which knows how to obtain the real DDL -- with
+        *this* worker's connector and loop, so the pool's loop is left alone.
         """
         from open_navicat.services.metadata_service import metadata_service
 
         if src_engine == "postgresql":
             # `table` may be schema-qualified; the service splits it correctly.
             return metadata_service.get_create_table_sql(
-                self._src_id, self._src_db, table
+                self._src_id,
+                self._src_db,
+                table,
+                connector=src,
+                loop=self._loop,
             )
-        result = pool_loop.run_until_complete(
+        result = self._run(
             src.execute(f"SHOW CREATE TABLE {quote_qualified(table, src_engine)}")
         )
         if result.rows and result.rows[0] and len(result.rows[0]) > 1:

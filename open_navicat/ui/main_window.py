@@ -1151,7 +1151,8 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, t("common.notice"), t("prompt.need_connection"))
             return
         from open_navicat.ui.dialogs.import_export_wizard import ImportWizard
-        wiz = ImportWizard(active, "", "", self)
+        database, table = self._get_wizard_prefill(active)
+        wiz = ImportWizard(active, database, table, self)
         wiz.exec()
 
     @Slot()
@@ -1161,8 +1162,32 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, t("common.notice"), t("prompt.need_connection"))
             return
         from open_navicat.ui.dialogs.import_export_wizard import ExportWizard
-        wiz = ExportWizard(active, "", "", self)
+        database, table = self._get_wizard_prefill(active)
+        wiz = ExportWizard(active, database, table, self)
         wiz.exec()
+
+    def _get_wizard_prefill(self, connection_id: str) -> tuple[str, str]:
+        """Database and table selected in the object browser.
+
+        Only a pre-fill for the import/export wizard — the user can still
+        pick another database or table there.  A selection that belongs to
+        another connection is ignored, and an empty result simply means the
+        wizard starts without a default.
+        """
+        browser = getattr(self, "_object_browser", None)
+        if browser is None:
+            return "", ""
+        item = browser.currentItem()
+        if not item:
+            return "", ""
+        data = item.data(0, Qt.ItemDataRole.UserRole) or {}
+        owner = data.get("connection_id", "")
+        if owner and owner != connection_id:
+            return "", ""
+        table = ""
+        if data.get("type") == "table":
+            table = data.get("name", "") or ""
+        return self._get_current_database(), table
 
     @Slot()
     def _show_bi_dashboard(self) -> None:
@@ -1279,6 +1304,16 @@ class MainWindow(QMainWindow):
             config.set("window.width", geo.width())
             config.set("window.height", geo.height())
             config.set("window.maximized", False)
+        # Release the database handles now instead of at interpreter exit: an
+        # open connection keeps a non-daemon worker thread alive (aiosqlite)
+        # and CPython joins those *before* atexit handlers run, so the process
+        # would hang on exit instead of terminating.
+        try:
+            from open_navicat.dal.connection_pool import close_open_connections
+
+            close_open_connections()
+        except Exception as exc:  # noqa: BLE001 - teardown must never block exit
+            logger.warning("closeEvent: closing connections failed: %s", exc)
         super().closeEvent(event)
 
     def showEvent(self, event):

@@ -21,7 +21,7 @@ from open_navicat.drivers.sqlserver_connector import (
     _split_qualified,
     pick_odbc_driver,
 )
-from open_navicat.errors import DriverNotFoundError
+from open_navicat.errors import DriverNotFoundError, NavicatError
 from open_navicat.models import ConnectionInfo
 
 
@@ -274,6 +274,59 @@ class TestExecute:
     async def test_execute_many_empty_is_zero(self) -> None:
         conn = SQLServerConnector(info())
         assert await conn.execute_many("INSERT INTO t VALUES (?)", []) == 0
+
+
+class TestUseDatabase:
+    """``USE [db]`` must really reach the server, and its failure must be seen."""
+
+    async def test_use_statement_reaches_the_cursor(self) -> None:
+        cursor = FakeCursor()
+        conn = SQLServerConnector(info(database=""))
+        with patch.object(mod, "pyodbc", fake_pyodbc(cursor)):
+            await conn.connect()
+            await conn._use_database("appdb")
+        assert cursor.executed[0] == ("USE [appdb]", None)
+
+    async def test_bracket_in_database_name_is_escaped(self) -> None:
+        cursor = FakeCursor()
+        conn = SQLServerConnector(info(database=""))
+        with patch.object(mod, "pyodbc", fake_pyodbc(cursor)):
+            await conn.connect()
+            await conn._use_database("we]ird")
+        assert cursor.executed[0][0] == "USE [we]]ird]"
+
+    async def test_use_precedes_the_page_query(self) -> None:
+        cursor = FakeCursor(description=[], rows=[])
+        conn = SQLServerConnector(info(database=""))
+        with patch.object(mod, "pyodbc", fake_pyodbc(cursor)):
+            await conn.connect()
+            await conn.fetch_page("appdb", "dbo.Users", offset=0, limit=5)
+        assert cursor.executed[0][0] == "USE [appdb]"
+        assert "OFFSET" in cursor.executed[1][0]
+
+    async def test_use_failure_is_raised(self) -> None:
+        cursor = FakeCursor(error=RuntimeError("Invalid database name 'nope'"))
+        conn = SQLServerConnector(info(database=""))
+        with patch.object(mod, "pyodbc", fake_pyodbc(cursor)):
+            await conn.connect()
+            with pytest.raises(NavicatError):
+                await conn._use_database("nope")
+        assert conn.last_error is not None
+
+    async def test_write_paths_surface_a_use_failure(self) -> None:
+        # A swallowed USE would make every write land in the initial database.
+        cursor = FakeCursor(error=RuntimeError("Invalid database name 'nope'"))
+        conn = SQLServerConnector(info(database=""))
+        with patch.object(mod, "pyodbc", fake_pyodbc(cursor)):
+            await conn.connect()
+            with pytest.raises(NavicatError):
+                await conn.fetch_page("nope", "dbo.T", offset=0, limit=5)
+            with pytest.raises(NavicatError):
+                await conn.batch_insert("nope", "dbo.T", [{"a": 1}])
+            with pytest.raises(NavicatError):
+                await conn.update_row("nope", "dbo.T", {"a": 1}, {"id": 1})
+            with pytest.raises(NavicatError):
+                await conn.delete_row("nope", "dbo.T", {"id": 1})
 
 
 class TestMetadataQueries:

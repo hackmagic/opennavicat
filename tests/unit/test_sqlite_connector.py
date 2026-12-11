@@ -7,9 +7,12 @@ aiosqlite actually hands back rows.
 
 from __future__ import annotations
 
+from unittest.mock import patch
+
 import pytest
 
 from open_navicat.drivers.sqlite_connector import SQLiteConnector
+from open_navicat.errors import DriverNotFoundError
 from open_navicat.models import ConnectionInfo
 
 
@@ -77,12 +80,64 @@ class TestQuery:
         result = await connector.execute("SELECT name FROM t WHERE id = ?", (1,))
         assert result.rows[0][0] == "bob"
 
+    async def test_cte_returns_its_rows(self, connector) -> None:
+        # A CTE does not start with SELECT, so sniffing the prefix dropped the
+        # rows of every "WITH ... SELECT".
+        await connector.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT)")
+        await connector.execute("INSERT INTO t (name) VALUES ('alice')")
+        result = await connector.execute("WITH cte AS (SELECT id, name FROM t) SELECT * FROM cte")
+        assert result.success is True
+        assert result.is_select is True
+        assert result.row_count == 1
+        assert list(result.rows[0]) == [1, "alice"]
+
+    async def test_returning_returns_its_rows(self, connector) -> None:
+        # "INSERT ... RETURNING" returns rows although it is not a SELECT;
+        # committing while the statement was still open made it fail with
+        # "cannot commit transaction - SQL statements in progress".
+        await connector.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT)")
+        result = await connector.execute("INSERT INTO t (name) VALUES ('bob') RETURNING id, name")
+        assert result.success is True
+        assert result.is_select is True
+        assert result.row_count == 1
+        assert list(result.rows[0]) == [1, "bob"]
+
+        stored = await connector.execute("SELECT COUNT(*) FROM t")
+        assert stored.rows[0][0] == 1
+
+    async def test_plain_insert_still_reports_affected_rows(self, connector) -> None:
+        await connector.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT)")
+        inserted = await connector.execute("INSERT INTO t (name) VALUES ('carol')")
+        assert inserted.success is True
+        assert inserted.is_select is False
+        assert inserted.affected_rows == 1
+
     async def test_execute_without_connection(self) -> None:
         c = SQLiteConnector(
             ConnectionInfo(id="s4", name="idle", engine="sqlite", database=":memory:")
         )
         result = await c.execute("SELECT 1")
         assert result.success is False
+
+
+class TestRegistryHint:
+    def test_missing_sqlite_driver_names_the_package(self) -> None:
+        # SQLite imports aiosqlite at module level, so the registry is what
+        # turns a broken install into a message -- and that message has to
+        # say what to install instead of ending in an empty hint.
+        from open_navicat.drivers.registry import clear_cache, get_connector_class
+
+        clear_cache()
+        try:
+            with patch.dict(
+                "sys.modules",
+                {"aiosqlite": None, "open_navicat.drivers.sqlite_connector": None},
+            ):
+                with pytest.raises(DriverNotFoundError) as exc:
+                    get_connector_class("sqlite")
+        finally:
+            clear_cache()
+        assert "pip install aiosqlite" in str(exc.value)
 
 
 class TestMetadata:
