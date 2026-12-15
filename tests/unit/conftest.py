@@ -5,11 +5,11 @@ from __future__ import annotations
 import sys
 from unittest.mock import MagicMock
 
-
 # ── Only mock PySide6 when it's not actually installed ──────────────────
 try:
     import PySide6  # noqa: F401
 except ImportError:
+
     def _mock_module(name: str) -> MagicMock:
         m = MagicMock()
         m.__version__ = "6.11.0"  # pytest-qt needs __version__ on all Qt modules
@@ -22,8 +22,18 @@ except ImportError:
 
     # pytest-qt does `from PySide6 import QtCore` which goes through
     # attribute access, NOT sys.modules. Set as attrs on the parent mock.
-    for _sub in ("QtCore", "QtWidgets", "QtGui", "QtNetwork", "QtSvg",
-                 "QtSvgWidgets", "QtPrintSupport", "QtConcurrent", "QtDBus", "QtXml"):
+    for _sub in (
+        "QtCore",
+        "QtWidgets",
+        "QtGui",
+        "QtNetwork",
+        "QtSvg",
+        "QtSvgWidgets",
+        "QtPrintSupport",
+        "QtConcurrent",
+        "QtDBus",
+        "QtXml",
+    ):
         m = _mock_module(f"PySide6.{_sub}")
         setattr(_pyside6, _sub, m)
 

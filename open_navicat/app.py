@@ -61,6 +61,7 @@ class Application:
 
         self._apply_settings()
         self._main_window: MainWindow | None = None
+        self._splash: QSplashScreen | None = None
 
     # ---- public API ----
 

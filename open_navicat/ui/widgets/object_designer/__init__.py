@@ -721,7 +721,7 @@ class _ViewDesignerTab(QWidget):
         # Use database context — prefix tables if not qualified
         qualified_sql = sql
         try:
-            result = pool_loop.run_until_complete(connector.execute(qualified_sql, database=db))
+            result = pool_loop.run_until_complete(connector.execute(qualified_sql))
         except Exception as e:
             QMessageBox.warning(self, t("object_designer.query_failed"), str(e))
             return
@@ -753,7 +753,7 @@ class _ViewDesignerTab(QWidget):
 
         if result.columns:
             table.setColumnCount(len(result.columns))
-            table.setHorizontalHeaderLabels(result.columns)
+            table.setHorizontalHeaderLabels([col.name for col in result.columns])
         if result.rows:
             table.setRowCount(len(result.rows))
             for r, row in enumerate(result.rows):

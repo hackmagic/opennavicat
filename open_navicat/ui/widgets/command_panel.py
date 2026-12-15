@@ -55,14 +55,20 @@ class CommandPanel(QWidget):
         # Table
         self._table = QTableWidget()
         self._table.setColumnCount(3)
-        self._table.setHorizontalHeaderLabels([
-            t("command_panel.time"),
-            t("command_panel.action"),
-            t("command_panel.command"),
-        ])
+        self._table.setHorizontalHeaderLabels(
+            [
+                t("command_panel.time"),
+                t("command_panel.action"),
+                t("command_panel.command"),
+            ]
+        )
         self._table.horizontalHeader().setStretchLastSection(True)
-        self._table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        self._table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        self._table.horizontalHeader().setSectionResizeMode(
+            0, QHeaderView.ResizeMode.ResizeToContents
+        )
+        self._table.horizontalHeader().setSectionResizeMode(
+            1, QHeaderView.ResizeMode.ResizeToContents
+        )
         self._table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._table.verticalHeader().setVisible(False)
@@ -89,7 +95,8 @@ class CommandPanel(QWidget):
         from PySide6.QtWidgets import QFileDialog
 
         path, _ = QFileDialog.getSaveFileName(
-            self, t("command_panel.export"),
+            self,
+            t("command_panel.export"),
             str(Path.home() / "opennavicat_script.sh"),
             "Shell Script (*.sh);;PowerShell (*.ps1);;Batch (*.bat);;All (*)",
         )
@@ -102,11 +109,21 @@ class CommandPanel(QWidget):
             for cmd in self._commands:
                 lines.append(cmd["command"])
         elif ext in (".bat", ".cmd"):
-            lines = ["@echo off", "REM OpenNavicat automation script", f"REM Generated: {datetime.date.today()}", ""]
+            lines = [
+                "@echo off",
+                "REM OpenNavicat automation script",
+                f"REM Generated: {datetime.date.today()}",
+                "",
+            ]
             for cmd in self._commands:
                 lines.append(f"call {cmd['command']}")
         else:
-            lines = ["#!/usr/bin/env bash", "# OpenNavicat automation script", f"# Generated: {datetime.date.today()}", ""]
+            lines = [
+                "#!/usr/bin/env bash",
+                "# OpenNavicat automation script",
+                f"# Generated: {datetime.date.today()}",
+                "",
+            ]
             for cmd in self._commands:
                 lines.append(cmd["command"])
             lines.append("")

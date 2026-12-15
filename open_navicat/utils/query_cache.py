@@ -16,10 +16,12 @@ class QueryCache:
     def __init__(self, maxsize: int = 256, ttl: int = 60) -> None:
         self._maxsize = maxsize
         self._ttl = ttl  # seconds
-        self._cache: OrderedDict[str, tuple[float, Any]] = OrderedDict()
+        self._cache: OrderedDict[tuple[str, str, str], tuple[float, Any]] = OrderedDict()
 
-    def _key(self, connection_id: str, database: str, sql: str) -> str:
-        return f"{connection_id}:{database}:{sql}"
+    def _key(self, connection_id: str, database: str, sql: str) -> tuple[str, str, str]:
+        # Structured keys: connection ids and database names (SQLite file
+        # paths, for example) may contain the ':' delimiter themselves.
+        return (connection_id, database, sql)
 
     def get(self, connection_id: str, database: str, sql: str) -> Any | None:
         key = self._key(connection_id, database, sql)
@@ -45,12 +47,11 @@ class QueryCache:
         if connection_id is None and database is None:
             self._cache.clear()
             return
-        to_delete = []
+        to_delete: list[tuple[str, str, str]] = []
         for key in self._cache:
-            parts = key.split(":")
-            if connection_id and parts[0] != connection_id:
+            if connection_id and key[0] != connection_id:
                 continue
-            if database and len(parts) > 1 and parts[1] != database:
+            if database and key[1] != database:
                 continue
             to_delete.append(key)
         for key in to_delete:

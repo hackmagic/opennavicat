@@ -274,7 +274,9 @@ def _imported_from_dbeaver(
     provider = str(entry.get("provider") or entry.get("driver") or "").strip()
     engine = resolve_engine(provider, aliases=PROVIDER_ALIASES)
     if engine is None:
-        return None, ImportSkip(raw_name or provider or "(unnamed)", f"unknown provider '{provider}'")
+        return None, ImportSkip(
+            raw_name or provider or "(unnamed)", f"unknown provider '{provider}'"
+        )
     if get_spec(engine) is None:  # pragma: no cover - resolve_engine is filtered
         return None, ImportSkip(raw_name, f"engine '{engine}' not supported")
 
@@ -282,8 +284,7 @@ def _imported_from_dbeaver(
     options = {
         k: str(v)
         for k, v in sorted(conf.items())
-        if k not in ("host", "port", "database", "user", "password")
-        and v not in (None, "")
+        if k not in ("host", "port", "database", "user", "password") and v not in (None, "")
     }
     message_parts = []
     tunnel_ref = _text(conf.get("tunnel"))
@@ -321,11 +322,15 @@ def parse_dbeaver(path: str | Path) -> ConnectionImportResult:
         raise ValueError("expected a JSON object at the top level")
     raw = data.get("connections") if "connections" in data else data.get("dataSources")
     if not isinstance(raw, dict):
-        raise ValueError("no 'connections' or 'dataSources' section found - is this a DBeaver file?")
+        raise ValueError(
+            "no 'connections' or 'dataSources' section found - is this a DBeaver file?"
+        )
     tunnels = data.get("tunnels") or {}
     result = ConnectionImportResult(source=str(file), format="dbeaver")
     for key in sorted(raw):
-        item, skip = _imported_from_dbeaver(raw[key] or {}, tunnels if isinstance(tunnels, dict) else {})
+        item, skip = _imported_from_dbeaver(
+            raw[key] or {}, tunnels if isinstance(tunnels, dict) else {}
+        )
         if item is not None:
             result.connections.append(item)
         elif skip is not None:
@@ -342,7 +347,9 @@ def _local(tag: object) -> str:
     return text.rsplit("}", 1)[-1].lower()
 
 
-def _navicat_entry(element: ElementTree.Element) -> tuple[ImportedConnection | None, ImportSkip | None]:
+def _navicat_entry(
+    element: ElementTree.Element,
+) -> tuple[ImportedConnection | None, ImportSkip | None]:
     """Read one Navicat ``<Connection>`` element, tolerating name variants."""
     fields: dict[str, str] = {}
     for key, value in element.attrib.items():
@@ -369,8 +376,19 @@ def _navicat_entry(element: ElementTree.Element) -> tuple[ImportedConnection | N
     options = {
         k: v
         for k, v in sorted(fields.items())
-        if k not in ("host", "hostname", "port", "username", "user", "database",
-                     "dbname", "password", "name", "connectionname")
+        if k
+        not in (
+            "host",
+            "hostname",
+            "port",
+            "username",
+            "user",
+            "database",
+            "dbname",
+            "password",
+            "name",
+            "connectionname",
+        )
         and v
     }
     return (
@@ -425,7 +443,9 @@ def _load_registry_tree() -> RegistryTree:
         raise ValueError("registry import needs Windows") from exc
     tree: RegistryTree = {}
     try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\PremiumSoft\Navicat\Servers") as root:
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER, r"Software\PremiumSoft\Navicat\Servers"
+        ) as root:
             index = 0
             while True:
                 try:
@@ -452,7 +472,9 @@ def _load_registry_tree() -> RegistryTree:
     return tree
 
 
-def _registry_entry(sub: str, values: dict[str, str]) -> tuple[ImportedConnection | None, ImportSkip | None]:
+def _registry_entry(
+    sub: str, values: dict[str, str]
+) -> tuple[ImportedConnection | None, ImportSkip | None]:
     """Registry subkeys look like ``MySQL_1`` with flat Host/Port/UserName values."""
     provider = sub.rsplit("_", 1)[0]
     engine = resolve_engine(provider, aliases=NAVICAT_TYPE_ALIASES)
@@ -466,8 +488,17 @@ def _registry_entry(sub: str, values: dict[str, str]) -> tuple[ImportedConnectio
     options = {
         k: v
         for k, v in sorted(values.items())
-        if k not in ("host", "port", "username", "user", "database", "password",
-                     "name", "connectionname")
+        if k
+        not in (
+            "host",
+            "port",
+            "username",
+            "user",
+            "database",
+            "password",
+            "name",
+            "connectionname",
+        )
         and v
     }
     return (
@@ -537,7 +568,7 @@ def _jdbc_parts(url: str) -> dict[str, str]:
     """Split a JDBC URL into host/port/database plus any embedded credentials."""
     raw = url.strip()
     match = _JDBC_PREFIX.match(raw)
-    remainder = raw[match.end():] if match else raw
+    remainder = raw[match.end() :] if match else raw
     parts: dict[str, str] = {"subprotocol": match.group(1).lower() if match else ""}
 
     oracle = _JDBC_ORACLE_SID.match(remainder) or _JDBC_ORACLE_SERVICE.match(remainder)
@@ -658,7 +689,9 @@ def _parse_datagrip_sources(text: str) -> dict[str, dict[str, Any]]:
     return found
 
 
-def parse_datagrip(path: str | Path, local_path: str | Path | None = None) -> ConnectionImportResult:
+def parse_datagrip(
+    path: str | Path, local_path: str | Path | None = None
+) -> ConnectionImportResult:
     """Parse DataGrip / IntelliJ ``dataSources.xml``.
 
     ``dataSources.local.xml`` (which carries user names and the product name)
@@ -668,11 +701,15 @@ def parse_datagrip(path: str | Path, local_path: str | Path | None = None) -> Co
     file = Path(path)
     shared = _parse_datagrip_sources(file.read_text(encoding="utf-8", errors="replace"))
 
-    local_file = Path(local_path) if local_path else _datagrip_sibling(file, "dataSources.local.xml")
+    local_file = (
+        Path(local_path) if local_path else _datagrip_sibling(file, "dataSources.local.xml")
+    )
     local: dict[str, dict[str, Any]] = {}
     if local_file is not None:
         try:
-            local = _parse_datagrip_sources(local_file.read_text(encoding="utf-8", errors="replace"))
+            local = _parse_datagrip_sources(
+                local_file.read_text(encoding="utf-8", errors="replace")
+            )
         except (OSError, ValueError):
             local = {}
 
@@ -681,7 +718,9 @@ def parse_datagrip(path: str | Path, local_path: str | Path | None = None) -> Co
         merged = dict(shared_entry)
         # The local file wins on credentials/product, the shared file on the URL.
         for key, value in local.get(uuid, {}).items():
-            if key in ("user", "password", "product", "group", "has_password") or not merged.get(key):
+            if key in ("user", "password", "product", "group", "has_password") or not merged.get(
+                key
+            ):
                 merged[key] = value
 
         name = merged.get("name") or uuid
@@ -690,9 +729,7 @@ def parse_datagrip(path: str | Path, local_path: str | Path | None = None) -> Co
             result.skipped.append(ImportSkip(name, "no JDBC URL in this data source"))
             continue
         parts = _jdbc_parts(jdbc_url)
-        merged.update(
-            {k: v for k, v in parts.items() if k != "subprotocol" and v}
-        )
+        merged.update({k: v for k, v in parts.items() if k != "subprotocol" and v})
         merged["subprotocol"] = parts.get("subprotocol", "")
 
         engine, _how = _datagrip_engine(merged)
@@ -789,27 +826,39 @@ def parse_rdm(path: str | Path) -> ConnectionImportResult:
 
     def walk(items: list, path_parts: list[str], depth: int) -> None:
         if depth > 32:
-            result.skipped.append(ImportSkip("/".join(path_parts) or "(root)", "groups nested too deeply"))
+            result.skipped.append(
+                ImportSkip("/".join(path_parts) or "(root)", "groups nested too deeply")
+            )
             return
         for value in items:
             if not isinstance(value, dict):
-                result.skipped.append(ImportSkip("/".join(path_parts) or "(root)", "entry is not an object"))
+                result.skipped.append(
+                    ImportSkip("/".join(path_parts) or "(root)", "entry is not an object")
+                )
                 continue
             kind = _text(value.get("type"))
             if kind == "group":
                 name = _text(value.get("name"))
                 nested = value.get("connections")
                 if not isinstance(nested, list):
-                    result.skipped.append(ImportSkip(name or "(unnamed group)", "group has no connections array"))
+                    result.skipped.append(
+                        ImportSkip(name or "(unnamed group)", "group has no connections array")
+                    )
                     continue
                 walk(nested, [*path_parts, name] if name else path_parts, depth + 1)
                 continue
             if kind and kind != "connection":
-                result.skipped.append(ImportSkip(_text(value.get("name")) or "(unnamed)", f"unsupported entry '{kind}'"))
+                result.skipped.append(
+                    ImportSkip(
+                        _text(value.get("name")) or "(unnamed)", f"unsupported entry '{kind}'"
+                    )
+                )
                 continue
             host = _text(value.get("host"))
             if not host:
-                result.skipped.append(ImportSkip(_text(value.get("name")) or "(unnamed)", "no host in this entry"))
+                result.skipped.append(
+                    ImportSkip(_text(value.get("name")) or "(unnamed)", "no host in this entry")
+                )
                 continue
             try:
                 connection = _redis_entry(value, source="rdm")
@@ -834,7 +883,9 @@ def _decode_ano(text: str) -> str:
     if not packed:
         raise ValueError("the .ano export is empty")
     if len(packed) % 4 != 0 or re.search(r"[^A-Za-z0-9+/=]", packed):
-        raise ValueError("not a Base64 payload - is this an Another Redis Desktop Manager .ano export?")
+        raise ValueError(
+            "not a Base64 payload - is this an Another Redis Desktop Manager .ano export?"
+        )
     try:
         return base64.b64decode(packed, validate=True).decode("utf-8")
     except (ValueError, UnicodeDecodeError) as err:
@@ -906,8 +957,10 @@ def parse_another_rdm(path: str | Path) -> ConnectionImportResult:
                 connection.ssh_password = _text(ssh_options.get("password"))
                 connection.ssh_key_file = _text(ssh_options.get("privatekey"))
         connection.group = group_names.get(_text(value.get("groupId")), "")
-        mode = "cluster" if _flag(value.get("cluster")) else (
-            "sentinel" if isinstance(value.get("sentinelOptions"), dict) else "standalone"
+        mode = (
+            "cluster"
+            if _flag(value.get("cluster"))
+            else ("sentinel" if isinstance(value.get("sentinelOptions"), dict) else "standalone")
         )
         if mode != "standalone":
             connection.options["redis_mode"] = mode
@@ -960,13 +1013,17 @@ def decrypt_dbx_payload(payload: dict, passphrase: str) -> str:
         raise ValueError("the decrypted DBX payload is not UTF-8 JSON") from exc
 
 
-def _dbx_connection(entry: dict, groups: dict[str, str]) -> tuple[ImportedConnection | None, ImportSkip | None]:
+def _dbx_connection(
+    entry: dict, groups: dict[str, str]
+) -> tuple[ImportedConnection | None, ImportSkip | None]:
     """Turn one DBX connection record into our model."""
     name = _text(entry.get("name"))
     db_type = _text(entry.get("db_type") or entry.get("dbType") or entry.get("type"))
     engine = resolve_engine(db_type, aliases=DBX_TYPE_ALIASES)
     if engine is None:
-        return None, ImportSkip(name or db_type or "(unnamed)", f"unknown database type '{db_type}'")
+        return None, ImportSkip(
+            name or db_type or "(unnamed)", f"unknown database type '{db_type}'"
+        )
 
     host = _text(entry.get("host"))
     database = _text(entry.get("database") or entry.get("db") or "")
@@ -1167,9 +1224,7 @@ def export_connections(
         "version": 1,
         "connections": rows,
     }
-    Path(path).write_text(
-        json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
+    Path(path).write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
     return len(rows)
 
 
@@ -1215,9 +1270,7 @@ def get_format(key: str) -> ImportFormat:
     for fmt in IMPORT_FORMATS:
         if fmt.key == key:
             return fmt
-    raise ValueError(
-        f"unknown import format '{key}'; supported formats: {', '.join(FORMAT_KEYS)}"
-    )
+    raise ValueError(f"unknown import format '{key}'; supported formats: {', '.join(FORMAT_KEYS)}")
 
 
 def detect_format(path: str | Path) -> str:
@@ -1260,7 +1313,9 @@ def detect_format(path: str | Path) -> str:
                 # shape: DBX entries carry `db_type`, DBeaver entries `provider`.
                 # DBeaver always keys `connections`/`dataSources` by id (a dict);
                 # a list there is Another-RDM's `{connections, groups}` object.
-                probe = data.get("connections") if "connections" in data else data.get("dataSources")
+                probe = (
+                    data.get("connections") if "connections" in data else data.get("dataSources")
+                )
                 if isinstance(probe, list):
                     return "another_rdm"
                 entries = probe.values() if isinstance(probe, dict) else probe
@@ -1393,6 +1448,5 @@ def save_imported(
 def render_outcomes(outcomes: list[SaveOutcome]) -> str:
     """One status line per outcome for the CLI/GUI result display."""
     return "\n".join(
-        f"  {o.status:<9} [{o.connection.engine}] {o.connection.name}: {o.detail}"
-        for o in outcomes
+        f"  {o.status:<9} [{o.connection.engine}] {o.connection.name}: {o.detail}" for o in outcomes
     )

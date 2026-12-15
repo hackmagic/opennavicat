@@ -396,7 +396,7 @@ def _cte_dml_statements(probe: str) -> list[tuple[str, bool]]:
                 if depth < 0:
                     end = index
                     break
-        segment = probe[match.end():end]
+        segment = probe[match.end() : end]
         found.append((verb, bool(_WHERE.search(segment))))
     return found
 

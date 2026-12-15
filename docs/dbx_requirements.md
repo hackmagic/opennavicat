@@ -1,7 +1,7 @@
 # OpenNavicat 补足需求文档（对标 DBX）
 
-> 对标仓库：`t8y2/dbx`  
-> 本仓库：`hackmagic/OpenNavicat`  
+> 对标仓库：`t8y2/dbx`
+> 本仓库：`hackmagic/OpenNavicat`
 > 目标：把 OpenNavicat 从“单体工具”升级为“可扩展、可安全分发、AI/CLI/MCP 一致的核心平台”。
 
 ---

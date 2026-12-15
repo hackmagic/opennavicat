@@ -72,8 +72,12 @@ def connected(fake: MagicMock, cursor: MagicMock, **overrides) -> OracleConnecto
 
 def info(**overrides) -> ConnectionInfo:
     base = dict(
-        engine="oracle", host="db01", port=1521, user="hr",
-        password="pw", database="ORCLPDB1",
+        engine="oracle",
+        host="db01",
+        port=1521,
+        user="hr",
+        password="pw",
+        database="ORCLPDB1",
     )
     base.update(overrides)
     return ConnectionInfo(**base)
@@ -91,10 +95,7 @@ class TestHelpers:
         assert _normalize_value(decimal.Decimal("9.9")) == 9.9
 
     def test_normalize_datetime(self) -> None:
-        assert (
-            _normalize_value(datetime.datetime(2026, 9, 29, 1, 2, 3))
-            == "2026-09-29T01:02:03"
-        )
+        assert _normalize_value(datetime.datetime(2026, 9, 29, 1, 2, 3)) == "2026-09-29T01:02:03"
 
     def test_normalize_bytes(self) -> None:
         assert _normalize_value(b"\xde\xad") == "dead"
@@ -155,8 +156,10 @@ class TestConnect:
 class TestQuery:
     async def test_execute_select(self, fake_oracledb) -> None:
         cursor = make_cursor(
-            description=[("ID", 9, 10, None, None, None, None),
-                         ("NAME", 1, 20, None, None, None, None)],
+            description=[
+                ("ID", 9, 10, None, None, None, None),
+                ("NAME", 1, 20, None, None, None, None),
+            ],
             rows=[(1, "a"), (2, decimal.Decimal("3"))],
         )
         c = connected(fake_oracledb, cursor)
@@ -269,9 +272,7 @@ class TestMetadata:
             if "all_indexes" in sql:
                 return [("EMP_IX", "NONUNIQUE", "NORMAL", "LAST_NAME")]
             if "all_constraints" in sql and "constraint_type = 'R'" in sql:
-                return [
-                    ("FK_DEPT", "DEPARTMENT_ID", "HR.DEPARTMENTS", "DEPARTMENT_ID", "CASCADE")
-                ]
+                return [("FK_DEPT", "DEPARTMENT_ID", "HR.DEPARTMENTS", "DEPARTMENT_ID", "CASCADE")]
             if "COUNT(*)" in sql:
                 return [(77,)]
             return []

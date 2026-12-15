@@ -42,6 +42,7 @@ _PG = "postgresql"
 @dataclass
 class RowDiff:
     """Difference for a single row."""
+
     action: str  # insert | update | delete
     pk_values: dict[str, object]
     set_values: dict[str, object] = field(default_factory=dict)
@@ -51,6 +52,7 @@ class RowDiff:
 @dataclass
 class DataCompareResult:
     """Result of comparing two tables."""
+
     source_rows: int = 0
     target_rows: int = 0
     inserts: list[RowDiff] = field(default_factory=list)
@@ -167,8 +169,15 @@ def _pg_incremental_param(data_type: str, value: str) -> tuple[str, Any]:
     """
     dtype = (data_type or "").strip().lower()
     if dtype in (
-        "smallint", "integer", "bigint", "int2", "int4", "int8",
-        "smallserial", "serial", "bigserial",
+        "smallint",
+        "integer",
+        "bigint",
+        "int2",
+        "int4",
+        "int8",
+        "smallserial",
+        "serial",
+        "bigserial",
     ):
         return "::bigint", _as_int(value)
     if dtype in ("numeric", "decimal", "money"):
@@ -180,8 +189,10 @@ def _pg_incremental_param(data_type: str, value: str) -> tuple[str, Any]:
     if dtype == "date":
         return "::date", _as_date(value)
     if dtype in (
-        "timestamp without time zone", "timestamp with time zone",
-        "timestamp", "timestamptz",
+        "timestamp without time zone",
+        "timestamp with time zone",
+        "timestamp",
+        "timestamptz",
     ):
         return "::timestamptz", _as_datetime(value)
     if dtype == "uuid":
@@ -273,17 +284,13 @@ class DataSyncEngine:
 
         # ---- rows ----
         src_ref = self._table_ref(src_engine, source_database, source_table, src_schema)
-        src_sql = (
-            f"SELECT {self._columns_csv(col_names, src_engine)} FROM {src_ref}{src_where}"
-        )
+        src_sql = f"SELECT {self._columns_csv(col_names, src_engine)} FROM {src_ref}{src_where}"
         src_rows = self._execute(
             src_conn, src_sql, src_params or None, what=f"reading rows of '{source_table}'"
         )
 
         tgt_ref = self._table_ref(tgt_engine, target_database, target_table, tgt_schema)
-        tgt_sql = (
-            f"SELECT {self._columns_csv(col_names, tgt_engine)} FROM {tgt_ref}{tgt_where}"
-        )
+        tgt_sql = f"SELECT {self._columns_csv(col_names, tgt_engine)} FROM {tgt_ref}{tgt_where}"
         tgt_rows = self._execute(
             tgt_conn, tgt_sql, tgt_params or None, what=f"reading rows of '{target_table}'"
         )
@@ -301,29 +308,33 @@ class DataSyncEngine:
             return tuple(row[pos] for pos in pk_positions)
 
         src_map: dict[tuple, tuple] = {}
-        for row in (src_rows.rows or []):
+        for row in src_rows.rows or []:
             src_map[pk_key(row)] = row
 
         tgt_map: dict[tuple, tuple] = {}
-        for row in (tgt_rows.rows or []):
+        for row in tgt_rows.rows or []:
             tgt_map[pk_key(row)] = row
 
         # Find inserts (in source, not in target)
         for pk, row in src_map.items():
             if pk not in tgt_map:
-                result.inserts.append(RowDiff(
-                    action="insert",
-                    pk_values=dict(zip(result.pk_columns, pk)),
-                    set_values=dict(zip(col_names, row)),
-                ))
+                result.inserts.append(
+                    RowDiff(
+                        action="insert",
+                        pk_values=dict(zip(result.pk_columns, pk)),
+                        set_values=dict(zip(col_names, row)),
+                    )
+                )
 
         # Find deletes (in target, not in source)
         for pk, row in tgt_map.items():
             if pk not in src_map:
-                result.deletes.append(RowDiff(
-                    action="delete",
-                    pk_values=dict(zip(result.pk_columns, pk)),
-                ))
+                result.deletes.append(
+                    RowDiff(
+                        action="delete",
+                        pk_values=dict(zip(result.pk_columns, pk)),
+                    )
+                )
 
         # Find updates (in both, different values)
         for pk, src_row in src_map.items():
@@ -339,12 +350,14 @@ class DataSyncEngine:
                     diff_values[col] = sv
                     old_values[col] = tv
             if diff_values:
-                result.updates.append(RowDiff(
-                    action="update",
-                    pk_values=dict(zip(result.pk_columns, pk)),
-                    set_values=diff_values,
-                    old_values=old_values,
-                ))
+                result.updates.append(
+                    RowDiff(
+                        action="update",
+                        pk_values=dict(zip(result.pk_columns, pk)),
+                        set_values=diff_values,
+                        old_values=old_values,
+                    )
+                )
 
         return result
 
@@ -384,7 +397,8 @@ class DataSyncEngine:
                 f"{quote_identifier(k, engine)} = {quote(v)}" for k, v in diff.set_values.items()
             )
             where = " AND ".join(
-                f"{quote_identifier(k, engine)} = {quote(v)}" if v is not None
+                f"{quote_identifier(k, engine)} = {quote(v)}"
+                if v is not None
                 else f"{quote_identifier(k, engine)} IS NULL"
                 for k, v in diff.pk_values.items()
             )
@@ -393,7 +407,8 @@ class DataSyncEngine:
         # DELETE
         for diff in result.deletes:
             where = " AND ".join(
-                f"{quote_identifier(k, engine)} = {quote(v)}" if v is not None
+                f"{quote_identifier(k, engine)} = {quote(v)}"
+                if v is not None
                 else f"{quote_identifier(k, engine)} IS NULL"
                 for k, v in diff.pk_values.items()
             )
@@ -422,9 +437,7 @@ class DataSyncEngine:
             positions.append(index_by_name[pk])
         return positions
 
-    def _execute(
-        self, connector: Any, sql: str, params: tuple | None, *, what: str
-    ) -> Any:
+    def _execute(self, connector: Any, sql: str, params: tuple | None, *, what: str) -> Any:
         """Run one statement, turning a failed query into a raised error.
 
         ``execute()`` reports failures as ``success=False`` with an
@@ -495,18 +508,26 @@ class DataSyncEngine:
             )
             params = (database, table)
 
-        rows = self._execute(
-            connector, sql, params, what=f"reading the columns of '{table}'"
-        ).rows or []
+        rows = (
+            self._execute(connector, sql, params, what=f"reading the columns of '{table}'").rows
+            or []
+        )
 
         columns: list[ColumnInfo] = []
         for r in rows:
-            columns.append(ColumnInfo(
-                name=r[0], data_type=r[1], nullable=(r[2] == "YES"),
-                char_max_length=r[3], numeric_precision=r[4],
-                numeric_scale=r[5], default=r[6], comment=r[8] or "",
-                is_auto_increment=(engine != _PG and "auto_increment" in (r[7] or "")),
-            ))
+            columns.append(
+                ColumnInfo(
+                    name=r[0],
+                    data_type=r[1],
+                    nullable=(r[2] == "YES"),
+                    char_max_length=r[3],
+                    numeric_precision=r[4],
+                    numeric_scale=r[5],
+                    default=r[6],
+                    comment=r[8] or "",
+                    is_auto_increment=(engine != _PG and "auto_increment" in (r[7] or "")),
+                )
+            )
         return columns, [c.name for c in columns]
 
     def _read_primary_key(
@@ -540,9 +561,10 @@ class DataSyncEngine:
             )
             params = (database, table)
 
-        rows = self._execute(
-            connector, sql, params, what=f"reading the primary key of '{table}'"
-        ).rows or []
+        rows = (
+            self._execute(connector, sql, params, what=f"reading the primary key of '{table}'").rows
+            or []
+        )
         pk_cols = [str(r[0]) for r in rows]
         if not pk_cols:
             raise ConfigError(
@@ -565,10 +587,15 @@ class DataSyncEngine:
             "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
             "WHERE c.oid = pg_catalog.to_regclass($1)"
         )
-        rows = self._execute(
-            connector, sql, (quote_qualified(table, _PG),),
-            what=f"resolving table '{table}'",
-        ).rows or []
+        rows = (
+            self._execute(
+                connector,
+                sql,
+                (quote_qualified(table, _PG),),
+                what=f"resolving table '{table}'",
+            ).rows
+            or []
+        )
         if not rows:
             raise ConfigError(
                 f"table '{table}' does not exist in the connected PostgreSQL database "
@@ -576,9 +603,7 @@ class DataSyncEngine:
             )
         return str(rows[0][0])
 
-    def _table_ref(
-        self, engine: str, database: str, table: str, pg_schema: str
-    ) -> str:
+    def _table_ref(self, engine: str, database: str, table: str, pg_schema: str) -> str:
         """Quoted, engine-correct reference to a table.
 
         MySQL keeps ``db`.`table``; PostgreSQL qualifies by schema
@@ -614,9 +639,7 @@ class DataSyncEngine:
                 data_type = col.data_type
                 break
         else:
-            raise ConfigError(
-                f"incremental column '{column}' does not exist in table '{table}'"
-            )
+            raise ConfigError(f"incremental column '{column}' does not exist in table '{table}'")
 
         ident = quote_identifier(column, engine)
         if engine == _PG:

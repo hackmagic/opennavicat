@@ -57,23 +57,91 @@ class CoercionError(ValueError):
 NULL_TOKENS = {"null", "nil", "\\n"}
 
 _TYPE_FAMILIES: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("int", ("int", "integer", "bigint", "smallint", "tinyint", "mediumint",
-             "serial", "int2", "int4", "int8", "long")),
+    (
+        "int",
+        (
+            "int",
+            "integer",
+            "bigint",
+            "smallint",
+            "tinyint",
+            "mediumint",
+            "serial",
+            "int2",
+            "int4",
+            "int8",
+            "long",
+        ),
+    ),
     ("float", ("float", "double", "double precision", "real", "float4", "float8")),
     ("decimal", ("numeric", "decimal", "money", "number", "dec", "fixed")),
     ("bool", ("bool", "boolean", "bit")),
     ("date", ("date",)),
-    ("datetime", ("datetime", "timestamp", "timestamptz", "timestamp with time zone",
-                  "timestamp without time zone", "smalldatetime", "datetime2", "datetimeoffset")),
+    (
+        "datetime",
+        (
+            "datetime",
+            "timestamp",
+            "timestamptz",
+            "timestamp with time zone",
+            "timestamp without time zone",
+            "smalldatetime",
+            "datetime2",
+            "datetimeoffset",
+        ),
+    ),
     ("time", ("time", "timetz")),
-    ("blob", ("blob", "binary", "varbinary", "bytea", "tinyblob", "mediumblob",
-              "longblob", "image", "raw", "graphic", "vargraphic")),
+    (
+        "blob",
+        (
+            "blob",
+            "binary",
+            "varbinary",
+            "bytea",
+            "tinyblob",
+            "mediumblob",
+            "longblob",
+            "image",
+            "raw",
+            "graphic",
+            "vargraphic",
+        ),
+    ),
     ("json", ("json", "jsonb")),
-    ("text", ("char", "varchar", "character", "character varying", "nchar",
-              "nvarchar", "text", "tinytext", "mediumtext", "longtext",
-              "string", "uuid", "enum", "set", "citext", "clob", "nclob", "xml",
-              "inet", "cidr", "macaddr", "interval", "array", "hstore", "geometry",
-              "point", "line", "polygon", "geography")),
+    (
+        "text",
+        (
+            "char",
+            "varchar",
+            "character",
+            "character varying",
+            "nchar",
+            "nvarchar",
+            "text",
+            "tinytext",
+            "mediumtext",
+            "longtext",
+            "string",
+            "uuid",
+            "enum",
+            "set",
+            "citext",
+            "clob",
+            "nclob",
+            "xml",
+            "inet",
+            "cidr",
+            "macaddr",
+            "interval",
+            "array",
+            "hstore",
+            "geometry",
+            "point",
+            "line",
+            "polygon",
+            "geography",
+        ),
+    ),
 )
 
 
@@ -86,7 +154,7 @@ def _width_of(data_type: str) -> str | None:
     """``"tinyint(1)" -> "1"``; ``"int" -> None``."""
     if "(" not in data_type:
         return None
-    return data_type[data_type.find("(") + 1:].split(")", 1)[0].strip()
+    return data_type[data_type.find("(") + 1 :].split(")", 1)[0].strip()
 
 
 def type_family(data_type: str) -> str:
@@ -319,11 +387,13 @@ def build_mapping(
         if column is None:
             unmatched.append(source)
             continue
-        mapping.append(ColumnMapping(
-            source=source,
-            target=_column_name_of(column),
-            data_type=getattr(column, "data_type", "") or "",
-        ))
+        mapping.append(
+            ColumnMapping(
+                source=source,
+                target=_column_name_of(column),
+                data_type=getattr(column, "data_type", "") or "",
+            )
+        )
     return mapping, unmatched
 
 
@@ -356,7 +426,9 @@ class MigrationPlan:
         return not self.mapping
 
     def render(self) -> str:
-        lines = [f"table: {self.database}.{self.table}" if self.database else f"table: {self.table}"]
+        lines = [
+            f"table: {self.database}.{self.table}" if self.database else f"table: {self.table}"
+        ]
         if self.row_count is not None:
             lines.append(f"rows: {self.row_count}")
         if self.batch_count is not None:
@@ -392,8 +464,7 @@ def plan_migration(
         if name in matched_targets:
             continue
         required = bool(getattr(column, "is_primary_key", False)) or (
-            not getattr(column, "nullable", True)
-            and getattr(column, "default", None) is None
+            not getattr(column, "nullable", True) and getattr(column, "default", None) is None
         )
         if required:
             unmatched_target.append(name)
@@ -491,7 +562,9 @@ class MigrationResult:
 
     def render(self) -> str:
         state = "aborted" if self.aborted else ("ok" if self.ok else "partial")
-        head = f"{state}: {self.rows_written}/{self.rows_read} rows written in {self.batches} batches"
+        head = (
+            f"{state}: {self.rows_written}/{self.rows_read} rows written in {self.batches} batches"
+        )
         if self.errors:
             shown = self.errors[:10]
             lines = [head] + [f"  {e.render()}" for e in shown]
@@ -518,6 +591,7 @@ def _mapping_for_row(
                 error=str(exc),
             )
     return out, None
+
 
 #: Errors are recorded per row; this caps memory on a pathologically bad file
 #: (``rows_failed`` still counts every failure, only the list is truncated).
@@ -600,13 +674,17 @@ async def run_migration(
         if not plan.mapping:
             result.plan = plan
             result.aborted = True
-            result.errors.append(MigrationError(
-                row_number=1, column="", value=first.columns[0] if first.columns else "",
-                error=(
-                    "no file column matches the target table "
-                    "(headerless file? pass has_header=False or columns=...)"
-                ),
-            ))
+            result.errors.append(
+                MigrationError(
+                    row_number=1,
+                    column="",
+                    value=first.columns[0] if first.columns else "",
+                    error=(
+                        "no file column matches the target table "
+                        "(headerless file? pass has_header=False or columns=...)"
+                    ),
+                )
+            )
             return result
         mapping = list(plan.mapping)
         result.plan = plan
@@ -624,9 +702,7 @@ async def run_migration(
             await _maybe_await(connector.execute("BEGIN"))
             in_transaction = True
         except Exception as exc:  # engine without transactions (or already in one)
-            result.notes.append(
-                f"BEGIN failed ({exc}); importing without a transaction"
-            )
+            result.notes.append(f"BEGIN failed ({exc}); importing without a transaction")
 
     row_number = 0
     aborted = False
@@ -659,9 +735,7 @@ async def run_migration(
 
             if good and not aborted:
                 try:
-                    written = await _maybe_await(
-                        connector.batch_insert(database, table, good)
-                    )
+                    written = await _maybe_await(connector.batch_insert(database, table, good))
                     count = written if isinstance(written, int) else len(good)
                     result.rows_written += count
                     progress.rows_written = result.rows_written
@@ -670,12 +744,15 @@ async def run_migration(
                     # batch as failed rather than guessing how many rows landed.
                     result.rows_failed += len(good)
                     progress.rows_failed += len(good)
-                    _record_error(result, MigrationError(
-                        row_number=row_number - len(good) + 1,
-                        column="",
-                        value=f"batch of {len(good)}",
-                        error=str(exc),
-                    ))
+                    _record_error(
+                        result,
+                        MigrationError(
+                            row_number=row_number - len(good) + 1,
+                            column="",
+                            value=f"batch of {len(good)}",
+                            error=str(exc),
+                        ),
+                    )
                     if opts.stop_on_error:
                         aborted = True
 

@@ -16,6 +16,7 @@ class TestTemplateList:
 
     def test_generate_creates_file(self, tmp_path: Path) -> None:
         from open_navicat.cli.template_cmd import template_generate
+
         dst = tmp_path / "daily_backup.sh"
         template_generate("daily_backup.sh", str(tmp_path))
         assert dst.exists()
@@ -25,6 +26,7 @@ class TestTemplateList:
         import typer
 
         from open_navicat.cli.template_cmd import template_generate
+
         try:
             template_generate("nonexistent", ".")
             assert False, "should have raised"

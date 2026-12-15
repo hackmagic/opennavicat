@@ -75,7 +75,9 @@ class AutoRecoveryService:
                             "content": content,
                             "timestamp": now,
                         }
-                        recovery_file.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+                        recovery_file.write_text(
+                            json.dumps(data, ensure_ascii=False), encoding="utf-8"
+                        )
                         self._last_save[editor_id] = now
                         saved += 1
                 except Exception as e:
@@ -100,11 +102,13 @@ class AutoRecoveryService:
         for f in self._recovery_dir.glob("*.json"):
             try:
                 data = json.loads(f.read_text(encoding="utf-8"))
-                results.append({
-                    "editor_id": data.get("editor_id"),
-                    "timestamp": data.get("timestamp"),
-                    "file": str(f),
-                })
+                results.append(
+                    {
+                        "editor_id": data.get("editor_id"),
+                        "timestamp": data.get("timestamp"),
+                        "file": str(f),
+                    }
+                )
             except Exception:
                 pass
         return sorted(results, key=lambda x: x.get("timestamp", 0), reverse=True)

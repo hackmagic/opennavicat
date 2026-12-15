@@ -9,12 +9,18 @@ from pathlib import Path
 from typing import Any
 
 from open_navicat.config import CONNECTION_DB
-from open_navicat.errors import PasswordEncryptionError, PasswordMigrationError
+from open_navicat.errors import (
+    PasswordDecryptionError,
+    PasswordEncryptionError,
+    PasswordMigrationError,
+)
 from open_navicat.models.connection import ConnectionInfo
 from open_navicat.utils.safe_password import (
     decrypt_stored_password,
     encrypt_stored_password,
     is_encrypted,
+    is_legacy_encrypted,
+    migrate_stored_password,
 )
 
 
@@ -266,10 +272,12 @@ class LocalConfigDB:
         for row in rows:
             password = row["password"] or ""
             ssh_password = row["ssh_password"] or ""
-            if password and not is_encrypted(password):
-                password = self._encrypt_legacy_password(row["id"], password)
-            if ssh_password and not is_encrypted(ssh_password):
-                ssh_password = self._encrypt_legacy_password(row["id"], ssh_password)
+            if password and (not is_encrypted(password) or is_legacy_encrypted(password)):
+                password = self._migrate_password(row["id"], password)
+            if ssh_password and (
+                not is_encrypted(ssh_password) or is_legacy_encrypted(ssh_password)
+            ):
+                ssh_password = self._migrate_password(row["id"], ssh_password)
             if password != (row["password"] or "") or ssh_password != (row["ssh_password"] or ""):
                 updates.append((password, ssh_password, row["id"]))
         if not updates:
@@ -282,13 +290,15 @@ class LocalConfigDB:
         self._scrub_residual_plaintext()
 
     @staticmethod
-    def _encrypt_legacy_password(connection_id: str, plaintext: str) -> str:
-        """Encrypt one legacy plaintext password or report the failure."""
+    def _migrate_password(connection_id: str, stored: str) -> str:
+        """Migrate legacy plaintext or ``enc:v1:`` storage to the current key."""
         try:
-            return encrypt_stored_password(plaintext)
-        except PasswordEncryptionError as exc:
+            if is_legacy_encrypted(stored):
+                return migrate_stored_password(stored)
+            return encrypt_stored_password(stored)
+        except (PasswordEncryptionError, PasswordDecryptionError) as exc:
             raise PasswordMigrationError(
-                f"the plaintext password of connection '{connection_id}' could not be "
+                f"the stored password of connection '{connection_id}' could not be "
                 "migrated to encrypted storage; the local encryption key is unusable",
                 from_exc=exc,
             ) from exc
@@ -478,6 +488,8 @@ class LocalConfigDB:
             (name, sql_text, description),
         )
         self._commit()
+        if cur.lastrowid is None:
+            raise RuntimeError("SQLite did not return an id for the new snippet")
         return cur.lastrowid
 
     def list_snippets(self) -> list[dict]:
@@ -523,6 +535,8 @@ class LocalConfigDB:
             (connection_id, database, name, sql_text),
         )
         conn.commit()
+        if cur.lastrowid is None:
+            raise RuntimeError("SQLite did not return an id for the saved query")
         return cur.lastrowid
 
     def list_queries(self, connection_id: str, database: str = "") -> list[dict]:

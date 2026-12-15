@@ -98,3 +98,11 @@ ignore = ["E501", "N802", "E402", "F401", "N812", "N806"]
 python_version = "3.10"
 strict = false
 ignore_missing_imports = true
+
+# PySide6 dynamically exposes Qt slots, parent widgets, and monkey-patched
+# event handlers that static analysis cannot infer. Keep the rest of mypy
+# strict for the GUI while ignoring only those binding-level false positives;
+# service/driver/CLI code is checked without these exemptions.
+[[tool.mypy.overrides]]
+module = "open_navicat.ui.*"
+disable_error_code = ["attr-defined", "union-attr", "has-type", "method-assign", "misc", "override"]

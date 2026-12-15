@@ -152,9 +152,7 @@ class TestSSHTunnelState:
 class TestSSHTunnelFailures:
     def test_authentication_failure_is_reported_as_such(self) -> None:
         tunnel = SSHTunnel(_info())
-        module, _ = _fake_paramiko(
-            connect_error=FakeAuthenticationError("Authentication failed.")
-        )
+        module, _ = _fake_paramiko(connect_error=FakeAuthenticationError("Authentication failed."))
         with patch.dict("sys.modules", {"paramiko": module}):
             assert tunnel.connect() is False
 
@@ -211,9 +209,7 @@ class TestSSHTunnelFailures:
 
     def test_encrypted_key_without_passphrase_is_reported_as_such(self) -> None:
         tunnel = SSHTunnel(_info(ssh_key_file="C:/keys/id_ed25519"))
-        module, _ = _fake_paramiko(
-            connect_error=FakePasswordRequiredError("Key is encrypted")
-        )
+        module, _ = _fake_paramiko(connect_error=FakePasswordRequiredError("Key is encrypted"))
         with patch.dict("sys.modules", {"paramiko": module}):
             assert tunnel.connect() is False
 

@@ -134,7 +134,13 @@ DBX_PLAIN = {
             "host": "10.1.1.1",
             "port": 3306,
             "transport_layers": [
-                {"type": "ssh", "host": "bastion", "port": 2222, "user": "ops", "key_path": "~/.ssh/id"}
+                {
+                    "type": "ssh",
+                    "host": "bastion",
+                    "port": 2222,
+                    "user": "ops",
+                    "key_path": "~/.ssh/id",
+                }
             ],
         },
         {"name": "bad", "db_type": "cassandra", "host": "n1"},
@@ -156,9 +162,9 @@ def _encrypt_dbx(plain_json: str, passphrase: str) -> dict:
     from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
     salt, iv = os.urandom(16), os.urandom(12)
-    key = PBKDF2HMAC(
-        algorithm=SHA256(), length=32, salt=salt, iterations=100_000
-    ).derive(passphrase.encode())
+    key = PBKDF2HMAC(algorithm=SHA256(), length=32, salt=salt, iterations=100_000).derive(
+        passphrase.encode()
+    )
     ciphertext = AESGCM(key).encrypt(iv, plain_json.encode(), None)
     return {
         "format": "dbx-encrypted",
@@ -379,14 +385,21 @@ class TestDbxPlain:
         by_name = {c.name: c for c in result.connections}
         assert (by_name["dbx-pg"].engine, by_name["dbx-pg"].host) == ("postgresql", "pg1")
         # A file engine keeps its path in `database` and drops the host.
-        assert (by_name["dbx-notes"].engine, by_name["dbx-notes"].database) == ("sqlite", "/tmp/n.db")
+        assert (by_name["dbx-notes"].engine, by_name["dbx-notes"].database) == (
+            "sqlite",
+            "/tmp/n.db",
+        )
         assert by_name["dbx-notes"].host == ""
 
     def test_ssh_transport_layer_becomes_a_tunnel(self, tmp_path) -> None:
         path = _write(tmp_path, "c.dbx", json.dumps(DBX_PLAIN))
         tunnelled = {c.name: c for c in parse_dbx(path).connections}["dbx-tunnelled"]
         assert tunnelled.use_ssh is True
-        assert (tunnelled.ssh_host, tunnelled.ssh_port, tunnelled.ssh_user) == ("bastion", 2222, "ops")
+        assert (tunnelled.ssh_host, tunnelled.ssh_port, tunnelled.ssh_user) == (
+            "bastion",
+            2222,
+            "ops",
+        )
 
     def test_unknown_db_type_is_skipped(self, tmp_path) -> None:
         path = _write(tmp_path, "c.dbx", json.dumps(DBX_PLAIN))

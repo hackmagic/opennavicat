@@ -15,10 +15,25 @@ init_app = typer.Typer(name="init", help="Interactive setup wizard", hidden=Fals
 console = Console()
 
 PROVIDERS = {
-    "1": {"name": "openai",     "label": "OpenAI",       "base": "https://api.openai.com/v1",           "model": "gpt-4o-mini"},
-    "2": {"name": "deepseek",   "label": "DeepSeek",     "base": "https://api.deepseek.com",             "model": "deepseek-chat"},
-    "3": {"name": "ollama",     "label": "Ollama (local)","base": "http://localhost:11434/v1",           "model": "llama3"},
-    "4": {"name": "custom",     "label": "Custom API",    "base": "",                                     "model": ""},
+    "1": {
+        "name": "openai",
+        "label": "OpenAI",
+        "base": "https://api.openai.com/v1",
+        "model": "gpt-4o-mini",
+    },
+    "2": {
+        "name": "deepseek",
+        "label": "DeepSeek",
+        "base": "https://api.deepseek.com",
+        "model": "deepseek-chat",
+    },
+    "3": {
+        "name": "ollama",
+        "label": "Ollama (local)",
+        "base": "http://localhost:11434/v1",
+        "model": "llama3",
+    },
+    "4": {"name": "custom", "label": "Custom API", "base": "", "model": ""},
 }
 
 
@@ -29,11 +44,13 @@ def _init_callback() -> None:
 
 
 def _run_wizard() -> None:
-    console.print(Panel.fit(
-        "[bold cyan]OpenNavicat Setup Wizard[/bold cyan]\n\n"
-        "This will guide you through the initial configuration.",
-        border_style="cyan",
-    ))
+    console.print(
+        Panel.fit(
+            "[bold cyan]OpenNavicat Setup Wizard[/bold cyan]\n\n"
+            "This will guide you through the initial configuration.",
+            border_style="cyan",
+        )
+    )
 
     _configure_ai()
     _configure_connection()
@@ -52,9 +69,7 @@ def _configure_ai() -> None:
         table.add_row(key, p["label"], p["model"])
     console.print(table)
 
-    choice = Prompt.ask(
-        "\nSelect AI provider", choices=list(PROVIDERS.keys()), default="1"
-    )
+    choice = Prompt.ask("\nSelect AI provider", choices=list(PROVIDERS.keys()), default="1")
     provider = PROVIDERS[choice]
 
     api_key = ""
@@ -78,7 +93,7 @@ def _configure_ai() -> None:
     app_config.set("ai.model", model)
     console.print("[green]✓ AI configuration saved[/green]")
 
-    if api_key and Confirm.ask("Test AI connection now?", default=True):
+    if api_key and Confirm.ask("Test AI connection now?", default="true"):
         _test_ai(provider["name"], api_key, api_base, model)
 
 
@@ -86,12 +101,14 @@ def _test_ai(provider: str, api_key: str, api_base: str, model: str) -> None:
     from open_navicat.services.ai_service import ai_service
 
     console.print("[dim]Testing AI connection...[/dim]")
-    ok, msg = ai_service.test_config({
-        "provider": provider,
-        "api_key": api_key,
-        "api_base": api_base,
-        "model": model,
-    })
+    ok, msg = ai_service.test_config(
+        {
+            "provider": provider,
+            "api_key": api_key,
+            "api_base": api_base,
+            "model": model,
+        }
+    )
     if ok:
         console.print(f"[green]✓ Connection OK — {msg}[/green]")
     else:
@@ -110,7 +127,9 @@ def _configure_connection() -> None:
     console.print("\n[bold]🗄️  Database Connection[/bold]")
 
     name = Prompt.ask("Connection name", default="local")
-    db_type = Prompt.ask("Database type", choices=["mysql", "postgresql", "sqlite"], default="mysql")
+    db_type = Prompt.ask(
+        "Database type", choices=["mysql", "postgresql", "sqlite"], default="mysql"
+    )
     host = "127.0.0.1"
     port = 3306
     user = "root"
@@ -127,8 +146,13 @@ def _configure_connection() -> None:
         database = Prompt.ask("Database name (optional)", default="")
 
     info = ConnectionInfo(
-        name=name, host=host, port=port, user=user, password=password,
-        database=database, engine=db_type,
+        name=name,
+        host=host,
+        port=port,
+        user=user,
+        password=password,
+        database=database,
+        engine=db_type,
     )
     if Confirm.ask("Test connection before saving?", default=True):
         console.print("[dim]Testing connection...[/dim]")
@@ -160,7 +184,9 @@ def _show_summary() -> None:
     console.print("\n[bold cyan]🎉 Setup complete![/bold cyan]")
     console.print("Next steps:")
     console.print("  • Run [bold]opennavicat conn open <name>[/bold] to activate a connection")
-    console.print("  • Run [bold]opennavicat query nl \"your question\"[/bold] for natural language queries")
+    console.print(
+        '  • Run [bold]opennavicat query nl "your question"[/bold] for natural language queries'
+    )
     console.print("  • Run [bold]opennavicat gui[/bold] to launch the graphical interface")
     console.print("  • Run [bold]opennavicat --help[/bold] to see all commands\n")
 
@@ -168,6 +194,7 @@ def _show_summary() -> None:
 def _saved_connections() -> list:
     try:
         from open_navicat.services.connection_manager import connection_manager
+
         return connection_manager.list_saved()
     except Exception:
         return []

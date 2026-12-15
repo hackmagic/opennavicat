@@ -69,7 +69,14 @@ class QueryManagerWidget(QWidget):
         # Table
         self._table = QTableWidget(self)
         self._table.setColumnCount(4)
-        self._table.setHorizontalHeaderLabels([t("query_manager.column.name"), t("query_manager.column.modified"), t("query_manager.column.size"), ""])
+        self._table.setHorizontalHeaderLabels(
+            [
+                t("query_manager.column.name"),
+                t("query_manager.column.modified"),
+                t("query_manager.column.size"),
+                "",
+            ]
+        )
         self._table.horizontalHeader().setStretchLastSection(True)
         self._table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -110,13 +117,13 @@ class QueryManagerWidget(QWidget):
     def _new_query(self) -> None:
         """Open a new SQL editor tab for this connection."""
         mw = self.window()
-        if hasattr(mw, 'open_query_tab'):
+        if hasattr(mw, "open_query_tab"):
             mw.open_query_tab(self._connection_id, self._database)
 
     def _design_query(self) -> None:
         """Open SQL editor with SELECT template for visual query design."""
         mw = self.window()
-        if hasattr(mw, 'open_query_tab'):
+        if hasattr(mw, "open_query_tab"):
             template = t("query_manager.new_query_template")
             mw.open_query_tab(self._connection_id, self._database, template)
 
@@ -127,9 +134,10 @@ class QueryManagerWidget(QWidget):
             return
         q = self._queries[row]
         mw = self.window()
-        if hasattr(mw, 'open_query_tab'):
-            mw.open_query_tab(self._connection_id, self._database,
-                              q.get("sql_text", ""), query_id=q.get("id", 0))
+        if hasattr(mw, "open_query_tab"):
+            mw.open_query_tab(
+                self._connection_id, self._database, q.get("sql_text", ""), query_id=q.get("id", 0)
+            )
 
     def _delete_selected(self) -> None:
         """Delete selected queries after confirmation."""
@@ -139,7 +147,9 @@ class QueryManagerWidget(QWidget):
         if not rows:
             return
         reply = QMessageBox.question(
-            self, t("query_manager.delete_title"), t("query_manager.delete_confirm", count=len(rows)),
+            self,
+            t("query_manager.delete_title"),
+            t("query_manager.delete_confirm", count=len(rows)),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )
         if reply != QMessageBox.StandardButton.Yes:

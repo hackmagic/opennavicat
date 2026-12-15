@@ -160,9 +160,13 @@ class TestLookup:
         assert is_installed("mysql") is True
         # A fake optional engine with an undeclared package must not look ready.
         spec = DriverSpec(
-            "ghost", "GhostDB", 9999,
-            "open_navicat.drivers.ghost_connector", "GhostConnector",
-            optional=True, pip_extra="ghost",
+            "ghost",
+            "GhostDB",
+            9999,
+            "open_navicat.drivers.ghost_connector",
+            "GhostConnector",
+            optional=True,
+            pip_extra="ghost",
         )
         with pytest.MonkeyPatch.context() as mp:
             mp.setitem(DRIVER_REGISTRY, "ghost", spec)

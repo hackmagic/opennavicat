@@ -144,6 +144,7 @@ class FilePreview:
 
 # ---- format detection ----
 
+
 def detect_format(path: str | pathlib.Path) -> ImportFormat:
     """Guess the format from the extension.
 
@@ -294,8 +295,8 @@ def _stringify(value: Any) -> str:
     return str(value)
 
 
-
 # ---- readers ----
+
 
 def _iter_csv_batches(path, opts: ReadOptions) -> Iterator[BatchedRows]:
     """Read a delimited file one batch at a time.
@@ -314,9 +315,11 @@ def _iter_csv_batches(path, opts: ReadOptions) -> Iterator[BatchedRows]:
                 if opts.has_header:
                     columns = _column_names(raw, opts, 0)
                     continue
-                columns = _column_names([], opts, 0) if opts.columns else [
-                    f"column_{i + 1}" for i in range(len(raw))
-                ]
+                columns = (
+                    _column_names([], opts, 0)
+                    if opts.columns
+                    else [f"column_{i + 1}" for i in range(len(raw))]
+                )
                 # No header: the first row is data.
                 pending.append([_stringify(c) for c in raw])
                 continue
@@ -345,9 +348,7 @@ def _iter_jsonl_batches(path, opts: ReadOptions) -> Iterator[BatchedRows]:
             try:
                 record = json.loads(text)
             except json.JSONDecodeError as exc:
-                raise ImportFileError(
-                    f"{path}:{line_number} is not valid JSON: {exc.msg}"
-                ) from exc
+                raise ImportFileError(f"{path}:{line_number} is not valid JSON: {exc.msg}") from exc
             if not isinstance(record, dict):
                 raise ImportFileError(
                     f"{path}:{line_number} is a {type(record).__name__}, "
@@ -400,8 +401,7 @@ def _iter_json_batches(path, opts: ReadOptions) -> Iterator[BatchedRows]:
         data = [data]
     if not isinstance(data, list):
         raise ImportFileError(
-            f"{path} must contain a JSON array of objects, found "
-            f"{type(data).__name__}"
+            f"{path} must contain a JSON array of objects, found " f"{type(data).__name__}"
         )
     records = [r for r in data if isinstance(r, dict)]
     if len(records) != len(data):
@@ -506,8 +506,7 @@ def _iter_parquet_batches(path, opts: ReadOptions) -> Iterator[BatchedRows]:
     for batch in parquet_file.iter_batches(batch_size=opts.batch_size):
         table = batch.to_pydict()
         rows = [
-            [_stringify(table[name][i]) for name in schema_names]
-            for i in range(batch.num_rows)
+            [_stringify(table[name][i]) for name in schema_names] for i in range(batch.num_rows)
         ]
         yield BatchedRows(columns=list(columns), rows=rows)
 
@@ -561,8 +560,8 @@ def read_all(
     return BatchedRows(columns=columns, rows=rows)
 
 
-
 # ---- preview ----
+
 
 def preview(
     path: str | pathlib.Path,
@@ -589,7 +588,7 @@ def preview(
         fmt=resolved,
         encoding=opts.encoding,
         delimiter=opts.delimiter,
-        has_header=opts.has_header,
+        has_header=bool(opts.has_header),
         sheet=sheet_name,
         streaming=is_streaming(resolved),
         notes=list(notes),
@@ -664,4 +663,3 @@ def count_rows(
         return max(0, total - (1 if opts.has_header else 0))
     except OSError as exc:
         raise ImportFileError(f"cannot read {path!r}: {exc}") from exc
-

@@ -217,7 +217,7 @@ class MongoConnector(BaseConnector):
                         field_set[k] = len(field_set)
             columns = [
                 ColumnMeta(name=k, data_type="dynamic")
-                for k in sorted(field_set, key=field_set.get)
+                for k in sorted(field_set, key=lambda name: field_set[name])
             ]
             rows = []
             for doc in docs:

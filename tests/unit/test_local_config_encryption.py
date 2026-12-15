@@ -55,9 +55,7 @@ LEGACY_SCHEMA = """
 """
 
 
-def _write_legacy_db(
-    path: Path, rows: list[tuple[str, str, str, str, str, str]]
-) -> None:
+def _write_legacy_db(path: Path, rows: list[tuple[str, str, str, str, str, str]]) -> None:
     """Create a configuration database that still holds plaintext passwords.
 
     Every row is ``(id, name, host, user, password, ssh_password)``.

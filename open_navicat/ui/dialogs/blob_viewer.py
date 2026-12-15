@@ -59,14 +59,20 @@ class BlobViewerDialog(QDialog):
             pixmap = QPixmap()
             if pixmap.loadFromData(data):
                 img_lbl = QLabel(self)
-                img_lbl.setPixmap(pixmap.scaled(
-                    680, 400, Qt.AspectRatioMode.KeepAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation,
-                ))
+                img_lbl.setPixmap(
+                    pixmap.scaled(
+                        680,
+                        400,
+                        Qt.AspectRatioMode.KeepAspectRatio,
+                        Qt.TransformationMode.SmoothTransformation,
+                    )
+                )
                 img_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
                 tabs.addTab(img_lbl, t("blob_viewer.tab_image"))
             else:
-                tabs.addTab(QLabel(t("blob_viewer.decode_failed"), self), t("blob_viewer.tab_image"))
+                tabs.addTab(
+                    QLabel(t("blob_viewer.decode_failed"), self), t("blob_viewer.tab_image")
+                )
 
         if blob_type == "text":
             text_edit = QPlainTextEdit(self)
@@ -99,7 +105,7 @@ def _hex_dump(data: bytes, bytes_per_line: int = 16) -> str:
     """Format bytes as traditional hex dump."""
     lines = []
     for i in range(0, len(data), bytes_per_line):
-        chunk = data[i:i + bytes_per_line]
+        chunk = data[i : i + bytes_per_line]
         hex_part = " ".join(f"{b:02x}" for b in chunk)
         ascii_part = "".join(chr(b) if 32 <= b < 127 else "." for b in chunk)
         # Pad hex for alignment

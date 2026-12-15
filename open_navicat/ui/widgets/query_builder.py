@@ -77,7 +77,9 @@ class TableBox(QWidget):
             rl.setContentsMargins(6, 2, 6, 2)
             rl.setSpacing(4)
             cb = QCheckBox()
-            cb.stateChanged.connect(lambda checked, c=col.name: self.col_toggled.emit(self.table, c, bool(checked)))
+            cb.stateChanged.connect(
+                lambda checked, c=col.name: self.col_toggled.emit(self.table, c, bool(checked))
+            )
             rl.addWidget(cb)
             lbl = QLabel(f"{col.name}  <span style='color:#888'>{col.data_type}</span>")
             lbl.setTextFormat(Qt.TextFormat.RichText)
@@ -216,7 +218,9 @@ class QueryBuilderWidget(QWidget):
         self._sql_preview = QTextEdit()
         self._sql_preview.setReadOnly(True)
         self._sql_preview.setMaximumHeight(120)
-        self._sql_preview.setStyleSheet("font-family: 'Cascadia Code', 'Consolas', monospace; font-size: 11px;")
+        self._sql_preview.setStyleSheet(
+            "font-family: 'Cascadia Code', 'Consolas', monospace; font-size: 11px;"
+        )
         right_layout.addWidget(self._sql_preview)
 
         splitter.addWidget(right_panel)
@@ -311,7 +315,9 @@ class QueryBuilderWidget(QWidget):
             self._scene.addItem(line)
             self._joins.append(line)
 
-    def _update_line_pos(self, line: JoinLine, n1: QGraphicsProxyWidget, n2: QGraphicsProxyWidget) -> None:
+    def _update_line_pos(
+        self, line: JoinLine, n1: QGraphicsProxyWidget, n2: QGraphicsProxyWidget
+    ) -> None:
         r1 = n1.sceneBoundingRect()
         r2 = n2.sceneBoundingRect()
         x1 = r1.right()

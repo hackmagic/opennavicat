@@ -39,6 +39,7 @@ def format_output(
 def _try_plugin_format(rows: list[dict], fmt: str, title: str) -> None:
     """Check plugin-registered export formats."""
     from open_navicat.plugin.manager import plugin_manager
+
     formats = plugin_manager.get_export_formats()
     renderer = formats.get(fmt)
     if renderer:
@@ -58,9 +59,13 @@ def _print_table(rows: list[dict], title: str = "") -> None:
     if not rows:
         return
 
-    table = RichTable(title=title or None, title_justify="left",
-                      show_header=True, header_style="bold cyan",
-                      border_style="dim")
+    table = RichTable(
+        title=title or None,
+        title_justify="left",
+        show_header=True,
+        header_style="bold cyan",
+        border_style="dim",
+    )
     columns = list(rows[0].keys())
     for col in columns:
         table.add_column(escape(str(col)))

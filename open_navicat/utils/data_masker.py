@@ -36,6 +36,7 @@ def mask_row(row: list[Any], columns: list[str]) -> list[Any]:
 def _get_plugin_mask_rules() -> MaskRules:
     try:
         from open_navicat.plugin.manager import plugin_manager
+
         return plugin_manager.get_mask_rules()
     except ImportError:
         return {}

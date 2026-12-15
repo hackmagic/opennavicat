@@ -16,7 +16,7 @@ def _make_streams_resilient() -> None:
     """
     for stream in (sys.stdout, sys.stderr):
         try:
-            stream.reconfigure(errors="replace")
+            stream.reconfigure(errors="replace")  # type: ignore[union-attr]
         except (AttributeError, ValueError):
             pass  # not a TextIOWrapper, or already closed
 
@@ -45,7 +45,9 @@ def main() -> None:
         try:
             from open_navicat.gui_main import main as gui_main
         except ImportError:
-            print("GUI mode requires PySide6. Use 'pip install open-navicat' or download the GUI package.")
+            print(
+                "GUI mode requires PySide6. Use 'pip install open-navicat' or download the GUI package."
+            )
             return
         try:
             gui_main()
@@ -55,6 +57,7 @@ def main() -> None:
 
     if len(sys.argv) > 1 and sys.argv[1] in ("--version", "-v"):
         from open_navicat import __version__
+
         print(f"OpenNavicat v{__version__}")
         return
 

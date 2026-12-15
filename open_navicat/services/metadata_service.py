@@ -225,15 +225,25 @@ class MetadataService:
         if not name:
             schema, name = "public", table
         cmd = [
-            binary, "--schema-only", "--no-owner", "--no-privileges", "--no-comments",
+            binary,
+            "--schema-only",
+            "--no-owner",
+            "--no-privileges",
+            "--no-comments",
             # A wildcard pattern, not the exact name: pg_dump matches tables only
             # by name, so `public.users` alone omits the table's OWNED sequences.
             # The dumped CREATE TABLE then references `users_id_seq` in
             # `DEFAULT nextval(...)`, and executing it on another server failed
             # with `relation "users_id_seq" does not exist`.  The trailing `*`
             # pulls in the sequence (and its indexes/constraints) with the table.
-            "-t", f"{schema}.{name}*",
-            "-h", str(info.host), "-p", str(info.port or 5432), "-d", database,
+            "-t",
+            f"{schema}.{name}*",
+            "-h",
+            str(info.host),
+            "-p",
+            str(info.port or 5432),
+            "-d",
+            database,
         ]
         if info.user:
             cmd += ["-U", str(info.user)]
@@ -255,8 +265,7 @@ class MetadataService:
         kept = [
             line
             for line in proc.stdout.splitlines()
-            if line.strip()
-            and not line.startswith(("SET ", "SELECT pg_catalog", "--", "\\"))
+            if line.strip() and not line.startswith(("SET ", "SELECT pg_catalog", "--", "\\"))
         ]
         return "\n".join(kept).strip()
 
@@ -282,9 +291,7 @@ class MetadataService:
         """
         run_loop = loop if loop is not None else _pool_loop()
         try:
-            info = run_loop.run_until_complete(
-                connector.get_table_info(database, table)
-            )
+            info = run_loop.run_until_complete(connector.get_table_info(database, table))
         except Exception:  # noqa: BLE001 - DDL reconstruction is best effort
             return ""
         if info is None or not info.columns:
@@ -332,9 +339,9 @@ class MetadataService:
         pks = [q(c.name) for c in info.columns if c.is_primary_key]
         if pks:
             cols.append(f"    PRIMARY KEY ({', '.join(pks)})")
-        statements.append(f"CREATE TABLE {ref} (" + "".join(
-            "\n" + line for line in [",\n".join(cols)]
-        ) + "\n);")
+        statements.append(
+            f"CREATE TABLE {ref} (" + "".join("\n" + line for line in [",\n".join(cols)]) + "\n);"
+        )
         # OWNED BY can only run once the table exists.
         statements.extend(owned)
 

@@ -42,8 +42,9 @@ _T = TypeVar("_T")
 class BackupRecord:
     """Metadata about a single backup file."""
 
-    def __init__(self, file_path: str, database: str = "",
-                 size_bytes: int = 0, created_at: str = "") -> None:
+    def __init__(
+        self, file_path: str, database: str = "", size_bytes: int = 0, created_at: str = ""
+    ) -> None:
         self.file_path = file_path
         self.database = database
         self.size_bytes = size_bytes
@@ -207,15 +208,17 @@ class BackupService:
         try:
             dump_file = open(dump_path, "w", encoding="utf-8")
         except OSError as exc:
-            raise RuntimeError(
-                f"cannot write backup file '{dump_path}': {exc}"
-            ) from exc
+            raise RuntimeError(f"cannot write backup file '{dump_path}': {exc}") from exc
 
         try:
             with dump_file:
                 proc = subprocess.run(
-                    cmd, stdout=dump_file, stderr=subprocess.PIPE, text=True,
-                    timeout=self.DUMP_TIMEOUT, env=env,
+                    cmd,
+                    stdout=dump_file,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    timeout=self.DUMP_TIMEOUT,
+                    env=env,
                 )
         except FileNotFoundError:
             # Only the tool lookup can fail here; the dump file is opened
@@ -225,9 +228,7 @@ class BackupService:
                 "client tools are installed and available in PATH."
             ) from None
         except subprocess.TimeoutExpired as exc:
-            raise BackupTimeoutError(
-                f"{tool_name} timed out after {self.DUMP_TIMEOUT}s"
-            ) from exc
+            raise BackupTimeoutError(f"{tool_name} timed out after {self.DUMP_TIMEOUT}s") from exc
 
         if proc.returncode != 0:
             stderr = proc.stderr or "unknown error"
@@ -282,16 +283,18 @@ class BackupService:
             f"--port={info.port}",
             f"--user={info.user}",
         ]
-        cmd.extend([
-            "--routines",
-            "--triggers",
-            "--events",
-            "--add-drop-table",
-            "--single-transaction",
-            "--quick",
-            "--set-charset",
-            database,
-        ])
+        cmd.extend(
+            [
+                "--routines",
+                "--triggers",
+                "--events",
+                "--add-drop-table",
+                "--single-transaction",
+                "--quick",
+                "--set-charset",
+                database,
+            ]
+        )
         return cmd
 
     @staticmethod
@@ -407,8 +410,12 @@ class BackupService:
 
             with open(input_path, "r", encoding="utf-8") as f:
                 proc = subprocess.run(
-                    cmd, stdin=f, capture_output=True, text=True,
-                    timeout=self.RESTORE_TIMEOUT, env=env,
+                    cmd,
+                    stdin=f,
+                    capture_output=True,
+                    text=True,
+                    timeout=self.RESTORE_TIMEOUT,
+                    env=env,
                 )
                 if proc.returncode != 0:
                     stderr = proc.stderr or "unknown error"
@@ -470,17 +477,17 @@ class BackupService:
             if owned:
                 self._close_connector(connector)
 
-    def _open_admin_connector(
-        self, conn_info: ConnectionInfo, system_db: str
-    ) -> BaseConnector:
+    def _open_admin_connector(self, conn_info: ConnectionInfo, system_db: str) -> BaseConnector:
         """Open a short-lived connection to the engine's system database."""
         admin_info = replace(conn_info, database=system_db)
         connector_cls: type[BaseConnector]
         if conn_info.engine == "postgresql":
             from open_navicat.drivers.postgresql_connector import PostgreSQLConnector
+
             connector_cls = PostgreSQLConnector
         else:
             from open_navicat.drivers.mysql_connector import MySQLConnector
+
             connector_cls = MySQLConnector
 
         connector = connector_cls(admin_info)
@@ -510,24 +517,18 @@ class BackupService:
             ) from exc
         return connector
 
-    def _database_exists(
-        self, connector: BaseConnector, database: str, engine_key: str
-    ) -> bool:
+    def _database_exists(self, connector: BaseConnector, database: str, engine_key: str) -> bool:
         """Report whether ``database`` already exists (PostgreSQL only).
 
         PostgreSQL has no ``CREATE DATABASE IF NOT EXISTS`` and creating an
         existing database is an error, which would abort a restore into a
         database the user already has.
         """
-        sql = (
-            "SELECT 1 FROM pg_database WHERE datname = "
-            f"{quote_literal(database, engine_key)}"
-        )
+        sql = "SELECT 1 FROM pg_database WHERE datname = " f"{quote_literal(database, engine_key)}"
         result = self._run(connector.execute(sql))
         if not result.success:
             raise QueryExecutionError(
-                f"could not check whether database '{database}' exists: "
-                f"{result.error_message}"
+                f"could not check whether database '{database}' exists: " f"{result.error_message}"
             )
         return bool(result.rows)
 
@@ -573,13 +574,15 @@ class BackupService:
         records: list[BackupRecord] = []
         for f in sorted(scan_dir.iterdir(), key=lambda x: x.stat().st_mtime, reverse=True):
             if f.suffix in (".sql", ".gz") and not f.name.startswith("."):
-                records.append(BackupRecord(
-                    file_path=str(f.resolve()),
-                    size_bytes=f.stat().st_size,
-                    created_at=datetime.fromtimestamp(
-                        f.stat().st_mtime
-                    ).strftime("%Y-%m-%d %H:%M:%S"),
-                ))
+                records.append(
+                    BackupRecord(
+                        file_path=str(f.resolve()),
+                        size_bytes=f.stat().st_size,
+                        created_at=datetime.fromtimestamp(f.stat().st_mtime).strftime(
+                            "%Y-%m-%d %H:%M:%S"
+                        ),
+                    )
+                )
         return records
 
     def delete_backup(self, file_path: str) -> bool:

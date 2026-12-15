@@ -30,7 +30,7 @@ try:
 except ImportError:  # pragma: no cover - exercised by the registry
     pyodbc = None  # type: ignore[assignment]
 
-from open_navicat.drivers.base_connector import BaseConnector
+from open_navicat.drivers.base_connector import BaseConnector, parse_use_database
 from open_navicat.errors import ConnectionClosedError, DriverNotFoundError, NavicatError
 from open_navicat.models import (
     ColumnInfo,
@@ -96,6 +96,7 @@ class SQLServerConnector(BaseConnector):
         self._executor: ThreadPoolExecutor | None = None
         self._lock = asyncio.Lock()
         self._driver: str | None = None
+        self._current_database: str = info.database or ""
 
     # ---- async/sync bridge ----
 
@@ -170,6 +171,17 @@ class SQLServerConnector(BaseConnector):
 
     async def is_connected(self) -> bool:
         return self._conn is not None
+
+    # ---- database context ----
+
+    def current_database(self) -> str:
+        return self._current_database
+
+    async def use_database(self, database: str) -> None:
+        target = (database or "").strip()
+        if not target or target == self._current_database:
+            return
+        await self._use_database(target)
 
     async def ping(self) -> bool:
         if self._conn is None:
@@ -249,6 +261,7 @@ class SQLServerConnector(BaseConnector):
         try:
             async with self._lock:
                 await self._run(self._execute_raw, statement)
+            self._current_database = database
         except Exception as exc:
             self._last_error = exc
             raise NavicatError.from_exception(exc) from exc
@@ -405,6 +418,9 @@ class SQLServerConnector(BaseConnector):
             result.row_count = len(rows)
             result.affected_rows = affected
             result.insert_id = insert_id or None
+            used = parse_use_database(sql)
+            if used:
+                self._current_database = used
             result.execution_time_ms = (time.perf_counter() - start) * 1000
         except Exception as exc:
             self._last_error = exc

@@ -71,6 +71,7 @@ def main_callback(
     """OpenNavicat — CLI-native database administration tool."""
     if version:
         from open_navicat import __version__
+
         typer.echo(f"OpenNavicat v{__version__}")
         raise typer.Exit()
     if fun:

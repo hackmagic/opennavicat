@@ -1,4 +1,5 @@
 """Side-by-side query comparison dialog."""
+
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
@@ -9,6 +10,7 @@ from open_navicat.i18n import t
 
 class QueryCompareDialog(QDialog):
     """Compare two SQL queries side by side with diff highlighting."""
+
     def __init__(self, sql_a: str = "", sql_b: str = "", parent=None):
         super().__init__(parent)
         self.setWindowTitle(t("query_compare.title"))

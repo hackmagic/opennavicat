@@ -151,9 +151,7 @@ class _TransferWorker(QThread):
                 self._ensure_target_schema(tgt, table, tgt_engine, errors)
                 if opts.get("drop_if_exists", False):
                     self._run(
-                        tgt.execute(
-                            f"DROP TABLE IF EXISTS {quote_qualified(table, tgt_engine)}"
-                        )
+                        tgt.execute(f"DROP TABLE IF EXISTS {quote_qualified(table, tgt_engine)}")
                     )
                 created = self._run(tgt.execute(ddl))
                 if not created.success:
@@ -180,23 +178,17 @@ class _TransferWorker(QThread):
             insert_sql = f"INSERT INTO {tgt_ref} ({col_list}) VALUES ({placeholders})"
 
             if opts.get("truncate", False) and not opts.get("drop_if_exists", False):
-                self._run(
-                    tgt.execute(f"TRUNCATE TABLE {tgt_ref}")
-                )
+                self._run(tgt.execute(f"TRUNCATE TABLE {tgt_ref}"))
 
             for start in range(0, len(result.rows), batch_size):
                 batch = result.rows[start : start + batch_size]
                 for row in batch:
                     try:
-                        self._run(
-                            tgt.execute(insert_sql, tuple(row))
-                        )
+                        self._run(tgt.execute(insert_sql, tuple(row)))
                     except Exception as e:
                         errors.append(f"{table} row insert: {e}")
 
-    def _ensure_target_schema(
-        self, tgt, table: str, tgt_engine: str, errors: list[str]
-    ) -> None:
+    def _ensure_target_schema(self, tgt, table: str, tgt_engine: str, errors: list[str]) -> None:
         """Create the target schema a cross-schema table needs.
 
         A table listed as ``sales.leads`` carries its schema in the name. The
@@ -249,9 +241,7 @@ class _TransferWorker(QThread):
                 connector=src,
                 loop=self._loop,
             )
-        result = self._run(
-            src.execute(f"SHOW CREATE TABLE {quote_qualified(table, src_engine)}")
-        )
+        result = self._run(src.execute(f"SHOW CREATE TABLE {quote_qualified(table, src_engine)}"))
         if result.rows and result.rows[0] and len(result.rows[0]) > 1:
             return str(result.rows[0][1])
         return ""

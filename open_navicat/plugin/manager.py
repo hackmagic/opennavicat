@@ -5,11 +5,16 @@ from __future__ import annotations
 import importlib
 import logging
 import pkgutil
+from collections.abc import Callable
 from typing import Any
 
 from open_navicat.plugin import loader
 from open_navicat.plugin.base import BasePlugin
-from open_navicat.plugin.permissions import HOOK_PERMISSIONS, check_hook_permissions
+from open_navicat.plugin.permissions import (
+    HOOK_PERMISSIONS,
+    PluginPermissionError,
+    check_hook_permissions,
+)
 
 logger = logging.getLogger("opennavicat.plugin")
 
@@ -20,9 +25,9 @@ class PluginManager:
 
     def __init__(self) -> None:
         self._plugins: dict[str, BasePlugin] = {}
-        self._export_formats: dict[str, callable] = {}
-        self._mask_rules: dict[str, callable] = {}
-        self._notification_backends: dict[str, callable] = {}
+        self._export_formats: dict[str, Callable[..., Any]] = {}
+        self._mask_rules: dict[str, Callable[..., Any]] = {}
+        self._notification_backends: dict[str, Callable[..., Any]] = {}
         #: plugin id -> permissions it was granted.  Entry-point and bundled
         #: plugins are trusted by construction and get every hook permission.
         self._granted: dict[str, list[str]] = {}
@@ -124,7 +129,8 @@ class PluginManager:
             granted = sorted({p for names in HOOK_PERMISSIONS.values() for p in names})
         else:
             granted = list(getattr(manifest, "permissions", []) or [])
-        name = getattr(plugin, "name", None) or getattr(manifest, "id", type(plugin).__name__)
+        raw_name = getattr(plugin, "name", None) or getattr(manifest, "id", type(plugin).__name__)
+        name = str(raw_name)
         if name in self._plugins:
             logger.debug("Plugin %s already loaded, skipping", name)
             return
@@ -156,10 +162,10 @@ class PluginManager:
             hook = getattr(plugin, hook_name, None)
             if not callable(hook):
                 continue
-            problems = check_hook_permissions(hook_name, granted, plugin_id)
-            if problems:
-                for problem in problems:
-                    self._note(problem)
+            try:
+                check_hook_permissions(hook_name, tuple(granted), plugin_id)
+            except PluginPermissionError as problem:
+                self._note(f"{plugin_id}: {problem}")
                 continue
             try:
                 produced = hook() or {}
@@ -198,13 +204,13 @@ class PluginManager:
 
     # ---- Hook accessors ----
 
-    def get_export_formats(self) -> dict[str, callable]:
+    def get_export_formats(self) -> dict[str, Callable[..., Any]]:
         return dict(self._export_formats)
 
-    def get_mask_rules(self) -> dict[str, callable]:
+    def get_mask_rules(self) -> dict[str, Callable[..., Any]]:
         return dict(self._mask_rules)
 
-    def get_notification_backends(self) -> dict[str, callable]:
+    def get_notification_backends(self) -> dict[str, Callable[..., Any]]:
         return dict(self._notification_backends)
 
 

@@ -58,7 +58,11 @@ class MainWindow(QMainWindow):
         # defensive: without a MainWindow the user has no way to fix anything.
         theme_name = config.get("theme", DEFAULT_THEME)
         try:
-            applied = apply_theme(theme_name, QApplication.instance(), self)
+            qt_app = QApplication.instance()
+            if isinstance(qt_app, QApplication):
+                applied = apply_theme(theme_name, qt_app, self)
+            else:
+                applied = theme_name
             if applied != theme_name:
                 logger.warning(
                     "Theme %r is not available in this build; applied %r instead.",
@@ -66,7 +70,9 @@ class MainWindow(QMainWindow):
                     applied,
                 )
         except Exception:
-            logger.exception("Failed to apply theme %r; continuing with the default style", theme_name)
+            logger.exception(
+                "Failed to apply theme %r; continuing with the default style", theme_name
+            )
         self._setup_window()
         self._setup_ui()
         self._restore_geometry()
@@ -81,6 +87,7 @@ class MainWindow(QMainWindow):
         # 不设置内联 stylesheet — 全部交给 QSS 主题管理
         # 动态计算窗口大小：屏幕的 80%，但不超过 1400×900，不低于 1000×700
         from PySide6.QtGui import QGuiApplication
+
         screen = QGuiApplication.primaryScreen()
         if screen:
             geo = screen.geometry()
@@ -214,6 +221,7 @@ class MainWindow(QMainWindow):
     def _create_favorites_panel(self) -> QWidget:
         """Create the favorites list panel for the sidebar."""
         from open_navicat.dal.local_config import local_db
+
         panel = QWidget()
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(4, 4, 4, 4)
@@ -246,12 +254,19 @@ class MainWindow(QMainWindow):
     def _refresh_favorites_list(self) -> None:
         """Reload favorites from DB into the list widget."""
         from open_navicat.dal.local_config import local_db
+
         self._fav_list_widget.clear()
         favs = local_db.list_favorites()
         self._favorites_panel._favs = favs
         for fav in favs:
-            icon = {"connection": "🗄️", "database": "📂", "table": "📄", "view": "👁️",
-                     "routine": "⚡", "query": "📝"}.get(fav.get("type", ""), "⭐")
+            icon = {
+                "connection": "🗄️",
+                "database": "📂",
+                "table": "📄",
+                "view": "👁️",
+                "routine": "⚡",
+                "query": "📝",
+            }.get(fav.get("type", ""), "⭐")
             self._fav_list_widget.addItem(f"{icon} {fav['name']} ({fav['connection_id']})")
 
     def _open_selected_favorite(self) -> None:
@@ -268,6 +283,7 @@ class MainWindow(QMainWindow):
     def _remove_selected_favorite(self) -> None:
         """Remove the selected favorite from DB and list."""
         from open_navicat.dal.local_config import local_db
+
         idx = self._fav_list_widget.currentRow()
         if idx < 0:
             return
@@ -503,7 +519,9 @@ class MainWindow(QMainWindow):
         # ---- Help ----
         help_menu = menubar.addMenu(t("menu.help"))
         act_docs = QAction(t("menu.help.online_docs"), self)
-        act_docs.triggered.connect(lambda: _wb.open("https://github.com/hackmagic/OpenNavicat/tree/master/docs"))
+        act_docs.triggered.connect(
+            lambda: _wb.open("https://github.com/hackmagic/OpenNavicat/tree/master/docs")
+        )
         help_menu.addAction(act_docs)
         act_update = QAction(t("menu.help.check_update"), self)
         act_update.triggered.connect(self._check_for_updates)
@@ -528,22 +546,32 @@ class MainWindow(QMainWindow):
             return
         if method == "delete":
             from PySide6.QtGui import QKeyEvent
+
             QApplication.sendEvent(
                 w,
-                QKeyEvent(QKeyEvent.Type.KeyPress, Qt.Key.Key_Delete,
-                          Qt.KeyboardModifier.NoModifier),
+                QKeyEvent(
+                    QKeyEvent.Type.KeyPress, Qt.Key.Key_Delete, Qt.KeyboardModifier.NoModifier
+                ),
             )
         elif hasattr(w, method):
             getattr(w, method)()
 
     def _connect_browser_menu_actions(self) -> None:
         self._view_act_list.triggered.connect(lambda: self._object_browser.set_view_mode("list"))
-        self._view_act_detail.triggered.connect(lambda: self._object_browser.set_view_mode("detail"))
+        self._view_act_detail.triggered.connect(
+            lambda: self._object_browser.set_view_mode("detail")
+        )
         self._view_act_er.triggered.connect(lambda: self._object_browser.set_view_mode("er"))
-        self._view_act_hide.triggered.connect(lambda: self._object_browser.set_groups_visible(not self._view_act_hide.isChecked()))
+        self._view_act_hide.triggered.connect(
+            lambda: self._object_browser.set_groups_visible(not self._view_act_hide.isChecked())
+        )
         self._view_act_sort.triggered.connect(self._object_browser.show_sort_menu)
         self._view_act_cols.triggered.connect(self._object_browser.show_column_selector)
-        self._view_act_hidden.triggered.connect(lambda: self._object_browser.set_system_objects_visible(self._view_act_hidden.isChecked()))
+        self._view_act_hidden.triggered.connect(
+            lambda: self._object_browser.set_system_objects_visible(
+                self._view_act_hidden.isChecked()
+            )
+        )
 
     def _create_toolbar(self) -> QWidget:
         bar = QWidget(self)
@@ -604,9 +632,16 @@ class MainWindow(QMainWindow):
         dialog = ConnectionDialog(self)
         if dialog.exec() == ConnectionDialog.DialogCode.Accepted:
             info = dialog.connection_info()
-            logger.info("=== _new_connection: dialog accepted, info.id=%s host=%s port=%d user=%s db=%s",
-                        info.id, info.host, info.port, info.user, info.database)
+            logger.info(
+                "=== _new_connection: dialog accepted, info.id=%s host=%s port=%d user=%s db=%s",
+                info.id,
+                info.host,
+                info.port,
+                info.user,
+                info.database,
+            )
             from open_navicat.dal.connection_pool import connection_pool
+
             logger.info("_new_connection: calling connection_pool.open()...")
             ok = connection_pool.open(info)
             logger.info("_new_connection: connection_pool.open() returned %s", ok)
@@ -640,7 +675,9 @@ class MainWindow(QMainWindow):
         db = self._get_current_database()
         editor = SQLEditorWidget(active, db, parent=self._workspace)
         editor.ai_requested.connect(self._on_ai_request)
-        editor.executed.connect(lambda r: self.record_cli("Execute SQL", "opennavicat query run \"<sql>\""))
+        editor.executed.connect(
+            lambda r: self.record_cli("Execute SQL", 'opennavicat query run "<sql>"')
+        )
         idx = self._workspace.addTab(editor, t("tab.new_query", n=self._workspace.count() + 1))
         self._workspace.setCurrentIndex(idx)
 
@@ -689,7 +726,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, t("common.notice"), t("prompt.need_connection"))
             return
         db = ""
-        if hasattr(self, '_object_browser'):
+        if hasattr(self, "_object_browser"):
             item = self._object_browser.currentItem()
             if item:
                 data = item.data(0, Qt.ItemDataRole.UserRole)
@@ -699,6 +736,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, t("common.notice"), t("main_window.msg.select_db_browser"))
             return
         from open_navicat.ui.widgets.query_builder import QueryBuilderWidget
+
         builder = QueryBuilderWidget(active, db, parent=self._workspace)
         builder.sql_generated.connect(self._on_ai_sql_generated)
         idx = self._workspace.addTab(builder, t("tab.query_builder"))
@@ -722,12 +760,13 @@ class MainWindow(QMainWindow):
             return
         from open_navicat.dal.connection_pool import connection_pool
         from open_navicat.ui.widgets.data_dictionary import DataDictionaryWidget
+
         connector = connection_pool.get(conn_id)
         if not connector:
             return
         # Try to get current database from object browser
         db = ""
-        if hasattr(self, '_object_browser'):
+        if hasattr(self, "_object_browser"):
             item = self._object_browser.currentItem()
             if item:
                 data = item.data(0, Qt.ItemDataRole.UserRole)
@@ -747,8 +786,9 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, t("common.notice"), t("prompt.need_connection"))
             return
         from open_navicat.ui.widgets.command_line import CommandLineWidget
+
         db = ""
-        if hasattr(self, '_object_browser'):
+        if hasattr(self, "_object_browser"):
             item = self._object_browser.currentItem()
             if item:
                 data = item.data(0, Qt.ItemDataRole.UserRole)
@@ -765,6 +805,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, t("common.notice"), t("prompt.need_connection"))
             return
         from open_navicat.ui.widgets.data_transfer import DataTransferWidget
+
         panel = DataTransferWidget(conn_id, parent=self._workspace)
         idx = self._workspace.addTab(panel, t("tab.data_transfer"))
         self._workspace.setCurrentIndex(idx)
@@ -776,6 +817,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, t("common.notice"), t("prompt.need_connection"))
             return
         from open_navicat.ui.widgets.server_monitor import ServerMonitorWidget
+
         panel = ServerMonitorWidget(conn_id, parent=self._workspace)
         idx = self._workspace.addTab(panel, t("tab.server_monitor"))
         self._workspace.setCurrentIndex(idx)
@@ -783,6 +825,7 @@ class MainWindow(QMainWindow):
     @Slot()
     def _show_history_log(self) -> None:
         from open_navicat.ui.widgets.history_log import HistoryLogWidget
+
         panel = HistoryLogWidget(parent=self._workspace)
         idx = self._workspace.addTab(panel, t("tab.history_log"))
         self._workspace.setCurrentIndex(idx)
@@ -827,7 +870,9 @@ class MainWindow(QMainWindow):
             return
         menu = QMenu(self)
         is_pinned = index in self._pinned_tabs
-        act_pin = QAction(t("main_window.unpin_tab") if is_pinned else t("main_window.pin_tab"), self)
+        act_pin = QAction(
+            t("main_window.unpin_tab") if is_pinned else t("main_window.pin_tab"), self
+        )
         act_pin.triggered.connect(lambda: self._toggle_pin_tab(index))
         menu.addAction(act_pin)
         menu.exec(self._workspace.tabBar().mapToGlobal(pos))
@@ -842,8 +887,11 @@ class MainWindow(QMainWindow):
 
     def _rename_tab(self, index: int) -> None:
         from PySide6.QtWidgets import QInputDialog, QLineEdit
+
         old = self._workspace.tabText(index)
-        name, ok = QInputDialog.getText(self, t("common.rename"), t("common.rename_prompt"), QLineEdit.EchoMode.Normal, old)
+        name, ok = QInputDialog.getText(
+            self, t("common.rename"), t("common.rename_prompt"), QLineEdit.EchoMode.Normal, old
+        )
         if ok and name:
             self._workspace.setTabText(index, name.strip())
 
@@ -851,18 +899,27 @@ class MainWindow(QMainWindow):
         if not config.get("general.allow_duplicate", False):
             for i in range(self._workspace.count()):
                 w = self._workspace.widget(i)
-                if hasattr(w, '_table_name') and w._table_name == table and hasattr(w, '_database') and w._database == database:
+                if (
+                    hasattr(w, "_table_name")
+                    and w._table_name == table
+                    and hasattr(w, "_database")
+                    and w._database == database
+                ):
                     self._workspace.setCurrentIndex(i)
                     return
         from open_navicat.ui.widgets.table_viewer import TableViewerWidget
+
         self.record_cli("Open Table", f"opennavicat data browse {table} --db {database}")
         viewer = TableViewerWidget(connection_id, database, table, parent=self._workspace)
         idx = self._workspace.addTab(viewer, t("tab.table_view", table=table))
         self._workspace.setCurrentIndex(idx)
 
-    def open_query_tab(self, connection_id: str, database: str = "", sql_text: str = "", query_id: int = 0) -> None:
+    def open_query_tab(
+        self, connection_id: str, database: str = "", sql_text: str = "", query_id: int = 0
+    ) -> None:
         from open_navicat.dal.local_config import local_db
         from open_navicat.ui.widgets.sql_editor import SQLEditorWidget
+
         editor = SQLEditorWidget(connection_id, database, parent=self._workspace)
         if sql_text:
             editor.set_sql(sql_text)
@@ -878,6 +935,7 @@ class MainWindow(QMainWindow):
 
     def _get_active_connection(self) -> str | None:
         from open_navicat.dal.connection_pool import connection_pool
+
         active = connection_pool.active_connections
         return active[0] if active else None
 
@@ -907,18 +965,21 @@ class MainWindow(QMainWindow):
     @Slot()
     def _show_about(self) -> None:
         QMessageBox.about(
-            self, t("menu.help.about"),
-            f"<h3>{__app_name__} {__version__}</h3>"
-            + t("about.description"),
+            self,
+            t("menu.help.about"),
+            f"<h3>{__app_name__} {__version__}</h3>" + t("about.description"),
         )
 
     @Slot()
     def _add_favorite(self) -> None:
         """Add currently selected item in object browser to favorites."""
         from open_navicat.dal.local_config import local_db
+
         item = self._object_browser.currentItem()
         if not item:
-            QMessageBox.information(self, t("common.notice"), t("main_window.msg.select_item_first"))
+            QMessageBox.information(
+                self, t("common.notice"), t("main_window.msg.select_item_first")
+            )
             return
         data = item.data(0, Qt.ItemDataRole.UserRole)
         if not data:
@@ -928,7 +989,9 @@ class MainWindow(QMainWindow):
         obj_type = data.get("type", "connection")
         obj_name = data.get("name", "")
         if local_db.is_favorite(conn_id, db_name, obj_type, obj_name):
-            QMessageBox.information(self, t("common.notice"), t("main_window.msg.already_in_favorites"))
+            QMessageBox.information(
+                self, t("common.notice"), t("main_window.msg.already_in_favorites")
+            )
             return
         local_db.add_favorite(conn_id, db_name, obj_type, obj_name)
         if not item.text(0).startswith("⭐ "):
@@ -978,7 +1041,9 @@ class MainWindow(QMainWindow):
             if idx < 0:
                 return
             fav = self._fav_list._favs[idx]
-            local_db.remove_favorite(fav["connection_id"], fav["database"], fav["type"], fav["name"])
+            local_db.remove_favorite(
+                fav["connection_id"], fav["database"], fav["type"], fav["name"]
+            )
             self._fav_list.takeItem(idx)
             del self._fav_list._favs[idx]
 
@@ -992,6 +1057,7 @@ class MainWindow(QMainWindow):
         """Check GitHub for newer releases."""
         import json as _json
         import urllib.request
+
         try:
             req = urllib.request.Request(
                 "https://api.github.com/repos/hackmagic/OpenNavicat/releases/latest",
@@ -1002,14 +1068,19 @@ class MainWindow(QMainWindow):
                 latest = data.get("tag_name", "").lstrip("v")
                 if latest and latest > __version__:
                     QMessageBox.information(
-                        self, t("menu.help.check_update"),
+                        self,
+                        t("menu.help.check_update"),
                         f"New version available: v{latest}\nCurrent: v{__version__}\n\n"
                         f"Download: {data.get('html_url', 'https://github.com/hackmagic/OpenNavicat/releases')}",
                     )
                 else:
-                    QMessageBox.information(self, t("menu.help.check_update"), t("main_window.msg.latest_version"))
+                    QMessageBox.information(
+                        self, t("menu.help.check_update"), t("main_window.msg.latest_version")
+                    )
         except Exception as exc:
-            QMessageBox.warning(self, t("menu.help.check_update"), f"Could not check for updates:\n{exc}")
+            QMessageBox.warning(
+                self, t("menu.help.check_update"), f"Could not check for updates:\n{exc}"
+            )
 
     @Slot()
     def _show_settings(self) -> None:
@@ -1029,12 +1100,15 @@ class MainWindow(QMainWindow):
         """Search across all tables/columns in the connected database."""
         active = self._get_active_connection()
         if not active:
-            QMessageBox.information(self, t("menu.edit.advanced_find"), t("main_window.msg.connect_db"))
+            QMessageBox.information(
+                self, t("menu.edit.advanced_find"), t("main_window.msg.connect_db")
+            )
             return
         from PySide6.QtWidgets import QDialog, QHBoxLayout, QLineEdit, QListWidget, QVBoxLayout
 
         from open_navicat.dal.connection_pool import connection_pool
         from open_navicat.services.metadata_service import metadata_service
+
         connector = connection_pool.get(active)
         if not connector:
             return
@@ -1075,11 +1149,14 @@ class MainWindow(QMainWindow):
                         if info:
                             for col in info.columns:
                                 if q in col.name.lower():
-                                    results.addItem(f"{t('advanced_find.result.column_prefix')}{db}.{tbl}.{col.name} ({col.data_type})")
+                                    results.addItem(
+                                        f"{t('advanced_find.result.column_prefix')}{db}.{tbl}.{col.name} ({col.data_type})"
+                                    )
                                     found += 1
                     except Exception:
                         pass
             status.setText(t("advanced_find.status.found", count=found))
+
         btn.clicked.connect(do_search)
         inp.returnPressed.connect(do_search)
         close_btn = QPushButton(t("common.close"), dlg)
@@ -1129,7 +1206,10 @@ class MainWindow(QMainWindow):
             return
         items = [self._workspace.tabText(i) for i in range(count)]
         from PySide6.QtWidgets import QInputDialog
-        name, ok = QInputDialog.getItem(self, t("menu.window.switch_tab"), t("main_window.msg.select_tab"), items, 0, False)
+
+        name, ok = QInputDialog.getItem(
+            self, t("menu.window.switch_tab"), t("main_window.msg.select_tab"), items, 0, False
+        )
         if ok and name:
             for i in range(count):
                 if self._workspace.tabText(i) == name:
@@ -1151,6 +1231,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, t("common.notice"), t("prompt.need_connection"))
             return
         from open_navicat.ui.dialogs.import_export_wizard import ImportWizard
+
         database, table = self._get_wizard_prefill(active)
         wiz = ImportWizard(active, database, table, self)
         wiz.exec()
@@ -1162,6 +1243,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, t("common.notice"), t("prompt.need_connection"))
             return
         from open_navicat.ui.dialogs.import_export_wizard import ExportWizard
+
         database, table = self._get_wizard_prefill(active)
         wiz = ExportWizard(active, database, table, self)
         wiz.exec()
@@ -1193,6 +1275,7 @@ class MainWindow(QMainWindow):
     def _show_bi_dashboard(self) -> None:
         active = self._get_active_connection()
         from open_navicat.ui.widgets.bi_dashboard import BIDashboardWidget
+
         dash = BIDashboardWidget(connection_id=active or "", parent=self._workspace)
         idx = self._workspace.addTab(dash, t("tab.bi_dashboard"))
         self._workspace.setCurrentIndex(idx)
@@ -1201,6 +1284,7 @@ class MainWindow(QMainWindow):
     def _show_model_designer(self) -> None:
         active = self._get_active_connection()
         from open_navicat.ui.widgets.model_designer import ModelDesignerWidget
+
         designer = ModelDesignerWidget(connection_id=active or "", parent=self._workspace)
         idx = self._workspace.addTab(designer, t("tab.er_model"))
         self._workspace.setCurrentIndex(idx)
@@ -1209,6 +1293,7 @@ class MainWindow(QMainWindow):
     def _show_object_designer(self) -> None:
         active = self._get_active_connection()
         from open_navicat.ui.widgets.object_designer import ObjectDesignerWidget
+
         od = ObjectDesignerWidget(connection_id=active or "", parent=self._workspace)
         idx = self._workspace.addTab(od, t("tab.object_designer"))
         self._workspace.setCurrentIndex(idx)
@@ -1220,6 +1305,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, t("common.notice"), t("prompt.need_connection"))
             return
         from open_navicat.ui.widgets.user_manager import UserManagerWidget
+
         um = UserManagerWidget(active, parent=self._workspace)
         idx = self._workspace.addTab(um, t("tab.user_manager"))
         self._workspace.setCurrentIndex(idx)
@@ -1264,8 +1350,9 @@ class MainWindow(QMainWindow):
             if not primary:
                 return
             ag = primary.availableGeometry()
-            self.resize(min(saved_w or self.width(), ag.width()),
-                        min(saved_h or self.height(), ag.height()))
+            self.resize(
+                min(saved_w or self.width(), ag.width()), min(saved_h or self.height(), ag.height())
+            )
             cx = ag.x() + (ag.width() - self.width()) // 2
             cy = ag.y() + (ag.height() - self.height()) // 2
             self.move(cx, cy)
@@ -1322,4 +1409,5 @@ class MainWindow(QMainWindow):
         # Window handle is now valid — re-apply the current theme's window setup
         # (acrylic/blur/title-bar colour) which may have failed in __init__
         from open_navicat.ui.themes import apply_theme_window
+
         apply_theme_window(config.get("theme", DEFAULT_THEME), self)

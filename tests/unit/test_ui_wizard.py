@@ -64,9 +64,7 @@ class TestImportWizard:
     def test_import_coerces_types_and_reports_bad_rows(self, qt_app, wired):
         db, cid = wired
         in_csv = db.parent / "in.csv"
-        in_csv.write_text(
-            "id,name,score\n5,guido,93.5\n6,dennis,77\n7,bad,x\n", encoding="utf-8"
-        )
+        in_csv.write_text("id,name,score\n5,guido,93.5\n6,dennis,77\n7,bad,x\n", encoding="utf-8")
 
         wiz = ImportWizard(cid, "main", "people")
         wiz._file_page._path_input.setText(str(in_csv))

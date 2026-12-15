@@ -39,9 +39,7 @@ class TestEngineCombo:
         from open_navicat.ui.dialogs.connection_dialog import ConnectionDialog
 
         dialog = ConnectionDialog()
-        data = [
-            dialog._combo_engine.itemData(i) for i in range(dialog._combo_engine.count())
-        ]
+        data = [dialog._combo_engine.itemData(i) for i in range(dialog._combo_engine.count())]
         assert data == list(DRIVER_REGISTRY)
 
     def test_labels_are_translated_or_spec_names(self, qapp) -> None:
@@ -78,9 +76,10 @@ class TestEngineCombo:
     def test_roundtrip_keeps_new_engine(self, qapp) -> None:
         from open_navicat.ui.dialogs.connection_dialog import ConnectionDialog
 
-        info = ConnectionInfo(name="ch", engine="clickhouse", host="ch01", port=8123, user="default")
+        info = ConnectionInfo(
+            name="ch", engine="clickhouse", host="ch01", port=8123, user="default"
+        )
         dialog = ConnectionDialog(info=info)
         assert dialog._combo_engine.currentData() == "clickhouse"
         assert dialog.connection_info().engine == "clickhouse"
         assert dialog._spin_port.value() == 8123
-

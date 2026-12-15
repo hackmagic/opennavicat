@@ -949,9 +949,9 @@ class TableViewerWidget(QWidget):
                     elif op == "CONTAINS":
                         match = val in cell_val
                     if match:
-                        item = self._table_widget.item(row_idx, col_idx)
-                        if item:
-                            item.setBackground(color)
+                        cell_item = self._table_widget.item(row_idx, col_idx)
+                        if cell_item:
+                            cell_item.setBackground(color)
 
             self._table_widget.horizontalHeader().resizeSections()
         else:
@@ -991,10 +991,7 @@ class TableViewerWidget(QWidget):
             )
         except Exception:  # noqa: BLE001 - type icons are cosmetic
             return {}
-        return {
-            column.name: (column.data_type or "").lower()
-            for column in (info.columns or [])
-        }
+        return {column.name: (column.data_type or "").lower() for column in (info.columns or [])}
 
     def _type_icon(self, dtype: str) -> str:
         """Return a short type icon for a column data type."""
@@ -1028,22 +1025,22 @@ class TableViewerWidget(QWidget):
                 )
                 from open_navicat.ui.dialogs.blob_viewer import BlobViewerDialog
 
-                dlg = BlobViewerDialog(blob_data, col_name, self.window())
-                dlg.exec()
+                blob_dlg = BlobViewerDialog(blob_data, col_name, self.window())
+                blob_dlg.exec()
                 return
         col_name = self._loaded_column_names[col] if col < len(self._loaded_column_names) else ""
         if col_name.endswith("_id"):
-            dlg = QDialog(self.window())
-            dlg.setWindowTitle(t("table_viewer.fk_selector", column=col_name))
-            dlg.resize(300, 400)
-            vl = QVBoxLayout(dlg)
-            lst = QListWidget(dlg)
+            fk_dlg = QDialog(self.window())
+            fk_dlg.setWindowTitle(t("table_viewer.fk_selector", column=col_name))
+            fk_dlg.resize(300, 400)
+            vl = QVBoxLayout(fk_dlg)
+            lst = QListWidget(fk_dlg)
             lst.addItem("FK picker would load from referenced table")
             vl.addWidget(lst)
-            btn = QPushButton(t("common.close"), dlg)
-            btn.clicked.connect(dlg.accept)
+            btn = QPushButton(t("common.close"), fk_dlg)
+            btn.clicked.connect(fk_dlg.accept)
             vl.addWidget(btn)
-            dlg.exec()
+            fk_dlg.exec()
             return
         # Open cell editor for long text / JSON
         cell_text = item.text() if item else ""
@@ -1086,6 +1083,7 @@ class TableViewerWidget(QWidget):
         self._form_prev.setEnabled(self._form_current_row > 0)
         self._form_next.setEnabled(self._form_current_row < len(rows) - 1)
 
+        widget: QWidget
         for col_idx, col_name in enumerate(cols):
             val = row[col_idx] if col_idx < len(row) else None
             if val is None:
@@ -1590,13 +1588,14 @@ class TableViewerWidget(QWidget):
             # The header comes from the first batch's column metadata; only an
             # empty result needs a separate probe.
             writer = _HeaderCapturingBatches(self._export_batches(connector))
-            first_batch = next(writer, None)
+            iterator = iter(writer)
+            first_batch = next(iterator, None)
             header = writer.header or self._export_columns(connector)
 
             def batches():
                 if first_batch is not None:
                     yield first_batch
-                yield from writer
+                yield from iterator
 
             written = export_rows(path, header, batches(), fmt, table=self._table)
             self._status_msg.setText(t("table_viewer.export_success", count=written, path=path))
@@ -1810,9 +1809,7 @@ class TableViewerWidget(QWidget):
         # the header indicator is a client-side artefact and would only describe
         # the page that happened to be on screen.
         sort = (
-            [{"column": self._order_by, "order": self._order_dir.lower()}]
-            if self._order_by
-            else []
+            [{"column": self._order_by, "order": self._order_dir.lower()}] if self._order_by else []
         )
 
         # Get current filter
@@ -1977,7 +1974,7 @@ class TableViewerWidget(QWidget):
         layout.addWidget(info)
 
         # Text editor
-        text_edit = QLineEdit(dlg) if len(current_val) < 200 else None
+        text_edit: QLineEdit | QTextEdit | None = QLineEdit(dlg) if len(current_val) < 200 else None
         if text_edit is None:
             from PySide6.QtWidgets import QTextEdit
 
@@ -2511,9 +2508,7 @@ class TableViewerWidget(QWidget):
     def _apply_column_order(self) -> None:
         """Reorder the grid columns so pinned ones lead."""
         header = self._table_widget.horizontalHeader()
-        current = [
-            self._column_name_at(i) for i in range(self._table_widget.columnCount())
-        ]
+        current = [self._column_name_at(i) for i in range(self._table_widget.columnCount())]
         if not current:
             return
         wanted = order_columns(current, self._pinned_columns)
@@ -2538,9 +2533,7 @@ class TableViewerWidget(QWidget):
             return "'" + v.replace("'", "\\'") + "'"
 
     def _selected_rows_data(self) -> list[dict[str, str]]:
-        headers = [
-            self._column_name_at(c) for c in range(self._table_widget.columnCount())
-        ]
+        headers = [self._column_name_at(c) for c in range(self._table_widget.columnCount())]
         rows = set()
         data = []
         for item in self._table_widget.selectedItems():

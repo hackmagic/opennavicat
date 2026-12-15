@@ -14,6 +14,9 @@ Two defects are pinned here:
 
 from __future__ import annotations
 
+import threading
+import time
+
 import pytest
 
 pytest.importorskip("PySide6")
@@ -42,17 +45,18 @@ class FakeConnector:
     def __init__(self, on_thread_id=None) -> None:
         self.statements: list[str] = []
         self._on_thread_id = on_thread_id
+        self.database = "test"
+
+    def current_database(self) -> str:
+        return self.database
+
+    async def use_database(self, database: str) -> None:
+        self.database = database
 
     async def execute(self, sql: str, params=None) -> QueryResult:
         self.statements.append(sql)
-        if sql.startswith("SELECT CONNECTION_ID"):
-            if self._on_thread_id is not None:
-                self._on_thread_id()
-            return QueryResult(
-                success=True,
-                columns=[ColumnMeta(name="id", data_type="int")],
-                rows=[[1]],
-            )
+        if self._on_thread_id is not None:
+            self._on_thread_id()
         if sql.startswith("EXPLAIN"):
             return QueryResult(
                 success=True,
@@ -87,41 +91,104 @@ def test_line_number_area_paints_without_attribute_error(qt_app) -> None:
     widget.line_number_area_paint_event(QPaintEvent(QRect(0, 0, 40, 400)))
 
 
-def test_stop_click_queued_during_run_does_not_rerun_the_statement(qt_app, monkeypatch) -> None:
-    """A Stop click made mid-statement must never start a second execution."""
+def _wait_finished(widget, timeout: float = 5.0) -> None:
+    deadline = time.monotonic() + timeout
+    while widget._executing and time.monotonic() < deadline:
+        QApplication.processEvents()
+        time.sleep(0.005)
+    QApplication.processEvents()
+    assert not widget._executing
+
+
+def test_stop_click_during_run_cancels_without_rerun(qt_app, monkeypatch) -> None:
+    """Stop while in flight cancels the cooperative token and never reruns."""
     widget = sql_editor_mod.SQLEditorWidget("conn-1")
     widget._editor.setPlainText("SELECT 1")
 
     def queue_stop_click() -> None:
-        # Queued while the statement blocks the Qt thread, so it can only be
-        # delivered by the drain in ``_end_execution``.
         QTimer.singleShot(0, widget._btn_run.click)
 
-    fake = FakeConnector(on_thread_id=queue_stop_click)
-    monkeypatch.setattr(sql_editor_mod.connection_pool, "get", lambda _cid: fake)
+    calls: list[str] = []
 
+    def execute(cid, sql, **kwargs):
+        calls.append(sql)
+        queue_stop_click()
+        return QueryResult(success=True, rows=[[1]])
+
+    from open_navicat.services.query_engine import query_engine
+
+    monkeypatch.setattr(query_engine, "execute", execute)
+    monkeypatch.setattr(sql_editor_mod.connection_pool, "get", lambda _cid: object())
     widget._execute()
+    _wait_finished(widget)
 
-    assert fake.statements.count("SELECT 1") == 1
-    assert not widget._executing
+    assert calls == ["SELECT 1"]
     assert not widget._running
 
 
 def test_execute_is_ignored_while_a_statement_is_in_flight(qt_app, monkeypatch) -> None:
-    """Re-entering ``_execute`` during a run must be a no-op."""
+    """A second trigger while the worker is busy must be ignored."""
     widget = sql_editor_mod.SQLEditorWidget("conn-1")
     widget._editor.setPlainText("SELECT 1")
+    started = threading.Event()
+    release = threading.Event()
+    calls: list[str] = []
 
-    reentered: list[str] = []
+    def execute(cid, sql, **kwargs):
+        calls.append(sql)
+        started.set()
+        release.wait(3)
+        return QueryResult(success=True, rows=[[1]])
 
-    def reenter() -> None:
-        reentered.append("clicked")
-        widget._execute()  # a second trigger arriving mid-run
+    from open_navicat.services.query_engine import query_engine
 
-    fake = FakeConnector(on_thread_id=reenter)
-    monkeypatch.setattr(sql_editor_mod.connection_pool, "get", lambda _cid: fake)
-
+    monkeypatch.setattr(query_engine, "execute", execute)
+    monkeypatch.setattr(sql_editor_mod.connection_pool, "get", lambda _cid: object())
     widget._execute()
+    assert started.wait(3)
+    widget._execute()
+    release.set()
+    _wait_finished(widget)
 
-    assert reentered == ["clicked"]
-    assert fake.statements.count("SELECT 1") == 1
+    assert calls == ["SELECT 1"]
+
+
+def test_execute_all_confirms_before_running_any_statement(qt_app, monkeypatch) -> None:
+    widget = sql_editor_mod.SQLEditorWidget("conn-1")
+    widget._editor.setPlainText("SELECT 1; DROP TABLE users")
+    fake = FakeConnector()
+    monkeypatch.setattr(sql_editor_mod.connection_pool, "get", lambda _cid: fake)
+    from open_navicat.ui.dialogs import confirm_sql_dialog
+
+    asked: list[str] = []
+    monkeypatch.setattr(
+        confirm_sql_dialog,
+        "ConfirmSQLDialog",
+        lambda sql, parent=None: type("D", (), {"exec": lambda self: asked.append(sql) or 0})(),
+    )
+    widget._execute_all()
+    assert asked == ["SELECT 1; DROP TABLE users"]
+    assert fake.statements == []
+    assert not widget._executing
+
+
+def test_execute_selected_requires_confirmation(qt_app, monkeypatch) -> None:
+    widget = sql_editor_mod.SQLEditorWidget("conn-1")
+    widget._editor.setPlainText("DELETE FROM users")
+    cursor = widget._editor.textCursor()
+    cursor.select(cursor.SelectionType.Document)
+    widget._editor.setTextCursor(cursor)
+    fake = FakeConnector()
+    monkeypatch.setattr(sql_editor_mod.connection_pool, "get", lambda _cid: fake)
+    from open_navicat.ui.dialogs import confirm_sql_dialog
+
+    asked: list[str] = []
+    monkeypatch.setattr(
+        confirm_sql_dialog,
+        "ConfirmSQLDialog",
+        lambda sql, parent=None: type("D", (), {"exec": lambda self: asked.append(sql) or 0})(),
+    )
+    widget._execute_selected()
+    assert asked == ["DELETE FROM users"]
+    assert fake.statements == []
+    assert not widget._executing

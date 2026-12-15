@@ -37,7 +37,7 @@ class TestAdaptParams:
         assert json.loads(result[0]) == {"a": 1, "b": [2, 3]}
 
     def test_list_becomes_json_text(self):
-        assert _adapt_params(([1, "x"],)) == ("[1, \"x\"]",)
+        assert _adapt_params(([1, "x"],)) == ('[1, "x"]',)
 
     def test_mixed_row(self):
         result = _adapt_params((7, "ada", Decimal("91.5"), {"tags": ["x"]}, None))

@@ -11,7 +11,7 @@ import threading
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
-    import paramiko
+    import paramiko  # type: ignore[import-untyped]
 
 from open_navicat.errors import DriverNotFoundError, SSHTunnelError
 from open_navicat.models.connection import ConnectionInfo
@@ -101,7 +101,10 @@ class SSHTunnel:
             def _forward() -> None:
                 while self._running:
                     try:
-                        client_sock, _ = self._server_sock.accept()
+                        server_sock = self._server_sock
+                        if server_sock is None:
+                            break
+                        client_sock, _ = server_sock.accept()
                         threading.Thread(
                             target=self._handle_client,
                             args=(client_sock,),

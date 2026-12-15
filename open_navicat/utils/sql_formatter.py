@@ -38,7 +38,13 @@ def extract_table_names(sql: str) -> list[str]:
     stmt = parsed[0]
     in_from = False
     for token in stmt.tokens:
-        if token.ttype is T.Keyword and token.value.upper() in ("FROM", "JOIN", "INTO", "TABLE", "UPDATE"):
+        if token.ttype is T.Keyword and token.value.upper() in (
+            "FROM",
+            "JOIN",
+            "INTO",
+            "TABLE",
+            "UPDATE",
+        ):
             in_from = True
             continue
         if in_from:
@@ -54,11 +60,7 @@ def extract_table_names(sql: str) -> list[str]:
 
 def split_statements(sql: str) -> list[str]:
     """Split a multi-statement SQL script into individual statements."""
-    return [
-        s.strip()
-        for s in sqlparse.split(sql)
-        if s.strip()
-    ]
+    return [s.strip() for s in sqlparse.split(sql) if s.strip()]
 
 
 def is_select(sql: str) -> bool:
@@ -151,6 +153,16 @@ _CTE_WRITE = re.compile(
 
 _IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
+#: SELECT statements that still acquire locks or write files.  They may not be
+#: cached and must invalidate cached reads like any other state-changing SQL.
+_MUTATING_SELECT = re.compile(
+    r"\bfor\s+(?:no\s+key\s+update|key\s+share|update|share)\b"
+    r"|\block\s+in\s+share\s+mode\b"
+    r"|\binto\s+(?:outfile|dumpfile)\b"
+    r"|\binto\s+[`\"\[]?[A-Za-z_@#][\w@#$]*",
+    re.IGNORECASE,
+)
+
 
 def _leading_verb(stmt: sqlparse.sql.Statement) -> str:
     """Return the leading keyword of a statement, upper-cased ('' if none).
@@ -217,3 +229,8 @@ def requires_confirmation(sql: str) -> bool:
     loop.
     """
     return classify_sql(sql) != "select"
+
+
+def is_cacheable_read(sql: str) -> bool:
+    """True only for scripts proven read-only and free of locking selects."""
+    return classify_sql(sql) == "select" and not _MUTATING_SELECT.search(sql)

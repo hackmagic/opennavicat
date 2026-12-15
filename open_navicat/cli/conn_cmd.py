@@ -547,8 +547,9 @@ def delete_group(
 @conn_app.command("import-from")
 def import_from_tool(
     file: str = typer.Argument(
-        "", help="DBX .dbx, Navicat .ncx, DBeaver data-sources.json, DataGrip dataSources.xml, "
-        "RedisDesktopManager JSON or Another Redis Desktop Manager .ano export"
+        "",
+        help="DBX .dbx, Navicat .ncx, DBeaver data-sources.json, DataGrip dataSources.xml, "
+        "RedisDesktopManager JSON or Another Redis Desktop Manager .ano export",
     ),
     format: str = typer.Option(
         "auto",
@@ -609,4 +610,6 @@ def import_from_tool(
         console.print(f"[green]✓ {len(saved)} connection(s) imported.[/green]")
         for outcome in saved:
             if outcome.connection.note:
-                console.print(f"[yellow]  {outcome.connection.name}: {outcome.connection.note}[/yellow]")
+                console.print(
+                    f"[yellow]  {outcome.connection.name}: {outcome.connection.note}[/yellow]"
+                )

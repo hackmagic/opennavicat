@@ -78,14 +78,32 @@ def build_filter_clause(filters, engine: str = "mysql") -> str:
     return " AND ".join(parts)
 
 
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _spreadsheet_cell(value: Any) -> Any:
+    """Neutralise spreadsheet formula injection in exported text cells.
+
+    Only strings are escaped: negative numbers must stay numeric.  The leading
+    apostrophe is the standard Excel/LibreOffice/Sheets defence and is shown
+    as a plain value rather than evaluated as a formula.
+    """
+    if value is None:
+        return ""
+    text = _stringify(value)
+    if isinstance(value, str) and text.startswith(_FORMULA_PREFIXES):
+        return "'" + text
+    return text
+
+
 def render_csv_chunk(header, rows, *, dialect: str = "excel", with_header: bool = True) -> str:
-    """Render one CSV chunk to a string."""
+    """Render one CSV chunk to a string, escaping formula-like cells."""
     buffer = io.StringIO()
     writer = csv.writer(buffer, dialect=dialect, lineterminator="\r\n")
     if with_header:
-        writer.writerow(list(header))
+        writer.writerow([_spreadsheet_cell(h) for h in header])
     for row in rows:
-        writer.writerow(["" if v is None else _stringify(v) for v in row])
+        writer.writerow([_spreadsheet_cell(v) for v in row])
     return buffer.getvalue()
 
 
@@ -124,9 +142,9 @@ def _tsv_text(header, rows, *, with_header: bool) -> str:
     buffer = io.StringIO()
     writer = csv.writer(buffer, dialect="excel-tab", lineterminator="\r\n")
     if with_header:
-        writer.writerow(list(header))
+        writer.writerow([_spreadsheet_cell(h) for h in header])
     for row in rows:
-        writer.writerow(["" if v is None else _stringify(v) for v in row])
+        writer.writerow([_spreadsheet_cell(v) for v in row])
     return buffer.getvalue()
 
 

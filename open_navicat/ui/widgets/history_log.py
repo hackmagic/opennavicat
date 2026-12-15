@@ -58,7 +58,14 @@ class HistoryLogWidget(QWidget):
         # History table
         self._table = QTableWidget()
         self._table.setColumnCount(4)
-        self._table.setHorizontalHeaderLabels([t("history_log.column.time"), t("history_log.column.connection"), t("history_log.column.database"), t("history_log.column.sql_preview")])
+        self._table.setHorizontalHeaderLabels(
+            [
+                t("history_log.column.time"),
+                t("history_log.column.connection"),
+                t("history_log.column.database"),
+                t("history_log.column.sql_preview"),
+            ]
+        )
         self._table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._table.setAlternatingRowColors(True)
@@ -87,7 +94,13 @@ class HistoryLogWidget(QWidget):
             self._table.setItem(i, 0, QTableWidgetItem(str(row[5]) if row[5] else ""))
             self._table.setItem(i, 1, QTableWidgetItem(str(row[1])[:16] if row[1] else ""))
             self._table.setItem(i, 2, QTableWidgetItem(str(row[2]) if row[2] else ""))
-            sql_preview = str(row[3])[:100] + "..." if row[3] and len(str(row[3])) > 100 else str(row[3]) if row[3] else ""
+            sql_preview = (
+                str(row[3])[:100] + "..."
+                if row[3] and len(str(row[3])) > 100
+                else str(row[3])
+                if row[3]
+                else ""
+            )
             self._table.setItem(i, 3, QTableWidgetItem(sql_preview))
         if rows:
             self._table.selectRow(0)
@@ -107,7 +120,8 @@ class HistoryLogWidget(QWidget):
 
     def _clear_history(self) -> None:
         reply = QMessageBox.question(
-            self, t("history_log.msg.confirm_clear"),
+            self,
+            t("history_log.msg.confirm_clear"),
             t("history_log.msg.confirm_clear_all"),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )

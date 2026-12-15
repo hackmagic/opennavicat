@@ -49,6 +49,12 @@ jobs:
       - name: Run linter
         run: poetry run ruff check open_navicat/
 
+      - name: Run type checker
+        run: poetry run mypy open_navicat/
+
+      - name: Run pre-commit checks
+        run: poetry run pre-commit run --all-files --show-diff-on-failure
+
       - name: Architecture guard (layering + matrix freshness)
         run: poetry run python scripts/build_dependency_matrix.py --check
 

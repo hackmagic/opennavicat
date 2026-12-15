@@ -35,37 +35,22 @@ from open_navicat.errors import (
 from open_navicat.models.query_result import QueryResult
 from open_navicat.sql.quoting import quote_qualified
 from open_navicat.utils.query_cache import query_cache
+from open_navicat.utils.sql_formatter import is_cacheable_read
 
 _log = logging.getLogger(__name__)
 
 #: Poll interval used to notice that a :class:`CancelToken` was triggered.
 CANCEL_POLL_S = 0.05
 
-#: SQL verbs that can change data.  Any of these invalidates the cache for the
-#: connection, otherwise a stale SELECT result would be served after a write.
-_WRITE_VERBS: tuple[str, ...] = (
-    "INSERT",
-    "UPDATE",
-    "DELETE",
-    "REPLACE",
-    "TRUNCATE",
-    "CREATE",
-    "DROP",
-    "ALTER",
-    "RENAME",
-    "CALL",
-    "LOAD",
-    "GRANT",
-    "REVOKE",
-    "MERGE",
-    "COPY",
-)
-
 
 def is_write(sql: str) -> bool:
-    """True when ``sql`` starts with a verb that mutates data."""
-    head = sql.strip().upper()
-    return any(head.startswith(verb) for verb in _WRITE_VERBS)
+    """True unless ``sql`` is a provably read-only, cacheable script.
+
+    Comments, ``USE``/``SET``, data-modifying CTEs, multi-statement batches and
+    locking ``SELECT ... FOR UPDATE`` are all treated as writes so they
+    invalidate cached results instead of leaking stale data.
+    """
+    return not is_cacheable_read(sql)
 
 
 def _sql_hint(sql: str, limit: int = 80) -> str:
@@ -73,8 +58,27 @@ def _sql_hint(sql: str, limit: int = 80) -> str:
 
 
 def _is_select(sql: str) -> bool:
-    head = sql.strip().upper()
-    return head.startswith("SELECT") or head.startswith("WITH")
+    return is_cacheable_read(sql)
+
+
+def _connector_database(connector: Any) -> str:
+    """Return the connector's current database without trusting exotic fakes."""
+    getter = getattr(connector, "current_database", None)
+    if callable(getter):
+        try:
+            value = getter()
+        except Exception:  # noqa: BLE001 - a broken getter must not break queries
+            value = None
+        if isinstance(value, str):
+            return value
+        info = getattr(connector, "_info", None)
+        info_db = getattr(info, "database", None)
+        if isinstance(info_db, str):
+            return info_db
+        if value is not None:
+            return str(value)
+    info = getattr(connector, "_info", None)
+    return str(getattr(info, "database", "") or "")
 
 
 class CancelToken:
@@ -105,7 +109,11 @@ async def _wait_for_cancel(token: CancelToken, poll: float = CANCEL_POLL_S) -> N
 
 
 async def _execute_with_budget(
-    connector: Any, sql: str, timeout: float | None, token: CancelToken | None
+    connector: Any,
+    sql: str,
+    timeout: float | None,
+    token: CancelToken | None,
+    database: str | None = None,
 ) -> QueryResult:
     """Run ``connector.execute(sql)`` under an optional time budget and token.
 
@@ -115,7 +123,13 @@ async def _execute_with_budget(
     parked behind an inner task and never delivered — whereas a race has one
     clear winner and every loser is canceled in ``finally``.
     """
-    task = asyncio.ensure_future(connector.execute(sql))
+
+    async def _run() -> QueryResult:
+        if database:
+            await connector.use_database(database)
+        return await connector.execute(sql)
+
+    task = asyncio.ensure_future(_run())
     trigger = asyncio.ensure_future(_wait_for_cancel(token)) if token is not None else None
 
     try:
@@ -198,6 +212,7 @@ class QueryEngine:
         sql: str,
         timeout: float | None = None,
         cancel_token: CancelToken | None = None,
+        database: str | None = None,
     ) -> QueryResult:
         """Execute ``sql`` and return a :class:`QueryResult`.
 
@@ -208,27 +223,35 @@ class QueryEngine:
         """
         self.last_error = None
 
-        write = is_write(sql)
-        if write:
-            # A write must not be served from, or added to, the read cache.
-            query_cache.invalidate(connection_id)
-        else:
-            if _is_select(sql):
-                cached = query_cache.get(connection_id, "", sql)
-                if cached is not None:
-                    return cached
-
         connector = connection_pool.get(connection_id)
         if connector is None:
             return self._no_connection(connection_id)
 
+        write = is_write(sql)
+        requested_database = (database or "").strip()
+        current_database = _connector_database(connector)
+        effective_database = requested_database or current_database
+        switch_to = (
+            requested_database
+            if requested_database and requested_database != current_database
+            else None
+        )
+
+        if write:
+            # A write must not be served from, or added to, the read cache.
+            query_cache.invalidate(connection_id)
+        elif _is_select(sql):
+            cached = query_cache.get(connection_id, effective_database, sql)
+            if cached is not None:
+                return cached
+
         try:
-            if timeout is None and cancel_token is None:
+            if timeout is None and cancel_token is None and switch_to is None:
                 # Fast path: unchanged from before, no extra tasks.
                 result = _pool_loop().run_until_complete(connector.execute(sql))
             else:
                 result = _pool_loop().run_until_complete(
-                    _execute_with_budget(connector, sql, timeout, cancel_token)
+                    _execute_with_budget(connector, sql, timeout, cancel_token, database=switch_to)
                 )
         except NavicatError as err:
             return self._fail(err)
@@ -237,8 +260,11 @@ class QueryEngine:
                 NavicatError.from_exception(exc, source=SOURCE_QUERY, stage=STAGE_EXECUTE)
             )
 
-        if result.success and not write and _is_select(sql):
-            query_cache.set(connection_id, "", sql, result)
+        if write:
+            # ``USE``/``SET`` can change what later reads mean, so drop again.
+            query_cache.invalidate(connection_id)
+        elif result.success and _is_select(sql):
+            query_cache.set(connection_id, effective_database, sql, result)
         return result
 
     # ---- background API: submit / cancel / result ----
@@ -248,7 +274,13 @@ class QueryEngine:
         """``query_id -> still pending``, useful for progress UIs."""
         return {qid: not entry.task.done() for qid, entry in self._running.items()}
 
-    def submit(self, connection_id: str, sql: str, timeout: float | None = None) -> str:
+    def submit(
+        self,
+        connection_id: str,
+        sql: str,
+        timeout: float | None = None,
+        database: str | None = None,
+    ) -> str:
         """Start ``sql`` in the background and return its query id.
 
         Use :meth:`cancel` to abort and :meth:`result` to await.  This is the
@@ -263,6 +295,18 @@ class QueryEngine:
                 stage=STAGE_EXECUTE,
             )
 
+        write = is_write(sql)
+        requested_database = (database or "").strip()
+        current_database = _connector_database(connector)
+        effective_database = requested_database or current_database
+        switch_to = (
+            requested_database
+            if requested_database and requested_database != current_database
+            else None
+        )
+        if write:
+            query_cache.invalidate(connection_id)
+
         # Bind to the pool loop explicitly: ``asyncio.ensure_future`` would pick
         # whatever loop is current, which is not this one when submit() is called
         # from outside a running loop.
@@ -273,10 +317,21 @@ class QueryEngine:
 
         async def _supervise() -> None:
             try:
-                future.set_result(await _execute_with_budget(connector, sql, timeout, token))
+                result = await _execute_with_budget(
+                    connector, sql, timeout, token, database=switch_to
+                )
+                if write:
+                    query_cache.invalidate(connection_id)
+                elif result.success and _is_select(sql):
+                    query_cache.set(connection_id, effective_database, sql, result)
+                future.set_result(result)
             except NavicatError as err:
+                if write:
+                    query_cache.invalidate(connection_id)
                 future.set_exception(err)
             except asyncio.CancelledError:
+                if write:
+                    query_cache.invalidate(connection_id)
                 future.set_exception(
                     QueryCanceledError(
                         f"query canceled by the caller: {_sql_hint(sql)}",
@@ -285,6 +340,8 @@ class QueryEngine:
                     )
                 )
             except BaseException as exc:  # noqa: BLE001 - connector boundary
+                if write:
+                    query_cache.invalidate(connection_id)
                 future.set_exception(
                     NavicatError.from_exception(exc, source=SOURCE_QUERY, stage=STAGE_EXECUTE)
                 )

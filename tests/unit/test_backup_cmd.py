@@ -1,4 +1,5 @@
 """Unit tests for the backup CLI commands."""
+
 from __future__ import annotations
 
 import subprocess
@@ -22,9 +23,13 @@ def _patch_cli() -> object:
 
 def test_backup_create_reports_timeout_without_traceback() -> None:
     resolve, get_info = _patch_cli()
-    with resolve, get_info, patch(
-        "open_navicat.services.backup_service.backup_service.create_backup",
-        side_effect=BackupTimeoutError("mysqldump timed out after 3600s"),
+    with (
+        resolve,
+        get_info,
+        patch(
+            "open_navicat.services.backup_service.backup_service.create_backup",
+            side_effect=BackupTimeoutError("mysqldump timed out after 3600s"),
+        ),
     ):
         result = runner.invoke(backup_app, ["create", "testdb"])
 
@@ -35,9 +40,13 @@ def test_backup_create_reports_timeout_without_traceback() -> None:
 
 def test_backup_create_reports_raw_subprocess_timeout() -> None:
     resolve, get_info = _patch_cli()
-    with resolve, get_info, patch(
-        "open_navicat.services.backup_service.backup_service.create_backup",
-        side_effect=subprocess.TimeoutExpired(cmd="mysqldump", timeout=3600),
+    with (
+        resolve,
+        get_info,
+        patch(
+            "open_navicat.services.backup_service.backup_service.create_backup",
+            side_effect=subprocess.TimeoutExpired(cmd="mysqldump", timeout=3600),
+        ),
     ):
         result = runner.invoke(backup_app, ["create", "testdb"])
 
@@ -47,9 +56,13 @@ def test_backup_create_reports_raw_subprocess_timeout() -> None:
 
 def test_backup_restore_reports_timeout_without_traceback() -> None:
     resolve, get_info = _patch_cli()
-    with resolve, get_info, patch(
-        "open_navicat.services.backup_service.backup_service.restore_backup",
-        side_effect=BackupTimeoutError("mysql restore timed out after 7200s"),
+    with (
+        resolve,
+        get_info,
+        patch(
+            "open_navicat.services.backup_service.backup_service.restore_backup",
+            side_effect=BackupTimeoutError("mysql restore timed out after 7200s"),
+        ),
     ):
         result = runner.invoke(backup_app, ["restore", "testdb", "backup.sql"])
 

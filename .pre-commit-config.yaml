@@ -17,10 +17,14 @@ repos:
         args: [--fix, --exit-non-zero-on-fix]
       - id: ruff-format
 
-  - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v1.8.0
+  # Reuse the project's locked mypy environment instead of building a second
+  # isolated hook environment with unpinned stub packages.
+  - repo: local
     hooks:
       - id: mypy
-        additional_dependencies: [types-PyYAML, types-aiofiles, types-python-dateutil, types-paramiko]
-        args: [--non-interactive, --ignore-missing-imports]
+        name: mypy
+        entry: mypy
+        language: system
+        types: [python]
+        args: [open_navicat/, --ignore-missing-imports]
         pass_filenames: false

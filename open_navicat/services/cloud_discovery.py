@@ -1,4 +1,5 @@
 """Cloud database discovery — scan saved connections for cloud-hosted databases."""
+
 from __future__ import annotations
 
 import logging
@@ -75,7 +76,9 @@ class CloudDiscoveryService:
         ak = access_key or os.environ.get("AWS_ACCESS_KEY_ID", "")
         sk = secret_key or os.environ.get("AWS_SECRET_ACCESS_KEY", "")
         if not ak or not sk:
-            _log.info("AWS credentials not provided — set AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY")
+            _log.info(
+                "AWS credentials not provided — set AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY"
+            )
             return []
 
         session = boto3.Session(
@@ -103,15 +106,17 @@ class CloudDiscoveryService:
                         engine_id = db.get("Engine", "")
                         engine = RDS_ENGINE_MAP.get(engine_id, "mysql")
                         port = db.get("Port") or RDS_PORT_MAP.get(engine_id, 3306)
-                        instances.append(CloudDBInstance(
-                            provider="AWS",
-                            engine=engine,
-                            host=db.get("Endpoint", {}).get("Address", ""),
-                            port=port,
-                            name=db.get("DBInstanceIdentifier", ""),
-                            status=db.get("DBInstanceStatus", ""),
-                            region=region,
-                        ))
+                        instances.append(
+                            CloudDBInstance(
+                                provider="AWS",
+                                engine=engine,
+                                host=db.get("Endpoint", {}).get("Address", ""),
+                                port=port,
+                                name=db.get("DBInstanceIdentifier", ""),
+                                status=db.get("DBInstanceStatus", ""),
+                                region=region,
+                            )
+                        )
             except (BotoCoreError, ClientError) as e:
                 _log.warning("AWS RDS scan failed for region %s: %s", region, e)
 
@@ -124,6 +129,7 @@ class CloudDiscoveryService:
 
         try:
             from open_navicat.dal.local_config import local_db
+
             for conn in local_db.list_connections():
                 host = conn.host or ""
                 engine = conn.engine or "mysql"
@@ -131,11 +137,16 @@ class CloudDiscoveryService:
                 name = conn.name or ""
                 for provider, pattern in CLOUD_PATTERNS:
                     if pattern.search(host):
-                        result.append(CloudDBInstance(
-                            provider=provider, engine=engine,
-                            host=host, port=port, name=name,
-                            status="configured",
-                        ))
+                        result.append(
+                            CloudDBInstance(
+                                provider=provider,
+                                engine=engine,
+                                host=host,
+                                port=port,
+                                name=name,
+                                status="configured",
+                            )
+                        )
                         break
         except Exception:
             _log.warning("Failed to scan saved connections", exc_info=True)

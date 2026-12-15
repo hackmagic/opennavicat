@@ -1,6 +1,6 @@
 # OpenNavicat
 
-**CLI-First, AI-Native** database management tool (Navicat alternative).  
+**CLI-First, AI-Native** database management tool (Navicat alternative).
 Python 3.10+ | Poetry | MySQL + PostgreSQL + SQLite + DuckDB + SQL Server + ClickHouse + Oracle + MongoDB + Redis | Typer + Rich (CLI) | PySide6 (GUI)
 
 ## Quick start

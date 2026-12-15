@@ -75,9 +75,7 @@ def _worker(monkeypatch: pytest.MonkeyPatch, tables: list[str] | None = None) ->
         "get_saved",
         lambda cid: ConnectionInfo(id=cid, name=cid, host="db", engine="mysql"),
     )
-    monkeypatch.setattr(
-        data_transfer_mod, "get_connector_class", lambda engine: _FakeConnector
-    )
+    monkeypatch.setattr(data_transfer_mod, "get_connector_class", lambda engine: _FakeConnector)
     # The pool's loop must never be touched by the transfer.
     monkeypatch.setattr(
         metadata_service_mod,
@@ -110,9 +108,7 @@ class TestWorkerExecution:
             assert connector.disconnected is True
         assert errors == [[]]
 
-    def test_worker_never_drives_the_pool_loop(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_worker_never_drives_the_pool_loop(self, monkeypatch: pytest.MonkeyPatch) -> None:
         worker = _worker(monkeypatch)
         worker.run()
 

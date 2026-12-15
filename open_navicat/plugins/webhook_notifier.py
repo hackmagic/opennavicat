@@ -6,6 +6,8 @@ import json
 import logging
 import urllib.error
 import urllib.request
+from collections.abc import Callable
+from typing import Any
 
 from open_navicat.plugin.base import BasePlugin
 
@@ -39,5 +41,5 @@ class WebhookNotifier(BasePlugin):
     def description(self) -> str:
         return "Send backup/query notifications via webhook (Slack, Discord, Teams)"
 
-    def get_notification_backends(self) -> dict[str, callable]:
+    def get_notification_backends(self) -> dict[str, Callable[..., Any]]:
         return {"webhook": _send_webhook}

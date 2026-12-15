@@ -108,7 +108,9 @@ class TestMaintenanceSql:
 
     def test_mysql_keeps_all_four_operations(self) -> None:
         assert _maintenance("mysql", "check", "shop", "orders") == "CHECK TABLE `shop`.`orders`"
-        assert _maintenance("mysql", "optimize", "shop", "orders") == "OPTIMIZE TABLE `shop`.`orders`"
+        assert (
+            _maintenance("mysql", "optimize", "shop", "orders") == "OPTIMIZE TABLE `shop`.`orders`"
+        )
         assert _maintenance("mysql", "repair", "shop", "orders") == "REPAIR TABLE `shop`.`orders`"
         assert _maintenance("mysql", "analyze", "shop", "orders") == "ANALYZE TABLE `shop`.`orders`"
 
@@ -126,13 +128,25 @@ class TestMaintenanceSql:
         assert _maintenance("sqlite", "check", "shop", "orders") is None
 
     def test_sqlserver_uses_dbcc_and_update_statistics(self) -> None:
-        assert _maintenance("sqlserver", "check", "shop", "orders") == "DBCC CHECKTABLE ('shop.orders')"
-        assert _maintenance("sqlserver", "analyze", "shop", "orders") == "UPDATE STATISTICS [shop].[orders]"
+        assert (
+            _maintenance("sqlserver", "check", "shop", "orders")
+            == "DBCC CHECKTABLE ('shop.orders')"
+        )
+        assert (
+            _maintenance("sqlserver", "analyze", "shop", "orders")
+            == "UPDATE STATISTICS [shop].[orders]"
+        )
         assert _maintenance("sqlserver", "optimize", "shop", "orders") is None
 
     def test_clickhouse_and_oracle(self) -> None:
-        assert _maintenance("clickhouse", "optimize", "shop", "orders") == "OPTIMIZE TABLE `shop`.`orders`"
-        assert _maintenance("oracle", "analyze", "SHOP", "ORDERS") == 'ANALYZE TABLE "SHOP"."ORDERS" COMPUTE STATISTICS'
+        assert (
+            _maintenance("clickhouse", "optimize", "shop", "orders")
+            == "OPTIMIZE TABLE `shop`.`orders`"
+        )
+        assert (
+            _maintenance("oracle", "analyze", "SHOP", "ORDERS")
+            == 'ANALYZE TABLE "SHOP"."ORDERS" COMPUTE STATISTICS'
+        )
 
     def test_unknown_operation_is_refused(self) -> None:
         assert _maintenance("mysql", "vacuum", "shop", "orders") is None
@@ -148,9 +162,9 @@ class TestMaintenanceActions:
     def test_every_action_has_a_statement(self) -> None:
         for engine in ("mysql", "postgresql", "sqlite", "sqlserver", "clickhouse", "oracle"):
             for op, _ in _actions(engine):
-                assert _maintenance(engine, op, "shop", "orders") is not None, (
-                    f"{engine}/{op} advertised but unsupported"
-                )
+                assert (
+                    _maintenance(engine, op, "shop", "orders") is not None
+                ), f"{engine}/{op} advertised but unsupported"
 
 
 class TestShowCreateSql:
@@ -169,14 +183,18 @@ class TestShowCreateSql:
             ("sqlserver", "trigger", "sys.triggers"),
         ],
     )
-    def test_definition_query_per_engine(self, browser, monkeypatch, engine, kind, expected) -> None:
+    def test_definition_query_per_engine(
+        self, browser, monkeypatch, engine, kind, expected
+    ) -> None:
         widget, fake, _ = browser
         fake._info = ConnectionInfo(id="c1", name="Fake", engine=engine)
         stub = _StubWindow()
         monkeypatch.setattr(type(widget), "window", lambda self: stub, raising=False)
         data = {
             "type": kind,
-            "name": {"procedure": "do_report", "function": "calc_tax", "trigger": "trg_audit"}[kind],
+            "name": {"procedure": "do_report", "function": "calc_tax", "trigger": "trg_audit"}[
+                kind
+            ],
             "database": "shop",
             "connection_id": "c1",
             "parent": "orders",
@@ -192,7 +210,12 @@ class TestShowCreateSql:
         widget._show_create_sql(
             _node(
                 widget,
-                {"type": "function", "name": "calc_tax (FUNCTION)", "database": "shop", "connection_id": "c1"},
+                {
+                    "type": "function",
+                    "name": "calc_tax (FUNCTION)",
+                    "database": "shop",
+                    "connection_id": "c1",
+                },
             ),
             "function",
         )
@@ -204,7 +227,10 @@ class TestShowCreateSql:
         stub = _StubWindow()
         monkeypatch.setattr(type(widget), "window", lambda self: stub, raising=False)
         widget._show_create_sql(
-            _node(widget, {"type": "trigger", "name": "trg", "database": "shop", "connection_id": "c1"}),
+            _node(
+                widget,
+                {"type": "trigger", "name": "trg", "database": "shop", "connection_id": "c1"},
+            ),
             "trigger",
         )
         assert stub.tabs == []
@@ -228,7 +254,12 @@ class TestDropObjects:
         widget._drop_routine(
             _node(
                 widget,
-                {"type": "procedure", "name": "do_report", "database": "shop", "connection_id": "c1"},
+                {
+                    "type": "procedure",
+                    "name": "do_report",
+                    "database": "shop",
+                    "connection_id": "c1",
+                },
             )
         )
         assert fake.executed == ["DROP PROCEDURE IF EXISTS `shop`.`do_report`"]
@@ -256,7 +287,13 @@ class TestDropObjects:
         widget._drop_trigger(
             _node(
                 widget,
-                {"type": "trigger", "name": "trg_audit", "parent": "", "database": "shop", "connection_id": "c1"},
+                {
+                    "type": "trigger",
+                    "name": "trg_audit",
+                    "parent": "",
+                    "database": "shop",
+                    "connection_id": "c1",
+                },
             )
         )
         assert fake.executed == []
@@ -296,4 +333,3 @@ class TestMaintenanceDispatch:
         widget._maintenance("repair", "orders", "c1", "shop")
         assert fake.executed == []
         assert boxes.warn_calls and "repair" in boxes.warn_calls[0][2]
-

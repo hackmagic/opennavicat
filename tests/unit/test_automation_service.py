@@ -1,4 +1,5 @@
 """Unit tests for AutomationService."""
+
 from __future__ import annotations
 
 import logging

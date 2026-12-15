@@ -132,10 +132,13 @@ class _RestoreDialog(QDialog):
 class _ScheduleDialog(QDialog):
     """Dialog for creating/editing a scheduled backup job."""
 
-    def __init__(self, connection_id: str, databases: list[str],
-                 job: Optional[dict] = None, parent=None) -> None:
+    def __init__(
+        self, connection_id: str, databases: list[str], job: Optional[dict] = None, parent=None
+    ) -> None:
         super().__init__(parent)
-        self.setWindowTitle(t("backup.dialog.scheduled_backup") if not job else t("backup.dialog.edit_scheduled"))
+        self.setWindowTitle(
+            t("backup.dialog.scheduled_backup") if not job else t("backup.dialog.edit_scheduled")
+        )
         self.resize(420, 300)
         self._connection_id = connection_id
         self._job = job
@@ -154,9 +157,7 @@ class _ScheduleDialog(QDialog):
                 self._db_combo.setCurrentIndex(idx)
         layout.addRow(t("backup.label.database"), self._db_combo)
 
-        self._cron_edit = QLineEdit(
-            job.get("cron_expr", "0 2 * * *") if job else "0 2 * * *", self
-        )
+        self._cron_edit = QLineEdit(job.get("cron_expr", "0 2 * * *") if job else "0 2 * * *", self)
         self._cron_edit.setPlaceholderText(t("backup.placeholder.cron"))
         layout.addRow(t("backup.label.cron"), self._cron_edit)
 
@@ -227,9 +228,27 @@ class BackupPanel(QWidget):
         c_layout.setSpacing(12)
 
         for cfg in [
-            (t("backup.card.backup"), t("backup.card.backup_desc"), t("backup.card.backup_action"), "primaryBtn", self._do_backup),
-            (t("backup.card.restore"), t("backup.card.restore_desc"), t("backup.card.restore_action"), "", self._do_restore),
-            (t("backup.card.scheduled"), t("backup.card.scheduled_desc"), t("backup.card.scheduled_action"), "successBtn", self._new_schedule),
+            (
+                t("backup.card.backup"),
+                t("backup.card.backup_desc"),
+                t("backup.card.backup_action"),
+                "primaryBtn",
+                self._do_backup,
+            ),
+            (
+                t("backup.card.restore"),
+                t("backup.card.restore_desc"),
+                t("backup.card.restore_action"),
+                "",
+                self._do_restore,
+            ),
+            (
+                t("backup.card.scheduled"),
+                t("backup.card.scheduled_desc"),
+                t("backup.card.scheduled_action"),
+                "successBtn",
+                self._new_schedule,
+            ),
         ]:
             card = QFrame(cards)
             cd_layout = QVBoxLayout(card)
@@ -293,7 +312,15 @@ class BackupPanel(QWidget):
 
         self._backup_table = QTableWidget(tab)
         self._backup_table.setColumnCount(5)
-        self._backup_table.setHorizontalHeaderLabels([t("backup.column_backup.filename"), t("backup.column_backup.size"), t("backup.column_backup.database"), t("backup.column_backup.created_at"), t("backup.column_backup.operation")])
+        self._backup_table.setHorizontalHeaderLabels(
+            [
+                t("backup.column_backup.filename"),
+                t("backup.column_backup.size"),
+                t("backup.column_backup.database"),
+                t("backup.column_backup.created_at"),
+                t("backup.column_backup.operation"),
+            ]
+        )
         self._backup_table.horizontalHeader().setStretchLastSection(True)
         self._backup_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         for col in range(4):
@@ -329,9 +356,16 @@ class BackupPanel(QWidget):
 
         self._schedule_table = QTableWidget(tab)
         self._schedule_table.setColumnCount(6)
-        self._schedule_table.setHorizontalHeaderLabels([
-            t("backup.column_scheduled.task_name"), t("backup.column_scheduled.type"), t("backup.column_scheduled.database"), t("backup.column_scheduled.cron"), t("backup.column_scheduled.status"), t("backup.column_scheduled.last_run")
-        ])
+        self._schedule_table.setHorizontalHeaderLabels(
+            [
+                t("backup.column_scheduled.task_name"),
+                t("backup.column_scheduled.type"),
+                t("backup.column_scheduled.database"),
+                t("backup.column_scheduled.cron"),
+                t("backup.column_scheduled.status"),
+                t("backup.column_scheduled.last_run"),
+            ]
+        )
         self._schedule_table.horizontalHeader().setStretchLastSection(True)
         self._schedule_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         for col in range(5):
@@ -354,6 +388,7 @@ class BackupPanel(QWidget):
             databases.append(self._database)
         else:
             from open_navicat.services.metadata_service import metadata_service
+
             dbs = metadata_service.list_databases(self._connection_id)
             databases = [d.name for d in dbs] if dbs else ["db"]
 
@@ -375,13 +410,20 @@ class BackupPanel(QWidget):
         try:
             output = params["output"] or None
             record = backup_service.create_backup(
-                conn_info, params["database"],
+                conn_info,
+                params["database"],
                 output_file=output,
                 compress=params["compress"],
             )
             QMessageBox.information(
-                self, t("backup.msg.backup_complete"),
-                t("backup.msg.backup_success_detail", database=params['database'], file=record.file_name, size=record.size_human)
+                self,
+                t("backup.msg.backup_complete"),
+                t(
+                    "backup.msg.backup_success_detail",
+                    database=params["database"],
+                    file=record.file_name,
+                    size=record.size_human,
+                ),
             )
             self._refresh_backups()
         except FileNotFoundError as e:
@@ -411,12 +453,19 @@ class BackupPanel(QWidget):
 
         try:
             backup_service.restore_backup(
-                conn_info, params["database"],
-                params["file"], create_db=params["create_db"],
+                conn_info,
+                params["database"],
+                params["file"],
+                create_db=params["create_db"],
             )
             QMessageBox.information(
-                self, t("backup.msg.restore_complete"),
-                t("backup.msg.restore_success_detail", database=params['database'], file=Path(params['file']).name)
+                self,
+                t("backup.msg.restore_complete"),
+                t(
+                    "backup.msg.restore_success_detail",
+                    database=params["database"],
+                    file=Path(params["file"]).name,
+                ),
             )
             self._refresh_backups()
         except Exception as e:
@@ -433,7 +482,8 @@ class BackupPanel(QWidget):
             return
 
         confirm = QMessageBox.question(
-            self, t("backup.msg.confirm_delete"),
+            self,
+            t("backup.msg.confirm_delete"),
             t("backup.msg.confirm_delete_count", count=len(rows)),
         )
         if confirm != QMessageBox.StandardButton.Yes:
@@ -453,6 +503,7 @@ class BackupPanel(QWidget):
     def _clear_history(self) -> None:
         """Clear backup history from local config."""
         from open_navicat.dal.local_config import local_db
+
         local_db.set_setting("backup_history", [])
         self._status.setText(t("backup.msg.history_cleared"))
 
@@ -483,13 +534,12 @@ class BackupPanel(QWidget):
                 )
                 if text == t("common.restore"):
                     btn.clicked.connect(
-                        lambda checked, f=rec.file_path,
-                               db=rec.database: self._restore_single(f, db)
+                        lambda checked, f=rec.file_path, db=rec.database: self._restore_single(
+                            f, db
+                        )
                     )
                 else:
-                    btn.clicked.connect(
-                        lambda checked, f=rec.file_path: self._delete_single(f)
-                    )
+                    btn.clicked.connect(lambda checked, f=rec.file_path: self._delete_single(f))
                 a_layout.addWidget(btn)
             self._backup_table.setCellWidget(i, 4, action_widget)
 
@@ -498,7 +548,8 @@ class BackupPanel(QWidget):
     def _restore_single(self, file_path: str, database: str) -> None:
         """Restore a single backup file."""
         confirm = QMessageBox.question(
-            self, t("backup.msg.confirm_restore"),
+            self,
+            t("backup.msg.confirm_restore"),
             t("backup.msg.confirm_restore_detail", file=Path(file_path).name, database=database),
         )
         if confirm != QMessageBox.StandardButton.Yes:
@@ -510,7 +561,11 @@ class BackupPanel(QWidget):
 
         try:
             backup_service.restore_backup(conn_info, database, file_path)
-            QMessageBox.information(self, t("backup.msg.restore_complete"), t("backup.msg.restored_db", database=database))
+            QMessageBox.information(
+                self,
+                t("backup.msg.restore_complete"),
+                t("backup.msg.restored_db", database=database),
+            )
             self._refresh_backups()
         except Exception as e:
             QMessageBox.critical(self, t("backup.msg.restore_failed"), str(e))
@@ -518,7 +573,9 @@ class BackupPanel(QWidget):
     def _delete_single(self, file_path: str) -> None:
         """Delete a single backup file."""
         confirm = QMessageBox.question(
-            self, t("backup.msg.confirm_delete"), t("backup.msg.confirm_delete_file", file=Path(file_path).name)
+            self,
+            t("backup.msg.confirm_delete"),
+            t("backup.msg.confirm_delete_file", file=Path(file_path).name),
         )
         if confirm == QMessageBox.StandardButton.Yes:
             backup_service.delete_backup(file_path)
@@ -533,6 +590,7 @@ class BackupPanel(QWidget):
             databases.append(self._database)
         else:
             from open_navicat.services.metadata_service import metadata_service
+
             dbs = metadata_service.list_databases(self._connection_id)
             databases = [d.name for d in dbs] if dbs else ["db"]
 
@@ -553,8 +611,14 @@ class BackupPanel(QWidget):
             compress=params["compress"],
         )
         QMessageBox.information(
-            self, t("common.success"),
-            t("backup.msg.created_detail", name=params['name'], cron=params['cron_expr'], database=params['database'])
+            self,
+            t("common.success"),
+            t(
+                "backup.msg.created_detail",
+                name=params["name"],
+                cron=params["cron_expr"],
+                database=params["database"],
+            ),
         )
         self._refresh_schedules()
 
@@ -567,19 +631,21 @@ class BackupPanel(QWidget):
             config = job.get("config", {})
             self._schedule_table.setItem(i, 0, QTableWidgetItem(job.get("name", "")))
             self._schedule_table.setItem(i, 1, QTableWidgetItem(job.get("job_type", "backup")))
-            self._schedule_table.setItem(i, 2, QTableWidgetItem(
-                config.get("database", "") if isinstance(config, dict) else ""
-            ))
+            self._schedule_table.setItem(
+                i,
+                2,
+                QTableWidgetItem(config.get("database", "") if isinstance(config, dict) else ""),
+            )
             self._schedule_table.setItem(i, 3, QTableWidgetItem(job.get("cron_expr", "")))
             status = job.get("last_status", "")
             enabled = job.get("enabled", True)
-            status_text = t("scheduler.status.enabled") if enabled else t("scheduler.status.disabled")
+            status_text = (
+                t("scheduler.status.enabled") if enabled else t("scheduler.status.disabled")
+            )
             if status:
                 status_text += f" ({status})"
             self._schedule_table.setItem(i, 4, QTableWidgetItem(status_text))
-            self._schedule_table.setItem(i, 5, QTableWidgetItem(
-                job.get("last_run", "") or "-"
-            ))
+            self._schedule_table.setItem(i, 5, QTableWidgetItem(job.get("last_run", "") or "-"))
 
     def _start_scheduler(self) -> None:
         """Start the automation scheduler."""

@@ -181,7 +181,7 @@ def limit_clause(limit: int | None, offset: int | None, engine: str = "mysql") -
         return ""
     if not limit:
         # No LIMIT but an OFFSET: the portable spelling is "LIMIT -1 OFFSET n".
-        return f"LIMIT -1 OFFSET {int(offset)}"
+        return f"LIMIT -1 OFFSET {int(offset or 0)}"
     if not offset:
         return f"LIMIT {int(limit)}"
     return f"LIMIT {int(limit)} OFFSET {int(offset)}"

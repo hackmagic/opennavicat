@@ -1,4 +1,5 @@
 """Unit tests for DataSyncEngine."""
+
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -130,10 +131,12 @@ class TestDataSyncEngine:
         ]
         rows = [(1,), (2,), (3,)]
         with patch("open_navicat.services.data_sync_engine.connection_pool") as pool:
-            pool.get = MagicMock(side_effect=[
-                _mock_connector(rows, cols),
-                _mock_connector(rows, cols),
-            ])
+            pool.get = MagicMock(
+                side_effect=[
+                    _mock_connector(rows, cols),
+                    _mock_connector(rows, cols),
+                ]
+            )
             with patch("open_navicat.services.data_sync_engine._pool_loop") as loop:
                 loop.return_value.run_until_complete = MagicMock(side_effect=lambda c: c)
                 result = engine.compare_tables("src", "db", "t", "tgt", "db", "t")
@@ -150,10 +153,12 @@ class TestDataSyncEngine:
         src_rows = [(1, "a"), (2, "b"), (3, "c")]
         tgt_rows = [(1, "a")]
         with patch("open_navicat.services.data_sync_engine.connection_pool") as pool:
-            pool.get = MagicMock(side_effect=[
-                _mock_connector(src_rows, cols),
-                _mock_connector(tgt_rows, cols),
-            ])
+            pool.get = MagicMock(
+                side_effect=[
+                    _mock_connector(src_rows, cols),
+                    _mock_connector(tgt_rows, cols),
+                ]
+            )
             with patch("open_navicat.services.data_sync_engine._pool_loop") as loop:
                 loop.return_value.run_until_complete = MagicMock(side_effect=lambda c: c)
                 result = engine.compare_tables("src", "db", "t", "tgt", "db", "t")
@@ -172,10 +177,12 @@ class TestDataSyncEngine:
         src_rows = [(1, "new_name"), (2, "b")]
         tgt_rows = [(1, "old_name"), (2, "b")]
         with patch("open_navicat.services.data_sync_engine.connection_pool") as pool:
-            pool.get = MagicMock(side_effect=[
-                _mock_connector(src_rows, cols),
-                _mock_connector(tgt_rows, cols),
-            ])
+            pool.get = MagicMock(
+                side_effect=[
+                    _mock_connector(src_rows, cols),
+                    _mock_connector(tgt_rows, cols),
+                ]
+            )
             with patch("open_navicat.services.data_sync_engine._pool_loop") as loop:
                 loop.return_value.run_until_complete = MagicMock(side_effect=lambda c: c)
                 result = engine.compare_tables("src", "db", "t", "tgt", "db", "t")
@@ -189,10 +196,12 @@ class TestDataSyncEngine:
         src_rows = [(1,)]
         tgt_rows = [(1,), (2,), (3,)]
         with patch("open_navicat.services.data_sync_engine.connection_pool") as pool:
-            pool.get = MagicMock(side_effect=[
-                _mock_connector(src_rows, cols),
-                _mock_connector(tgt_rows, cols),
-            ])
+            pool.get = MagicMock(
+                side_effect=[
+                    _mock_connector(src_rows, cols),
+                    _mock_connector(tgt_rows, cols),
+                ]
+            )
             with patch("open_navicat.services.data_sync_engine._pool_loop") as loop:
                 loop.return_value.run_until_complete = MagicMock(side_effect=lambda c: c)
                 result = engine.compare_tables("src", "db", "t", "tgt", "db", "t")
@@ -200,13 +209,22 @@ class TestDataSyncEngine:
 
     def test_generate_sync_script(self):
         result = DataCompareResult(
-            columns=[ColumnInfo(name="id", data_type="INT"),
-                     ColumnInfo(name="name", data_type="VARCHAR")],
+            columns=[
+                ColumnInfo(name="id", data_type="INT"),
+                ColumnInfo(name="name", data_type="VARCHAR"),
+            ],
             pk_columns=["id"],
-            inserts=[RowDiff(action="insert", pk_values={"id": 3},
-                             set_values={"id": 3, "name": "c"})],
-            updates=[RowDiff(action="update", pk_values={"id": 1},
-                             set_values={"name": "new"}, old_values={"name": "old"})],
+            inserts=[
+                RowDiff(action="insert", pk_values={"id": 3}, set_values={"id": 3, "name": "c"})
+            ],
+            updates=[
+                RowDiff(
+                    action="update",
+                    pk_values={"id": 1},
+                    set_values={"name": "new"},
+                    old_values={"name": "old"},
+                )
+            ],
             deletes=[RowDiff(action="delete", pk_values={"id": 2})],
             target_table="t",
         )
@@ -249,6 +267,7 @@ class TestPostgresqlStatements:
         pk_sql, pk_params = src.calls[2]
         assert "tc.table_schema = $1 AND tc.table_name = $2" in pk_sql
         assert pk_params == ("public", "t")
+
     def test_postgresql_table_reference_is_schema_qualified(self):
         engine = DataSyncEngine()
         src = _FakeConnector("postgresql", handlers=_pg_handlers([(1, 10)]))
@@ -360,8 +379,14 @@ class TestIncrementalWindow:
         tgt = _FakeConnector("mysql", handlers=_mysql_handlers([(2, 20)]))
         with _engine_env(src, tgt):
             engine.compare_tables(
-                "src", "db", "t", "tgt", "db", "t",
-                incremental_column="updated_at", last_sync_value="2024-01-01",
+                "src",
+                "db",
+                "t",
+                "tgt",
+                "db",
+                "t",
+                incremental_column="updated_at",
+                last_sync_value="2024-01-01",
             )
         src_select = _last_select(src.calls)
         tgt_select = _last_select(tgt.calls)
@@ -379,8 +404,14 @@ class TestIncrementalWindow:
         tgt = _FakeConnector("postgresql", handlers=_pg_handlers([(1, 42)]))
         with _engine_env(src, tgt):
             engine.compare_tables(
-                "src", "db", "t", "tgt", "db", "t",
-                incremental_column="updated_at", last_sync_value="42",
+                "src",
+                "db",
+                "t",
+                "tgt",
+                "db",
+                "t",
+                incremental_column="updated_at",
+                last_sync_value="42",
             )
         src_select = _last_select(src.calls)
         assert "$1::bigint" in src_select
@@ -396,8 +427,14 @@ class TestIncrementalWindow:
         with _engine_env(src, tgt):
             with pytest.raises(ConfigError) as excinfo:
                 engine.compare_tables(
-                    "src", "db", "t", "tgt", "db", "t",
-                    incremental_column="nope", last_sync_value="1",
+                    "src",
+                    "db",
+                    "t",
+                    "tgt",
+                    "db",
+                    "t",
+                    incremental_column="nope",
+                    last_sync_value="1",
                 )
         assert "nope" in str(excinfo.value)
 
@@ -408,8 +445,14 @@ class TestIncrementalWindow:
         with _engine_env(src, tgt):
             with pytest.raises(ConfigError) as excinfo:
                 engine.compare_tables(
-                    "src", "db", "t", "tgt", "db", "t",
-                    incremental_column="updated_at", last_sync_value="not-a-number",
+                    "src",
+                    "db",
+                    "t",
+                    "tgt",
+                    "db",
+                    "t",
+                    incremental_column="updated_at",
+                    last_sync_value="not-a-number",
                 )
         assert "not-a-number" in str(excinfo.value)
 
@@ -441,8 +484,10 @@ class TestColumnLookup:
 
     def test_comparison_does_not_scan_the_column_list(self):
         engine = DataSyncEngine()
-        columns = [ColumnInfo(name="id", data_type="INT"),
-                   ColumnInfo(name="name", data_type="VARCHAR")]
+        columns = [
+            ColumnInfo(name="id", data_type="INT"),
+            ColumnInfo(name="name", data_type="VARCHAR"),
+        ]
         names = _NoIndexScan(["id", "name"])
         src = _FakeConnector("mysql", handlers=_mysql_handlers([(1, "a")]))
         tgt = _FakeConnector("mysql", handlers=_mysql_handlers([(1, "a")]))
@@ -457,11 +502,16 @@ class TestSyncScriptQuoting:
 
     def _result(self, **kwargs) -> DataCompareResult:
         return DataCompareResult(
-            columns=[ColumnInfo(name="id", data_type="INT"),
-                     ColumnInfo(name="note", data_type="VARCHAR")],
+            columns=[
+                ColumnInfo(name="id", data_type="INT"),
+                ColumnInfo(name="note", data_type="VARCHAR"),
+            ],
             pk_columns=["id"],
-            inserts=[RowDiff(action="insert", pk_values={"id": 1},
-                             set_values={"id": 1, "note": "a\\b'c"})],
+            inserts=[
+                RowDiff(
+                    action="insert", pk_values={"id": 1}, set_values={"id": 1, "note": "a\\b'c"}
+                )
+            ],
             target_table="t",
             **kwargs,
         )

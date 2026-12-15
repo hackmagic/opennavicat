@@ -200,7 +200,9 @@ def main(argv: list[str] | None = None) -> int:
         for src, tgt, ls, lt, path in violations:
             lines.append(f"| `{src}` | `{tgt}` | {ls} | {lt} | `{path.relative_to(ROOT)}` |")
     lines.append("")
-    rendered = "\n".join(lines) + "\n"
+    # Exactly one trailing newline: ``--check`` must agree with the
+    # end-of-file-fixer pre-commit hook in CI.
+    rendered = "\n".join(lines).rstrip("\n") + "\n"
     if args.check:
         current = OUT.read_text(encoding="utf-8") if OUT.exists() else ""
         stale = current != rendered

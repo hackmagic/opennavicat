@@ -973,14 +973,14 @@ function newQueryTab() {
   const bar = document.getElementById('tabsBar');
   let existing = document.querySelector('[data-tab="query"]');
   if (existing) { switchTab(existing, 'query'); return; }
-  
+
   const tab = document.createElement('div');
   tab.className = 'tab active';
   tab.dataset.tab = 'query';
   tab.innerHTML = '<span class="tab-icon">📝</span><span>查询</span><span class="tab-close" onclick="closeTab(event,this)">✕</span>';
   tab.onclick = function() { switchTab(this, 'query'); };
   bar.appendChild(tab);
-  
+
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
   tab.classList.add('active');
@@ -1020,7 +1020,7 @@ function openAIChat() {
   tab.innerHTML = '<span class="tab-icon">🤖</span><span>AI 助手</span><span class="tab-close" onclick="closeTab(event,this)">✕</span>';
   tab.onclick = function() { switchTab(this, 'ai'); };
   bar.appendChild(tab);
-  
+
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
   tab.classList.add('active');
@@ -1248,7 +1248,7 @@ function sendAIMessage() {
   const input = document.getElementById('aiChatInput');
   const msg = input.value.trim();
   if (!msg) return;
-  
+
   const container = document.getElementById('aiMessages');
   // user msg
   const userDiv = document.createElement('div');
@@ -1256,7 +1256,7 @@ function sendAIMessage() {
   userDiv.innerHTML = `<div>${msg}</div><div class="msg-time">我 · 刚刚</div>`;
   container.appendChild(userDiv);
   input.value = '';
-  
+
   // simulate AI response
   setTimeout(() => {
     const aiDiv = document.createElement('div');
@@ -1297,7 +1297,7 @@ function sendAIMessage() {
     container.scrollTop = container.scrollHeight;
     document.getElementById('statusInfo').textContent = '✅ AI 查询完成';
   }, 600);
-  
+
   container.scrollTop = container.scrollHeight;
   document.getElementById('statusInfo').textContent = '⏳ AI 分析中...';
 }

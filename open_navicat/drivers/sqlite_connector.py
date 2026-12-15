@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import time
 from decimal import Decimal
+from typing import Any
 
 import aiosqlite
 
@@ -35,7 +36,7 @@ def _adapt_params(params) -> tuple:
     """
     if not params:
         return tuple(params or ())
-    out = []
+    out: list[Any] = []
     for value in params:
         if isinstance(value, Decimal):
             out.append(float(value))
@@ -235,8 +236,8 @@ class SQLiteConnector(BaseConnector):
                 return QueryResult(
                     success=True,
                     columns=columns,
-                    rows=[tuple(r) for r in rows],
-                    row_count=len(rows),
+                    rows=[list(r) for r in rows],
+                    row_count=len(list(rows)),
                     execution_time_ms=elapsed,
                 )
             else:
@@ -314,10 +315,11 @@ class SQLiteConnector(BaseConnector):
         if not self._db:
             return []
         cursor = await self._db.execute(sql, params or ())
-        return await cursor.fetchall()
+        return [tuple(row) for row in await cursor.fetchall()]
 
     async def _fetch_one(self, sql: str, params: tuple | None = None) -> tuple | None:
         if not self._db:
             return None
         cursor = await self._db.execute(sql, params or ())
-        return await cursor.fetchone()
+        row = await cursor.fetchone()
+        return tuple(row) if row is not None else None

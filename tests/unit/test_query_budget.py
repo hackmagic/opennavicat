@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import pytest
 
@@ -207,7 +207,9 @@ class TestCacheInvalidation:
             patch(f"{QE}.query_cache") as cache,
         ):
             engine.execute("c1", "INSERT INTO t VALUES (1)")
-            cache.invalidate.assert_called_once_with("c1")
+            # Drop entries both before (never serve stale data to a writer) and
+            # after (a read racing the write may have repopulated the cache).
+            assert cache.invalidate.call_args_list == [call("c1"), call("c1")]
             cache.set.assert_not_called()
 
     def test_select_is_cached(self, engine, loop) -> None:

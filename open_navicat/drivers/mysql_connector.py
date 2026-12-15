@@ -9,8 +9,8 @@ try:
 except ImportError:
     aiomysql = None  # type: ignore[assignment]
 
-from open_navicat.drivers.base_connector import BaseConnector
-from open_navicat.errors import DriverNotFoundError
+from open_navicat.drivers.base_connector import BaseConnector, parse_use_database
+from open_navicat.errors import DriverNotFoundError, QueryExecutionError
 from open_navicat.models import (
     ColumnInfo,
     ColumnMeta,
@@ -35,6 +35,7 @@ class MySQLConnector(BaseConnector):
         super().__init__()
         self._info = info
         self._pool: aiomysql.Pool | None = None
+        self._current_database: str = info.database or ""
 
     # ---- connection lifecycle ----
 
@@ -61,8 +62,7 @@ class MySQLConnector(BaseConnector):
     async def connect(self) -> bool:
         if aiomysql is None:
             raise DriverNotFoundError(
-                "MySQL driver (aiomysql) is not installed; "
-                "reinstall OpenNavicat to restore it"
+                "MySQL driver (aiomysql) is not installed; " "reinstall OpenNavicat to restore it"
             )
         try:
             kwargs: dict = {
@@ -81,6 +81,7 @@ class MySQLConnector(BaseConnector):
             if ssl_context is not None:
                 kwargs["ssl"] = ssl_context
             self._pool = await aiomysql.create_pool(**kwargs)
+            self._current_database = self._info.database or ""
             return True
         except Exception as exc:
             self._last_error = exc
@@ -95,11 +96,42 @@ class MySQLConnector(BaseConnector):
     async def is_connected(self) -> bool:
         return self._pool is not None and not self._pool._closed
 
+    # ---- database context ----
+
+    def current_database(self) -> str:
+        return self._current_database
+
+    async def _select_database_on_connection(self, conn: object, database: str) -> None:
+        select_db = getattr(conn, "select_db", None)
+        if callable(select_db):
+            await select_db(database)
+            return
+        async with conn.cursor() as cur:  # type: ignore[attr-defined]
+            await cur.execute(f"USE {quote_identifier(database, 'mysql')}")
+
+    async def use_database(self, database: str) -> None:
+        target = (database or "").strip()
+        if not target or target == self._current_database:
+            return
+        pool = self._pool
+        if pool is None:
+            raise QueryExecutionError("MySQL connection is not open")
+        try:
+            async with pool.acquire() as conn:
+                await self._select_database_on_connection(conn, target)
+        except Exception as exc:
+            self._last_error = exc
+            raise QueryExecutionError(f"MySQL cannot switch to database '{target}': {exc}") from exc
+        self._current_database = target
+
     async def ping(self) -> bool:
         if not self._pool:
             return False
+        pool = self._pool
         try:
-            async with self._pool.acquire() as conn:
+            async with pool.acquire() as conn:
+                if self._current_database:
+                    await self._select_database_on_connection(conn, self._current_database)
                 async with conn.cursor() as cur:
                     await cur.execute("SELECT 1")
                     return True
@@ -279,7 +311,12 @@ class MySQLConnector(BaseConnector):
         result = QueryResult()
         start = time.perf_counter()
         try:
-            async with self._pool.acquire() as conn:
+            pool = self._pool
+            if pool is None:
+                raise QueryExecutionError("MySQL connection is not open")
+            async with pool.acquire() as conn:
+                if self._current_database:
+                    await self._select_database_on_connection(conn, self._current_database)
                 async with conn.cursor() as cur:
                     await cur.execute(sql, params or ())
 
@@ -297,6 +334,9 @@ class MySQLConnector(BaseConnector):
                         if cur.lastrowid:
                             result.insert_id = cur.lastrowid
 
+            used = parse_use_database(sql)
+            if used:
+                self._current_database = used
             result.execution_time_ms = (time.perf_counter() - start) * 1000
         except Exception as e:
             result.success = False
@@ -304,7 +344,12 @@ class MySQLConnector(BaseConnector):
         return result
 
     async def execute_many(self, sql: str, params_list: list[tuple]) -> int:
-        async with self._pool.acquire() as conn:
+        pool = self._pool
+        if pool is None:
+            raise QueryExecutionError("MySQL connection is not open")
+        async with pool.acquire() as conn:
+            if self._current_database:
+                await self._select_database_on_connection(conn, self._current_database)
             async with conn.cursor() as cur:
                 await cur.executemany(sql, params_list)
                 return cur.rowcount
@@ -325,9 +370,7 @@ class MySQLConnector(BaseConnector):
         direction = str(order_dir or "ASC").strip().upper()
         if direction not in _ORDER_DIRECTIONS:
             direction = "ASC"
-        order = (
-            f"ORDER BY {quote_identifier(order_by, 'mysql')} {direction}" if order_by else ""
-        )
+        order = f"ORDER BY {quote_identifier(order_by, 'mysql')} {direction}" if order_by else ""
         sql = f"SELECT * FROM {quoted_table} {order} LIMIT %s OFFSET %s"
         return await self.execute(sql, (limit, offset))
 
@@ -341,7 +384,7 @@ class MySQLConnector(BaseConnector):
             f"INSERT INTO {quote_qualified(table, 'mysql', database)} "
             f"({col_names}) VALUES ({placeholders})"
         )
-        params = [[r[c] for c in columns] for r in rows]
+        params = [tuple(r[c] for c in columns) for r in rows]
         return await self.execute_many(sql, params)
 
     async def update_row(
@@ -370,6 +413,8 @@ class MySQLConnector(BaseConnector):
     # ---- private helpers ----
 
     async def _fetch_all(self, sql: str, params: tuple = ()) -> list[tuple]:
+        if self._pool is None:
+            raise QueryExecutionError("MySQL connection is not open")
         async with self._pool.acquire() as conn:
             async with conn.cursor() as cur:
                 await cur.execute(sql, params)

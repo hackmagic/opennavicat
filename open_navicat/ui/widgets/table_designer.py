@@ -96,7 +96,7 @@ class TableDesignerWidget(QWidget):
         self._database = database
         self._table = table
         self._original_data: list[dict] = []
-        self._original_info = None  # Store original table info for ALTER diff
+        self._original_info: TableInfo | None = None  # Store original table info for ALTER diff
         self._show_full_ddl = False
         self._setup_ui()
         self._load_schema()

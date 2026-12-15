@@ -97,7 +97,10 @@ class SchemaSyncPanel(QWidget):
         s_layout = QHBoxLayout(selector)
         s_layout.setContentsMargins(12, 8, 12, 8)
 
-        for label_text, attr in [(t("data_sync.label.source"), "_src_combo"), (t("data_sync.label.target"), "_tgt_combo")]:
+        for label_text, attr in [
+            (t("data_sync.label.source"), "_src_combo"),
+            (t("data_sync.label.target"), "_tgt_combo"),
+        ]:
             box = QWidget(selector)
             b_layout = QVBoxLayout(box)
             b_layout.setContentsMargins(0, 0, 0, 0)
@@ -112,7 +115,9 @@ class SchemaSyncPanel(QWidget):
 
         # ── Diff result tree ──
         self._diff_tree = QTreeWidget(self)
-        self._diff_tree.setHeaderLabels([t("schema_sync.diff_tree_header_1"), t("schema_sync.diff_tree_header_2")])
+        self._diff_tree.setHeaderLabels(
+            [t("schema_sync.diff_tree_header_1"), t("schema_sync.diff_tree_header_2")]
+        )
         self._diff_tree.setColumnWidth(0, 350)
         self._diff_tree.setAlternatingRowColors(False)
         layout.addWidget(self._diff_tree, 1)
@@ -181,12 +186,18 @@ class SchemaSyncPanel(QWidget):
         source_db, target_db = self._pending_cmp
         try:
             diff = sync_engine.compare_databases(
-                self._connection_id, source_db, target_db,
+                self._connection_id,
+                source_db,
+                target_db,
             )
             self._diff_result = diff
             self._render_diff(diff, source_db, target_db)
         except Exception as exc:
-            QMessageBox.critical(self, t("schema_sync.msg.compare_failed"), t("schema_sync.compare_error_detail", error=str(exc)))
+            QMessageBox.critical(
+                self,
+                t("schema_sync.msg.compare_failed"),
+                t("schema_sync.compare_error_detail", error=str(exc)),
+            )
         finally:
             self._btn_compare.setText(t("schema_sync.btn.recompare"))
             self._btn_compare.setEnabled(True)
@@ -197,10 +208,13 @@ class SchemaSyncPanel(QWidget):
         self._diff_tree.clear()
 
         if not diff.has_changes:
-            item = QTreeWidgetItem(self._diff_tree, [
-                t("schema_sync.msg.identical"),
-                f"{source_db} ↔ {target_db} {t('schema_sync.msg.no_diff')}",
-            ])
+            item = QTreeWidgetItem(
+                self._diff_tree,
+                [
+                    t("schema_sync.msg.identical"),
+                    f"{source_db} ↔ {target_db} {t('schema_sync.msg.no_diff')}",
+                ],
+            )
             item.setForeground(0, _DiffColors.ADD)
             self._btn_apply.setEnabled(False)
             self._btn_preview.setEnabled(False)
@@ -209,114 +223,163 @@ class SchemaSyncPanel(QWidget):
 
         # Added tables
         if diff.added_tables:
-            parent = QTreeWidgetItem(self._diff_tree, [
-                t("schema_sync.diff_label.added_tables", count=len(diff.added_tables)), ""
-            ])
+            parent = QTreeWidgetItem(
+                self._diff_tree,
+                [t("schema_sync.diff_label.added_tables", count=len(diff.added_tables)), ""],
+            )
             parent.setForeground(0, _DiffColors.ADD)
             parent.setExpanded(True)
             font = parent.font(0)
             font.setBold(True)
             parent.setFont(0, font)
-            for t in diff.added_tables:
-                child = QTreeWidgetItem(parent, [
-                    f"  {t.name}",
-                    t("schema_sync.diff_label.create_table_detail", columns=len(t.columns), indexes=len(t.indexes)),
-                ])
+            for added_table in diff.added_tables:
+                child = QTreeWidgetItem(
+                    parent,
+                    [
+                        f"  {added_table.name}",
+                        t(
+                            "schema_sync.diff_label.create_table_detail",
+                            columns=len(added_table.columns),
+                            indexes=len(added_table.indexes),
+                        ),
+                    ],
+                )
                 child.setForeground(0, _DiffColors.ADD)
 
         # Removed tables
         if diff.removed_tables:
-            parent = QTreeWidgetItem(self._diff_tree, [
-                t("schema_sync.diff_label.removed_tables", count=len(diff.removed_tables)), ""
-            ])
+            parent = QTreeWidgetItem(
+                self._diff_tree,
+                [t("schema_sync.diff_label.removed_tables", count=len(diff.removed_tables)), ""],
+            )
             parent.setForeground(0, _DiffColors.REMOVE)
             parent.setExpanded(True)
             font = parent.font(0)
             font.setBold(True)
             parent.setFont(0, font)
-            for t in diff.removed_tables:
-                child = QTreeWidgetItem(parent, [f"  {t}", "DROP TABLE"])
+            for removed_table in diff.removed_tables:
+                child = QTreeWidgetItem(parent, [f"  {removed_table}", "DROP TABLE"])
                 child.setForeground(0, _DiffColors.REMOVE)
 
         # Modified tables
         if diff.modified_tables:
-            parent = QTreeWidgetItem(self._diff_tree, [
-                t("schema_sync.diff_label.modified_tables", count=len(diff.modified_tables)), ""
-            ])
+            parent = QTreeWidgetItem(
+                self._diff_tree,
+                [t("schema_sync.diff_label.modified_tables", count=len(diff.modified_tables)), ""],
+            )
             parent.setForeground(0, _DiffColors.MODIFY)
             parent.setExpanded(True)
             font = parent.font(0)
             font.setBold(True)
             parent.setFont(0, font)
             for td in diff.modified_tables:
-                table_item = QTreeWidgetItem(parent, [
-                    f"  {td.table_name}", ""
-                ])
+                table_item = QTreeWidgetItem(parent, [f"  {td.table_name}", ""])
                 table_item.setForeground(0, _DiffColors.NORMAL)
 
                 for col in td.added_columns:
-                    QTreeWidgetItem(table_item, [
-                        t("schema_sync.diff_label.added_column", name=col.name, type=col.data_type),
-                        "ADD COLUMN",
-                    ]).setForeground(0, _DiffColors.ADD)
+                    QTreeWidgetItem(
+                        table_item,
+                        [
+                            t(
+                                "schema_sync.diff_label.added_column",
+                                name=col.name,
+                                type=col.data_type,
+                            ),
+                            "ADD COLUMN",
+                        ],
+                    ).setForeground(0, _DiffColors.ADD)
 
                 for col_name in td.removed_columns:
-                    QTreeWidgetItem(table_item, [
-                        t("schema_sync.diff_label.removed_column", name=col_name),
-                        "DROP COLUMN",
-                    ]).setForeground(0, _DiffColors.REMOVE)
+                    QTreeWidgetItem(
+                        table_item,
+                        [
+                            t("schema_sync.diff_label.removed_column", name=col_name),
+                            "DROP COLUMN",
+                        ],
+                    ).setForeground(0, _DiffColors.REMOVE)
 
                 for cd in td.modified_columns:
-                    QTreeWidgetItem(table_item, [
-                        t("schema_sync.diff_label.modified_column", name=cd.column_name, old=cd.old_type, new=cd.new_type),
-                        "MODIFY COLUMN",
-                    ]).setForeground(0, _DiffColors.MODIFY)
+                    QTreeWidgetItem(
+                        table_item,
+                        [
+                            t(
+                                "schema_sync.diff_label.modified_column",
+                                name=cd.column_name,
+                                old=cd.old_type,
+                                new=cd.new_type,
+                            ),
+                            "MODIFY COLUMN",
+                        ],
+                    ).setForeground(0, _DiffColors.MODIFY)
 
                 for idx in td.added_indexes:
                     cols = ", ".join(idx.columns)
-                    QTreeWidgetItem(table_item, [
-                        t("schema_sync.diff_label.added_index", name=idx.name, columns=cols),
-                        "ADD INDEX",
-                    ]).setForeground(0, _DiffColors.ADD)
+                    QTreeWidgetItem(
+                        table_item,
+                        [
+                            t("schema_sync.diff_label.added_index", name=idx.name, columns=cols),
+                            "ADD INDEX",
+                        ],
+                    ).setForeground(0, _DiffColors.ADD)
 
                 for idx_name in td.removed_indexes:
-                    QTreeWidgetItem(table_item, [
-                        t("schema_sync.diff_label.removed_index", name=idx_name),
-                        "DROP INDEX",
-                    ]).setForeground(0, _DiffColors.REMOVE)
+                    QTreeWidgetItem(
+                        table_item,
+                        [
+                            t("schema_sync.diff_label.removed_index", name=idx_name),
+                            "DROP INDEX",
+                        ],
+                    ).setForeground(0, _DiffColors.REMOVE)
 
                 # A primary key is dropped as a constraint, not as an index.
                 if td.removed_primary_index:
-                    QTreeWidgetItem(table_item, [
-                        t(
-                            "schema_sync.diff_label.removed_primary_key",
-                            name=td.removed_primary_index,
-                        ),
-                        "DROP PRIMARY KEY",
-                    ]).setForeground(0, _DiffColors.REMOVE)
+                    QTreeWidgetItem(
+                        table_item,
+                        [
+                            t(
+                                "schema_sync.diff_label.removed_primary_key",
+                                name=td.removed_primary_index,
+                            ),
+                            "DROP PRIMARY KEY",
+                        ],
+                    ).setForeground(0, _DiffColors.REMOVE)
 
                 for fk in td.added_foreign_keys:
-                    QTreeWidgetItem(table_item, [
-                        t("schema_sync.diff_label.added_foreign_key", name=fk.name, column=fk.column, ref_table=fk.ref_table, ref_column=fk.ref_column),
-                        "ADD FOREIGN KEY",
-                    ]).setForeground(0, _DiffColors.ADD)
+                    QTreeWidgetItem(
+                        table_item,
+                        [
+                            t(
+                                "schema_sync.diff_label.added_foreign_key",
+                                name=fk.name,
+                                column=fk.column,
+                                ref_table=fk.ref_table,
+                                ref_column=fk.ref_column,
+                            ),
+                            "ADD FOREIGN KEY",
+                        ],
+                    ).setForeground(0, _DiffColors.ADD)
 
                 for fk_name in td.removed_foreign_keys:
-                    QTreeWidgetItem(table_item, [
-                        t("schema_sync.diff_label.removed_foreign_key", name=fk_name),
-                        "DROP FOREIGN KEY",
-                    ]).setForeground(0, _DiffColors.REMOVE)
+                    QTreeWidgetItem(
+                        table_item,
+                        [
+                            t("schema_sync.diff_label.removed_foreign_key", name=fk_name),
+                            "DROP FOREIGN KEY",
+                        ],
+                    ).setForeground(0, _DiffColors.REMOVE)
 
         # Summary
         self._btn_apply.setEnabled(True)
         self._btn_preview.setEnabled(True)
         changes = diff.total_changes
         self._summary_label.setText(
-            t("schema_sync.diff_summary",
-              changes=changes,
-              added=len(diff.added_tables),
-              removed=len(diff.removed_tables),
-              modified=len(diff.modified_tables))
+            t(
+                "schema_sync.diff_summary",
+                changes=changes,
+                added=len(diff.added_tables),
+                removed=len(diff.removed_tables),
+                modified=len(diff.modified_tables),
+            )
         )
 
         # Status
@@ -339,6 +402,8 @@ class SchemaSyncPanel(QWidget):
 
     def _plan(self, target_db: str) -> Plan:
         """The dry-run plan for the current diff."""
+        if self._diff_result is None:
+            raise ValueError("No schema comparison result is available")
         return sync_engine.plan_sync(
             self._diff_result, target_db=target_db, engine=self._target_engine()
         )
@@ -350,16 +415,16 @@ class SchemaSyncPanel(QWidget):
         target_db = self._tgt_combo.currentText()
         plan = self._plan(target_db)
         if not plan:
-            QMessageBox.information(self, t("schema_sync.btn.preview_script"), t("schema_sync.msg.no_changes"))
+            QMessageBox.information(
+                self, t("schema_sync.btn.preview_script"), t("schema_sync.msg.no_changes")
+            )
             return
 
         # The preview marks destructive statements so the risk is visible before
         # the user is asked to confirm anything.
         dialog = _ScriptPreviewDialog([s.sql for s in plan], self)
         if plan.requires_confirmation:
-            dialog.setWindowTitle(
-                t("schema_sync.btn.preview_script") + "  -  " + plan.summary()
-            )
+            dialog.setWindowTitle(t("schema_sync.btn.preview_script") + "  -  " + plan.summary())
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self._apply_changes()
 
@@ -377,11 +442,10 @@ class SchemaSyncPanel(QWidget):
         detail = t("schema_sync.confirm_execute_detail", db=target_db, n=len(plan))
         if plan.requires_confirmation:
             # Say how much of it destroys data rather than a blanket "irreversible".
-            detail += "\n" + t(
-                "schema_sync.destructive_warning", n=plan.destructive_count
-            )
+            detail += "\n" + t("schema_sync.destructive_warning", n=plan.destructive_count)
         confirm = QMessageBox.question(
-            self, t("schema_sync.msg.confirm"),
+            self,
+            t("schema_sync.msg.confirm"),
             detail + "\n" + t("schema_sync.irreversible_warning"),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )
@@ -399,13 +463,20 @@ class SchemaSyncPanel(QWidget):
 
         if errors:
             QMessageBox.critical(
-                self, t("schema_sync.msg.completed_with_errors"),
-                t("schema_sync.executed_partial", n=len(statements) - len(errors), total=len(statements)) + "\n\n"
+                self,
+                t("schema_sync.msg.completed_with_errors"),
+                t(
+                    "schema_sync.executed_partial",
+                    n=len(statements) - len(errors),
+                    total=len(statements),
+                )
+                + "\n\n"
                 + "\n".join(errors[:5]),
             )
         else:
             QMessageBox.information(
-                self, t("schema_sync.msg.completed"),
+                self,
+                t("schema_sync.msg.completed"),
                 t("schema_sync.executed_complete", n=len(statements), target=target_db),
             )
 

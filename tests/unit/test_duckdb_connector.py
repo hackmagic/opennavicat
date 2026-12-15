@@ -118,7 +118,9 @@ class TestDuckDBConnector:
         c = DuckDBConnector(conn_info)
         await c.connect()
         await c.execute("CREATE TABLE test_batch (id INTEGER, name VARCHAR)")
-        count = await c.batch_insert("", "test_batch", [{"id": 1, "name": "x"}, {"id": 2, "name": "y"}])
+        count = await c.batch_insert(
+            "", "test_batch", [{"id": 1, "name": "x"}, {"id": 2, "name": "y"}]
+        )
         assert count == 2
 
     async def test_update_row(self, conn_info) -> None:

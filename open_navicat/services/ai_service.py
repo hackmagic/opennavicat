@@ -7,7 +7,7 @@ import logging
 import os
 import sys
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable
 
 logger = logging.getLogger("opennavicat.ai")
 
@@ -58,14 +58,21 @@ class AIService:
 
     def __init__(self) -> None:
         from open_navicat.config import config
-        self._provider = config.get("ai.provider") or os.environ.get("OPENNAVICAT_AI_PROVIDER", "openai")
+
+        self._provider = config.get("ai.provider") or os.environ.get(
+            "OPENNAVICAT_AI_PROVIDER", "openai"
+        )
         self._api_key = config.get("ai.api_key") or os.environ.get("OPENNAVICAT_AI_API_KEY", "")
         self._api_base = config.get("ai.api_base") or os.environ.get("OPENNAVICAT_AI_API_BASE", "")
-        self._model = config.get("ai.model") or os.environ.get("OPENNAVICAT_AI_MODEL", "gpt-4o-mini")
+        self._model = config.get("ai.model") or os.environ.get(
+            "OPENNAVICAT_AI_MODEL", "gpt-4o-mini"
+        )
         self._chat_history: list[dict[str, str]] = []
         self._system_prompt = "You are a helpful database expert assistant."
         self._schema_embeddings: dict[str, str] = {}
-        self._schema_embedding_conn: tuple[str, str] | None = None  # (connection_id, database) cache key
+        self._schema_embedding_conn: tuple[str, str] | None = (
+            None  # (connection_id, database) cache key
+        )
 
     def update_config(self, cfg: dict, persist: bool = True) -> None:
         """Update AI configuration at runtime from a config dict.
@@ -107,10 +114,13 @@ class AIService:
             saved = None
 
         try:
-            msg = self._call_llm_text([
-                {"role": "system", "content": "You are a helpful assistant."},
-                {"role": "user", "content": "Reply with exactly: OK"},
-            ], temperature=0.0)
+            msg = self._call_llm_text(
+                [
+                    {"role": "system", "content": "You are a helpful assistant."},
+                    {"role": "user", "content": "Reply with exactly: OK"},
+                ],
+                temperature=0.0,
+            )
             if "OK" in msg.strip():
                 return True, f"提供商: {self._provider}, 模型: {self._model}"
             else:
@@ -136,9 +146,7 @@ class AIService:
                     "description": "Get the schema (columns, types, indexes) of a table",
                     "parameters": {
                         "type": "object",
-                        "properties": {
-                            "table": {"type": "string", "description": "Table name"}
-                        },
+                        "properties": {"table": {"type": "string", "description": "Table name"}},
                         "required": ["table"],
                     },
                 },
@@ -176,7 +184,10 @@ class AIService:
                     "parameters": {
                         "type": "object",
                         "properties": {
-                            "question": {"type": "string", "description": "Question about databases or SQL"},
+                            "question": {
+                                "type": "string",
+                                "description": "Question about databases or SQL",
+                            },
                         },
                         "required": ["question"],
                     },
@@ -190,8 +201,14 @@ class AIService:
                     "parameters": {
                         "type": "object",
                         "properties": {
-                            "data": {"type": "string", "description": "Query results as JSON or formatted text"},
-                            "question": {"type": "string", "description": "The original question the data answers"},
+                            "data": {
+                                "type": "string",
+                                "description": "Query results as JSON or formatted text",
+                            },
+                            "question": {
+                                "type": "string",
+                                "description": "The original question the data answers",
+                            },
                         },
                         "required": ["data", "question"],
                     },
@@ -237,8 +254,13 @@ class AIService:
             except AITransientError as e:
                 last_error = e
                 if attempt < 2:
-                    delay = 1.5 ** attempt
-                    logger.warning("Transient AI error (attempt %d/3): %s — retrying in %.1fs", attempt + 1, e, delay)
+                    delay = 1.5**attempt
+                    logger.warning(
+                        "Transient AI error (attempt %d/3): %s — retrying in %.1fs",
+                        attempt + 1,
+                        e,
+                        delay,
+                    )
                     time.sleep(delay)
                 else:
                     logger.error("AI call failed after 3 attempts: %s", e)
@@ -255,7 +277,10 @@ class AIService:
     ) -> tuple[str, list[dict] | None]:
         try:
             from openai import APIConnectionError, APIError, APITimeoutError, OpenAI, RateLimitError
-            client = OpenAI(api_key=self._api_key, base_url=self._api_base or None, timeout=_LLM_TIMEOUT_S)
+
+            client = OpenAI(
+                api_key=self._api_key, base_url=self._api_base or None, timeout=_LLM_TIMEOUT_S
+            )
             kwargs: dict[str, Any] = {
                 "model": self._model,
                 "messages": messages,
@@ -301,6 +326,7 @@ class AIService:
     ) -> tuple[str, list[dict] | None]:
         try:
             from openai import APIConnectionError, APIError, APITimeoutError, OpenAI, RateLimitError
+
             client = OpenAI(
                 api_key=self._api_key or os.environ.get("DEEPSEEK_API_KEY", ""),
                 base_url=self._api_base or "https://api.deepseek.com/v1",
@@ -351,6 +377,7 @@ class AIService:
     ) -> tuple[str, list[dict] | None]:
         try:
             import httpx
+
             base = self._api_base or "http://localhost:11434"
             model = self._model or "llama3"
             payload = {
@@ -395,7 +422,9 @@ class AIService:
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 429:
                 raise AITransientError("Ollama rate limited") from e
-            raise AIError(f"Ollama error ({e.response.status_code}): {e.response.text[:200]}") from e
+            raise AIError(
+                f"Ollama error ({e.response.status_code}): {e.response.text[:200]}"
+            ) from e
         except httpx.ConnectError as e:
             raise AITransientError(f"Ollama connection refused (is ollama running?): {e}") from e
         except Exception as e:
@@ -411,6 +440,7 @@ class AIService:
         """Custom OpenAI-compatible API."""
         try:
             import httpx
+
             headers = {"Content-Type": "application/json"}
             if self._api_key:
                 headers["Authorization"] = f"Bearer {self._api_key}"
@@ -456,7 +486,9 @@ class AIService:
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 429:
                 raise AITransientError("Custom API rate limited") from e
-            raise AIError(f"Custom API error ({e.response.status_code}): {e.response.text[:200]}") from e
+            raise AIError(
+                f"Custom API error ({e.response.status_code}): {e.response.text[:200]}"
+            ) from e
         except httpx.ConnectError as e:
             raise AITransientError(f"Custom API connection refused: {e}") from e
         except Exception as e:
@@ -473,7 +505,10 @@ class AIService:
             f"Return ONLY the SQL query, no explanations:\n\n{description}"
         )
         messages = [
-            {"role": "system", "content": "You are a SQL expert. Generate clean, correct SQL queries."},
+            {
+                "role": "system",
+                "content": "You are a SQL expert. Generate clean, correct SQL queries.",
+            },
             {"role": "user", "content": prompt},
         ]
         return self._call_llm_text(messages).strip()
@@ -513,28 +548,39 @@ class AIService:
             f"Fix the query and return ONLY the corrected SQL."
         )
         messages = [
-            {"role": "system", "content": "You are a SQL debugging expert. Fix queries efficiently."},
+            {
+                "role": "system",
+                "content": "You are a SQL debugging expert. Fix queries efficiently.",
+            },
             {"role": "user", "content": prompt},
         ]
         return self._call_llm_text(messages).strip()
 
     def data_quality(self, table_name: str, schema_context: str, sample_data: str = "") -> str:
         """Analyze data quality issues in a table."""
-        prompt = f"Analyze data quality issues for table `{table_name}`.\nSchema:\n{schema_context}\n"
+        prompt = (
+            f"Analyze data quality issues for table `{table_name}`.\nSchema:\n{schema_context}\n"
+        )
         if sample_data:
             prompt += f"Sample data:\n{sample_data}\n"
         prompt += "\nCheck for: NULL rates, duplicate values, format issues, outliers. Give specific findings."
-        messages = [{"role": "system", "content": "You are a data quality analyst."},
-                    {"role": "user", "content": prompt}]
+        messages = [
+            {"role": "system", "content": "You are a data quality analyst."},
+            {"role": "user", "content": prompt},
+        ]
         return self._call_llm_text(messages)
 
     def anomaly_detection(self, table_name: str, column: str, sql_sampling: str = "") -> str:
         """Detect anomalies in table data."""
-        prompt = f"Suggest SQL queries to detect anomalies in table `{table_name}`, column `{column}`."
+        prompt = (
+            f"Suggest SQL queries to detect anomalies in table `{table_name}`, column `{column}`."
+        )
         if sql_sampling:
             prompt += f"\nAvailable via SQL:\n{sql_sampling}"
-        messages = [{"role": "system", "content": "You are an anomaly detection expert."},
-                    {"role": "user", "content": prompt}]
+        messages = [
+            {"role": "system", "content": "You are an anomaly detection expert."},
+            {"role": "user", "content": prompt},
+        ]
         return self._call_llm_text(messages)
 
     def sql_review(self, sql: str, schema_context: str = "") -> str:
@@ -543,8 +589,10 @@ class AIService:
         if schema_context:
             prompt += f"\nSchema context:\n{schema_context}\n"
         prompt += "\nCheck: SQL injection risks, missing WHERE on DELETE/UPDATE, N+1 queries, missing indexes, SELECT * in production."
-        messages = [{"role": "system", "content": "You are a SQL security and performance reviewer."},
-                    {"role": "user", "content": prompt}]
+        messages = [
+            {"role": "system", "content": "You are a SQL security and performance reviewer."},
+            {"role": "user", "content": prompt},
+        ]
         return self._call_llm_text(messages)
 
     def design_schema(self, description: str) -> str:
@@ -560,7 +608,10 @@ class AIService:
             f"- Return ONLY the DDL, no explanations."
         )
         messages = [
-            {"role": "system", "content": "You are a database architect. Design clean, normalized schemas."},
+            {
+                "role": "system",
+                "content": "You are a database architect. Design clean, normalized schemas.",
+            },
             {"role": "user", "content": prompt},
         ]
         return self._call_llm_text(messages).strip()
@@ -588,21 +639,30 @@ class AIService:
         ]
         return self._call_llm_text(messages).strip()
 
-    def generate_data(self, table_info: TableInfo, count: int, prompt: str = "") -> list[dict]:
+    def generate_data(
+        self, table_info: TableInfo | None, count: int, prompt: str = ""
+    ) -> list[dict]:
         """Generate realistic test data based on table schema."""
-        schema_desc = f"Table: {table_info.name}\n"
-        for col in table_info.columns:
-            schema_desc += f"  - {col.name} ({col.data_type}), nullable={col.nullable}, default={col.default}\n"
+        schema_desc = f"Table: {table_info.name}\n" if table_info is not None else ""
+        if table_info is not None:
+            for col in table_info.columns:
+                schema_desc += (
+                    f"  - {col.name} ({col.data_type}), "
+                    f"nullable={col.nullable}, default={col.default}\n"
+                )
         if prompt:
             schema_desc += f"\nBusiness rules: {prompt}\n"
 
         json_prompt = (
             f"Generate {count} realistic JSON records for this MySQL table schema:\n\n{schema_desc}\n\n"
             f"Return ONLY a JSON array of objects, no other text. "
-            f"Example format: [{{\"col1\": \"value1\", \"col2\": 123}}]"
+            f'Example format: [{{"col1": "value1", "col2": 123}}]'
         )
         messages = [
-            {"role": "system", "content": "You are a data generator. Return ONLY valid JSON arrays."},
+            {
+                "role": "system",
+                "content": "You are a data generator. Return ONLY valid JSON arrays.",
+            },
             {"role": "user", "content": json_prompt},
         ]
 
@@ -664,13 +724,15 @@ class AIService:
 
         if tables is None:
             from open_navicat.dal.connection_pool import connection_pool
+
             conn = connection_pool.get(connection_id)
             if not conn:
                 return ""
-            from open_navicat.dal.connection_pool import _loop
+            from open_navicat.dal.connection_pool import _get_loop
+
             # Use the target database
-            table_names = _loop.run_until_complete(conn.list_tables(database))
-            tables = [t.name for t in table_names][:max_tables]
+            table_names = _get_loop().run_until_complete(conn.list_tables(database))
+            tables = [getattr(t, "name", t) for t in table_names][:max_tables]
 
         parts: list[str] = []
         for tbl in tables[:max_tables]:
@@ -699,8 +761,7 @@ class AIService:
             # FKs
             for fk in info.foreign_keys:
                 lines.append(
-                    f"  FOREIGN KEY ({fk.column}) REFERENCES "
-                    f"{fk.ref_table}({fk.ref_column}),"
+                    f"  FOREIGN KEY ({fk.column}) REFERENCES " f"{fk.ref_table}({fk.ref_column}),"
                 )
             # Remove trailing comma from last line
             if lines[-1].endswith(","):
@@ -733,6 +794,7 @@ class AIService:
         if self._schema_embedding_conn == cache_key and self._schema_embeddings:
             return
         from open_navicat.services.metadata_service import metadata_service
+
         tables = metadata_service.list_tables(connection_id, database)
         self._schema_embeddings = {}
         for t in tables:
@@ -762,10 +824,13 @@ class AIService:
             f"Available tables: {', '.join(all_tables)}\n\n"
             "Return ONLY a comma-separated list of the most relevant table names (max 5), nothing else."
         )
-        reply = self._call_llm_text([
-            {"role": "system", "content": "You are a database expert. Select relevant tables."},
-            {"role": "user", "content": prompt},
-        ], temperature=0.0).strip()
+        reply = self._call_llm_text(
+            [
+                {"role": "system", "content": "You are a database expert. Select relevant tables."},
+                {"role": "user", "content": prompt},
+            ],
+            temperature=0.0,
+        ).strip()
         return [t.strip() for t in reply.split(",") if t.strip() in all_tables][:5]
 
     def nl2sql_with_rag(self, description: str, connection_id: str, database: str) -> str:
@@ -789,13 +854,16 @@ class AIService:
         scored = self._keyword_search_tables(query, top_k)
         if not scored:
             return ""
-        return "\n".join(self._schema_embeddings.get(t) for _, t in scored if t in self._schema_embeddings)
+        return "\n".join(
+            self._schema_embeddings[t] for _, t in scored if t in self._schema_embeddings
+        )
 
     # ---- ReAct Agent ----
 
     @dataclass
     class AgentStep:
         """One step in the agent's reasoning loop."""
+
         thought: str = ""
         action: str = ""
         action_input: str = ""
@@ -804,6 +872,7 @@ class AIService:
     @dataclass
     class AgentResult:
         """Final result from the agent."""
+
         answer: str = ""
         steps: list["AIService.AgentStep"] = field(default_factory=list)
         sql: str = ""
@@ -836,6 +905,7 @@ class AIService:
         asking.
         """
         from open_navicat.utils.sql_formatter import requires_confirmation
+
         return requires_confirmation(sql)
 
     def agent(
@@ -844,7 +914,7 @@ class AIService:
         connection_id: str = "",
         database: str = "",
         max_steps: int = 5,
-        confirm_callback: callable | None = None,
+        confirm_callback: Callable[[str], bool] | None = None,
     ) -> AgentResult:
         """Function Calling agent that reasons, calls tools, and answers.
 
@@ -892,23 +962,25 @@ class AIService:
                 # replayed with its ``tool_calls``, and every result to carry the
                 # matching ``tool_call_id``.  Without both, the next request is
                 # rejected with a 400 and the agent dies after its first tool call.
-                history.append({
-                    "role": "assistant",
-                    "content": text or None,
-                    "tool_calls": [
-                        {
-                            "id": tc.get("id") or f"call_{step_i}_{i}",
-                            "type": "function",
-                            "function": {
-                                "name": tc.get("name", ""),
-                                "arguments": json.dumps(
-                                    tc.get("arguments", {}), ensure_ascii=False
-                                ),
-                            },
-                        }
-                        for i, tc in enumerate(tool_calls)
-                    ],
-                })
+                history.append(
+                    {
+                        "role": "assistant",
+                        "content": text or None,
+                        "tool_calls": [
+                            {
+                                "id": tc.get("id") or f"call_{step_i}_{i}",
+                                "type": "function",
+                                "function": {
+                                    "name": tc.get("name", ""),
+                                    "arguments": json.dumps(
+                                        tc.get("arguments", {}), ensure_ascii=False
+                                    ),
+                                },
+                            }
+                            for i, tc in enumerate(tool_calls)
+                        ],
+                    }
+                )
             elif text:
                 # Handle text response (could be final answer or text-based ReAct fallback)
                 history.append({"role": "assistant", "content": text})
@@ -944,11 +1016,12 @@ class AIService:
 
                     elif fn_name == "list_tables":
                         if connection_id and database:
-                            from open_navicat.dal.connection_pool import _loop, connection_pool
+                            from open_navicat.dal.connection_pool import _get_loop, connection_pool
+
                             conn = connection_pool.get(connection_id)
                             if conn:
-                                tables = _loop.run_until_complete(conn.list_tables(database))
-                                names = [t.name for t in tables]
+                                tables = _get_loop().run_until_complete(conn.list_tables(database))
+                                names = [getattr(t, "name", t) for t in tables]
                                 step.observation = f"Tables: {', '.join(names)}"
                             else:
                                 step.observation = "No connection available"
@@ -959,22 +1032,30 @@ class AIService:
                         sql = fn_args.get("sql", "")
                         if connection_id:
                             if self._needs_confirmation(sql):
-                                confirmed = True
+                                # Fail closed: no callback means no confirmation.
+                                confirmed = False
                                 if confirm_callback:
-                                    confirmed = confirm_callback(sql)
+                                    confirmed = bool(confirm_callback(sql))
                                 if not confirmed:
-                                    step.observation = "Execution cancelled by user"
-                                    history.append({
-                                        "role": "tool",
-                                        "tool_call_id": call_id,
-                                        "content": step.observation,
-                                    })
+                                    step.observation = (
+                                        "Execution cancelled by user"
+                                        if confirm_callback
+                                        else "Execution denied: confirmation callback is required"
+                                    )
+                                    history.append(
+                                        {
+                                            "role": "tool",
+                                            "tool_call_id": call_id,
+                                            "content": step.observation,
+                                        }
+                                    )
                                     result.steps.append(step)
                                     continue
                             try:
                                 qr = query_engine.execute(connection_id, sql)
                                 if qr.rows:
                                     from open_navicat.utils.data_masker import mask_row
+
                                     col_names = [c.name for c in (qr.columns or [])]
                                     masked = [mask_row(r, col_names) for r in qr.rows[:10]]
                                     rows_str = json.dumps(masked, default=str, ensure_ascii=False)
@@ -1000,20 +1081,28 @@ class AIService:
                             "Generate a concise natural-language report that answers "
                             "the question. Include key numbers and findings."
                         )
-                        step.observation = self._call_llm_text([
-                            {"role": "system", "content": "You are a data analyst. Generate clear reports from data."},
-                            {"role": "user", "content": prompt},
-                        ], temperature=0.1)
+                        step.observation = self._call_llm_text(
+                            [
+                                {
+                                    "role": "system",
+                                    "content": "You are a data analyst. Generate clear reports from data.",
+                                },
+                                {"role": "user", "content": prompt},
+                            ],
+                            temperature=0.1,
+                        )
 
                     else:
                         step.observation = f"Unknown function: {fn_name}"
 
                     result.steps.append(step)
-                    history.append({
-                        "role": "tool",
-                        "tool_call_id": call_id,
-                        "content": step.observation,
-                    })
+                    history.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": call_id,
+                            "content": step.observation,
+                        }
+                    )
 
             # No tool_calls and no text → done
             if not tool_calls and text:
@@ -1029,11 +1118,13 @@ class AIService:
     def save_chat_history(self, session_id: str = "default") -> None:
         """Persist chat history to local SQLite config."""
         from open_navicat.dal.local_config import local_db
+
         local_db.set_setting(f"ai_chat_history_{session_id}", self._chat_history)
 
     def load_chat_history(self, session_id: str = "default") -> None:
         """Load chat history from local SQLite config."""
         from open_navicat.dal.local_config import local_db
+
         history = local_db.get_setting(f"ai_chat_history_{session_id}", [])
         if history:
             self._chat_history = history
@@ -1041,6 +1132,7 @@ class AIService:
     def clear_chat_history(self, session_id: str = "default") -> None:
         """Clear persisted chat history."""
         from open_navicat.dal.local_config import local_db
+
         self._chat_history = []
         local_db.set_setting(f"ai_chat_history_{session_id}", [])
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from typing import Any
 
 from open_navicat.plugin.base import BasePlugin
@@ -25,5 +26,5 @@ class JSONLExport(BasePlugin):
     def description(self) -> str:
         return "Export query results as JSON Lines (.jsonl)"
 
-    def get_export_formats(self) -> dict[str, callable]:
+    def get_export_formats(self) -> dict[str, Callable[..., Any]]:
         return {"jsonl": _export_jsonl}

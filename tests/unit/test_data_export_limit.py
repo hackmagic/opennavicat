@@ -46,10 +46,14 @@ def _run_export(tmp_path, limit: int, available: int = 1000):
     calls: list[str] = []
     output = tmp_path / "out.csv"
     connector = SimpleNamespace(_info=SimpleNamespace(engine="mysql"))
-    with patch("open_navicat.cli.data_cmd._resolve_conn", return_value="conn-1"), patch(
-        "open_navicat.cli.data_cmd.query_engine.execute",
-        side_effect=_fake_execute(calls, available),
-    ), patch.object(connection_pool, "get", return_value=connector):
+    with (
+        patch("open_navicat.cli.data_cmd._resolve_conn", return_value="conn-1"),
+        patch(
+            "open_navicat.cli.data_cmd.query_engine.execute",
+            side_effect=_fake_execute(calls, available),
+        ),
+        patch.object(connection_pool, "get", return_value=connector),
+    ):
         result = runner.invoke(
             data_app,
             ["export", "db.t", "--output", str(output), "--limit", str(limit)],

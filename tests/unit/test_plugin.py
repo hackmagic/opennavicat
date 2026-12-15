@@ -82,6 +82,7 @@ class TestPluginManager:
 class TestBundledPlugins:
     def test_webhook_notifier(self) -> None:
         from open_navicat.plugins.webhook_notifier import WebhookNotifier
+
         p = WebhookNotifier()
         assert p.name == "webhook_notifier"
         backends = p.get_notification_backends()
@@ -90,6 +91,7 @@ class TestBundledPlugins:
 
     def test_jsonl_export(self) -> None:
         from open_navicat.plugins.json_export import JSONLExport
+
         p = JSONLExport()
         assert p.name == "jsonl_export"
         fmts = p.get_export_formats()

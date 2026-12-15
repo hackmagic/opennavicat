@@ -51,41 +51,58 @@ class TestCompareTable:
         self._engine = SyncEngine()
 
     def test_identical_tables(self) -> None:
-        src = TableInfo(name="t", database="db",
-                        columns=[ColumnInfo(name="id", data_type="INT")])
-        tgt = TableInfo(name="t", database="db",
-                        columns=[ColumnInfo(name="id", data_type="INT")])
+        src = TableInfo(name="t", database="db", columns=[ColumnInfo(name="id", data_type="INT")])
+        tgt = TableInfo(name="t", database="db", columns=[ColumnInfo(name="id", data_type="INT")])
         assert self._engine._compare_table(src, tgt) is None
 
     def test_added_column(self) -> None:
-        src = TableInfo(name="t", database="db",
-                        columns=[ColumnInfo(name="id", data_type="INT"),
-                                 ColumnInfo(name="name", data_type="VARCHAR")])
-        tgt = TableInfo(name="t", database="db",
-                        columns=[ColumnInfo(name="id", data_type="INT")])
+        src = TableInfo(
+            name="t",
+            database="db",
+            columns=[
+                ColumnInfo(name="id", data_type="INT"),
+                ColumnInfo(name="name", data_type="VARCHAR"),
+            ],
+        )
+        tgt = TableInfo(name="t", database="db", columns=[ColumnInfo(name="id", data_type="INT")])
         td = self._engine._compare_table(src, tgt)
         assert td is not None
         assert len(td.added_columns) == 1
         assert td.added_columns[0].name == "name"
 
     def test_removed_column(self) -> None:
-        src = TableInfo(name="t", database="db",
-                        columns=[ColumnInfo(name="id", data_type="INT")])
-        tgt = TableInfo(name="t", database="db",
-                        columns=[ColumnInfo(name="id", data_type="INT"),
-                                 ColumnInfo(name="old", data_type="VARCHAR")])
+        src = TableInfo(name="t", database="db", columns=[ColumnInfo(name="id", data_type="INT")])
+        tgt = TableInfo(
+            name="t",
+            database="db",
+            columns=[
+                ColumnInfo(name="id", data_type="INT"),
+                ColumnInfo(name="old", data_type="VARCHAR"),
+            ],
+        )
         td = self._engine._compare_table(src, tgt)
         assert td is not None
         assert td.removed_columns == ["old"]
 
     def test_modified_column_passes_source(self) -> None:
-        src = TableInfo(name="t", database="db",
-                        columns=[ColumnInfo(name="c", data_type="VARCHAR",
-                                            char_max_length=255, nullable=False,
-                                            default="hello")])
-        tgt = TableInfo(name="t", database="db",
-                        columns=[ColumnInfo(name="c", data_type="VARCHAR",
-                                            char_max_length=100, nullable=True)])
+        src = TableInfo(
+            name="t",
+            database="db",
+            columns=[
+                ColumnInfo(
+                    name="c",
+                    data_type="VARCHAR",
+                    char_max_length=255,
+                    nullable=False,
+                    default="hello",
+                )
+            ],
+        )
+        tgt = TableInfo(
+            name="t",
+            database="db",
+            columns=[ColumnInfo(name="c", data_type="VARCHAR", char_max_length=100, nullable=True)],
+        )
         td = self._engine._compare_table(src, tgt)
         assert td is not None
         assert len(td.modified_columns) == 1
@@ -166,9 +183,7 @@ class TestRemovedTableDropOrder:
         # ``orders`` (removed) also references ``keep``, which survives: the
         # surviving table must not be touched by the drop list.
         self._target["orders"].foreign_keys.append(
-            ForeignKeyInfo(
-                name="fk_keep", column="keep_id", ref_table="keep", ref_column="id"
-            )
+            ForeignKeyInfo(name="fk_keep", column="keep_id", ref_table="keep", ref_column="id")
         )
         diff = self._compare()
         statements = self._engine.generate_sync_script(diff, target_db="tgtdb", engine="mysql")
@@ -230,10 +245,12 @@ class TestIndexComparison:
     def test_a_redefined_primary_key_is_dropped_as_a_constraint(self) -> None:
         from open_navicat.services.sync_engine import SyncDiff
 
-        src = self._table(IndexInfo(name="PRIMARY", columns=["id"], is_primary=True,
-                                    is_unique=True))
-        tgt = self._table(IndexInfo(name="PRIMARY", columns=["other"], is_primary=True,
-                                    is_unique=True))
+        src = self._table(
+            IndexInfo(name="PRIMARY", columns=["id"], is_primary=True, is_unique=True)
+        )
+        tgt = self._table(
+            IndexInfo(name="PRIMARY", columns=["other"], is_primary=True, is_unique=True)
+        )
         td = self._engine._compare_table(src, tgt)
         assert td is not None
         assert td.removed_primary_index == "PRIMARY"
@@ -249,10 +266,10 @@ class TestIndexComparison:
     def test_a_removed_primary_key_is_dropped_as_a_constraint(self) -> None:
         from open_navicat.services.sync_engine import SyncDiff
 
-        src = TableInfo(name="t", database="db",
-                        columns=[ColumnInfo(name="id", data_type="INT")])
-        tgt = self._table(IndexInfo(name="PRIMARY", columns=["id"], is_primary=True,
-                                    is_unique=True))
+        src = TableInfo(name="t", database="db", columns=[ColumnInfo(name="id", data_type="INT")])
+        tgt = self._table(
+            IndexInfo(name="PRIMARY", columns=["id"], is_primary=True, is_unique=True)
+        )
         td = self._engine._compare_table(src, tgt)
         assert td is not None
         assert td.removed_primary_index == "PRIMARY"
@@ -284,10 +301,12 @@ class TestColumnDefaultComparison:
         assert self._engine._column_changed(a, b) is False
 
     def test_default_change_is_reported_with_both_values(self) -> None:
-        src = TableInfo(name="t", database="db",
-                        columns=[ColumnInfo(name="c", data_type="INT", default="1")])
-        tgt = TableInfo(name="t", database="db",
-                        columns=[ColumnInfo(name="c", data_type="INT", default="0")])
+        src = TableInfo(
+            name="t", database="db", columns=[ColumnInfo(name="c", data_type="INT", default="1")]
+        )
+        tgt = TableInfo(
+            name="t", database="db", columns=[ColumnInfo(name="c", data_type="INT", default="0")]
+        )
         td = self._engine._compare_table(src, tgt)
         assert td is not None
         assert len(td.modified_columns) == 1
@@ -301,10 +320,12 @@ class TestGenerateSyncScript:
 
     def test_added_index_primary_key(self) -> None:
         from open_navicat.services.sync_engine import SyncDiff, TableDiff
+
         diff = SyncDiff()
         td = TableDiff(table_name="t")
-        td.added_indexes.append(IndexInfo(name="PRIMARY", columns=["id"],
-                                          is_primary=True, is_unique=True))
+        td.added_indexes.append(
+            IndexInfo(name="PRIMARY", columns=["id"], is_primary=True, is_unique=True)
+        )
         diff.modified_tables.append(td)
         stmts = self._engine.generate_sync_script(diff)
         assert any("ADD PRIMARY KEY" in s for s in stmts)
@@ -312,23 +333,29 @@ class TestGenerateSyncScript:
 
     def test_added_index_unique(self) -> None:
         from open_navicat.services.sync_engine import SyncDiff, TableDiff
+
         diff = SyncDiff()
         td = TableDiff(table_name="t")
-        td.added_indexes.append(IndexInfo(name="idx_email", columns=["email"],
-                                          is_unique=True, is_primary=False))
+        td.added_indexes.append(
+            IndexInfo(name="idx_email", columns=["email"], is_unique=True, is_primary=False)
+        )
         diff.modified_tables.append(td)
         stmts = self._engine.generate_sync_script(diff)
         assert any("UNIQUE INDEX" in s for s in stmts)
 
     def test_modified_column_uses_full_info(self) -> None:
         from open_navicat.services.sync_engine import SyncDiff, TableDiff
+
         diff = SyncDiff()
         td = TableDiff(table_name="t")
-        td.modified_columns.append(ColumnDiff(
-            column_name="c",
-            source_column=ColumnInfo(name="c", data_type="VARCHAR",
-                                     char_max_length=255, nullable=False),
-        ))
+        td.modified_columns.append(
+            ColumnDiff(
+                column_name="c",
+                source_column=ColumnInfo(
+                    name="c", data_type="VARCHAR", char_max_length=255, nullable=False
+                ),
+            )
+        )
         diff.modified_tables.append(td)
         stmts = self._engine.generate_sync_script(diff)
         matching = [s for s in stmts if "MODIFY COLUMN" in s]

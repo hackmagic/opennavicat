@@ -14,9 +14,16 @@ runner = CliRunner()
 class TestSchemaSnapshot:
     def test_snapshot_generates_ddl(self) -> None:
         from open_navicat.cli.schema_cmd import schema_app
+
         info = TableInfo(name="users", database="testdb")
         info.columns = [
-            ColumnInfo(name="id", data_type="INT", nullable=False, is_primary_key=True, is_auto_increment=True),
+            ColumnInfo(
+                name="id",
+                data_type="INT",
+                nullable=False,
+                is_primary_key=True,
+                is_auto_increment=True,
+            ),
             ColumnInfo(name="name", data_type="VARCHAR(255)", nullable=False),
         ]
         info.indexes = [
@@ -35,6 +42,7 @@ class TestSchemaSnapshot:
 
     def test_snapshot_writes_to_file(self, tmp_path) -> None:
         from open_navicat.cli.schema_cmd import schema_app
+
         info = TableInfo(name="t", database="d")
         info.columns = [ColumnInfo(name="id", data_type="INT")]
 
@@ -53,6 +61,7 @@ class TestSchemaSnapshot:
 
     def test_snapshot_no_tables(self) -> None:
         from open_navicat.cli.schema_cmd import schema_app
+
         mock_meta = MagicMock()
         mock_meta.list_tables.return_value = []
 

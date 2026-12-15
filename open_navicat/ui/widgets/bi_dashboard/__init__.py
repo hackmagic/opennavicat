@@ -49,12 +49,21 @@ from open_navicat.i18n import t
 # ── Color Palette ─────────────────────────────────────────────────────────
 
 CHART_COLORS = [
-    "#0078d4", "#4ec9b0", "#dcdcaa", "#f44747", "#c586c0",
-    "#d16969", "#6a9955", "#569cd6", "#ce9178", "#808080",
+    "#0078d4",
+    "#4ec9b0",
+    "#dcdcaa",
+    "#f44747",
+    "#c586c0",
+    "#d16969",
+    "#6a9955",
+    "#569cd6",
+    "#ce9178",
+    "#808080",
 ]
 
 
 # ── Chart Types ───────────────────────────────────────────────────────────
+
 
 class ChartType:
     BAR = "bar"
@@ -73,8 +82,7 @@ class ChartType:
 class ChartCanvas(QWidget):
     """Custom-painted chart widget (no external plotting lib needed)."""
 
-    def __init__(self, title: str = "", chart_type: str = ChartType.BAR,
-                 parent=None) -> None:
+    def __init__(self, title: str = "", chart_type: str = ChartType.BAR, parent=None) -> None:
         super().__init__(parent)
         self._title = title
         self._chart_type = chart_type
@@ -163,16 +171,19 @@ class ChartCanvas(QWidget):
 
         # Y-axis
         painter.setPen(QPen(QColor("#3c3c3c"), 1))
-        painter.drawLine(int(chart_rect.left()), int(chart_rect.bottom()),
-                         int(chart_rect.right()), int(chart_rect.bottom()))
+        painter.drawLine(
+            int(chart_rect.left()),
+            int(chart_rect.bottom()),
+            int(chart_rect.right()),
+            int(chart_rect.bottom()),
+        )
 
         # Grid lines
         painter.setFont(QFont("Segoe UI", 8))
         painter.setPen(QColor("#3c3c3c"))
         for i in range(5):
             y = chart_rect.top() + chart_rect.height() * i / 4
-            painter.drawLine(int(chart_rect.left()), int(y),
-                             int(chart_rect.right()), int(y))
+            painter.drawLine(int(chart_rect.left()), int(y), int(chart_rect.right()), int(y))
             val = max_val * (4 - i) / 4
             painter.setPen(QColor("#888888"))
             painter.drawText(int(chart_rect.left() - 40), int(y + 3), f"{val:.0f}")
@@ -190,10 +201,11 @@ class ChartCanvas(QWidget):
             # Label
             painter.setFont(QFont("Segoe UI", 7))
             painter.setPen(QColor("#cccccc"))
-            painter.drawText(QRectF(x - 5, chart_rect.bottom() + 2,
-                                    bar_width + 10, 16),
-                             Qt.AlignmentFlag.AlignCenter,
-                             self._labels[i][:12])
+            painter.drawText(
+                QRectF(x - 5, chart_rect.bottom() + 2, bar_width + 10, 16),
+                Qt.AlignmentFlag.AlignCenter,
+                self._labels[i][:12],
+            )
 
     def _draw_line(self, painter: QPainter, w: int, h: int, m: int, th: int) -> None:
         max_val = max(self._values) or 1
@@ -203,13 +215,16 @@ class ChartCanvas(QWidget):
         painter.setPen(QColor("#3c3c3c"))
         for i in range(5):
             y = chart_rect.top() + chart_rect.height() * i / 4
-            painter.drawLine(int(chart_rect.left()), int(y),
-                             int(chart_rect.right()), int(y))
+            painter.drawLine(int(chart_rect.left()), int(y), int(chart_rect.right()), int(y))
 
         # Axes
         painter.setPen(QPen(QColor("#3c3c3c"), 1))
-        painter.drawLine(int(chart_rect.left()), int(chart_rect.bottom()),
-                         int(chart_rect.right()), int(chart_rect.bottom()))
+        painter.drawLine(
+            int(chart_rect.left()),
+            int(chart_rect.bottom()),
+            int(chart_rect.right()),
+            int(chart_rect.bottom()),
+        )
 
         if len(self._values) < 2:
             return
@@ -254,9 +269,9 @@ class ChartCanvas(QWidget):
         painter.setPen(QPen(QColor("#0078d4"), 2))
         painter.drawPath(path)
 
-    def _build_path(self, points: list[tuple[float, float]],
-                    rect: QRectF, close: bool = False):
+    def _build_path(self, points: list[tuple[float, float]], rect: QRectF, close: bool = False):
         from PySide6.QtGui import QPainterPath
+
         path = QPainterPath()
         path.moveTo(points[0][0], points[0][1])
         for i in range(1, len(points)):
@@ -279,8 +294,7 @@ class ChartCard(QFrame):
 
     closed = Signal(object)  # emits self
 
-    def __init__(self, title: str = "", chart_type: str = ChartType.BAR,
-                 parent=None) -> None:
+    def __init__(self, title: str = "", chart_type: str = ChartType.BAR, parent=None) -> None:
         super().__init__(parent)
         self._title = title
         self._chart_type = chart_type
@@ -324,8 +338,12 @@ class ChartCard(QFrame):
         idx = types.index(self._chart_type)
         self._chart_type = types[(idx + 1) % len(types)]
         self._canvas.set_chart_type(self._chart_type)
-        type_names = {"bar": t("bi_dashboard.chart.bar"), "line": t("bi_dashboard.chart.line"),
-                      "pie": t("bi_dashboard.chart.pie"), "area": t("bi_dashboard.chart.area")}
+        type_names = {
+            "bar": t("bi_dashboard.chart.bar"),
+            "line": t("bi_dashboard.chart.line"),
+            "pie": t("bi_dashboard.chart.pie"),
+            "area": t("bi_dashboard.chart.area"),
+        }
         self._title_label.setText(f"{self._title} ({type_names.get(self._chart_type, '')})")
 
     def set_data(self, labels: list[str], values: list[float]) -> None:
@@ -363,10 +381,14 @@ class BIDashboardWidget(QWidget):
         t_layout.addStretch()
 
         self._chart_type_combo = QComboBox(toolbar)
-        self._chart_type_combo.addItems([
-            t("bi_dashboard.chart.bar"), t("bi_dashboard.chart.line"),
-            t("bi_dashboard.chart.pie"), t("bi_dashboard.chart.area")
-        ])
+        self._chart_type_combo.addItems(
+            [
+                t("bi_dashboard.chart.bar"),
+                t("bi_dashboard.chart.line"),
+                t("bi_dashboard.chart.pie"),
+                t("bi_dashboard.chart.area"),
+            ]
+        )
         t_layout.addWidget(self._chart_type_combo)
 
         for text, cb in [
@@ -403,8 +425,9 @@ class BIDashboardWidget(QWidget):
 
         sql_header = QHBoxLayout()
         sql_header.addWidget(QLabel(t("bi_dashboard.sql_label"), sql_panel))
-        sql_header.addWidget(QLabel(t("bi_dashboard.sql_hint"), sql_panel),
-                              0, Qt.AlignmentFlag.AlignRight)
+        sql_header.addWidget(
+            QLabel(t("bi_dashboard.sql_hint"), sql_panel), 0, Qt.AlignmentFlag.AlignRight
+        )
         sql_layout.addLayout(sql_header)
 
         sql_input_row = QHBoxLayout()
@@ -444,8 +467,10 @@ class BIDashboardWidget(QWidget):
 
     def _type_to_key(self, name: str) -> str:
         mapping = {
-            t("bi_dashboard.chart.bar"): "bar", t("bi_dashboard.chart.line"): "line",
-            t("bi_dashboard.chart.pie"): "pie", t("bi_dashboard.chart.area"): "area",
+            t("bi_dashboard.chart.bar"): "bar",
+            t("bi_dashboard.chart.line"): "line",
+            t("bi_dashboard.chart.pie"): "pie",
+            t("bi_dashboard.chart.area"): "area",
         }
         return mapping.get(name, "bar")
 
@@ -520,8 +545,11 @@ class BIDashboardWidget(QWidget):
 
             result = query_engine.execute(self._connection_id, sql)
             if not result.success:
-                QMessageBox.critical(self, t("bi_dashboard.query_failed"),
-                                     result.error_message or t("bi_dashboard.execution_error"))
+                QMessageBox.critical(
+                    self,
+                    t("bi_dashboard.query_failed"),
+                    result.error_message or t("bi_dashboard.execution_error"),
+                )
                 self._status_label.setText(t("bi_dashboard.query_execution_failed"))
                 return
 
@@ -575,11 +603,11 @@ class BIDashboardWidget(QWidget):
         from datetime import datetime, timedelta
 
         labels = []
-        values = []
+        values: list[float] = []
         for i in range(14):
-            d = (datetime.now() - timedelta(days=13 - i))
+            d = datetime.now() - timedelta(days=13 - i)
             labels.append(d.strftime("%m-%d"))
-            values.append(random.randint(50, 500))
+            values.append(float(random.randint(50, 500)))
 
         self._last_result = {"labels": labels, "values": values}
 
@@ -602,6 +630,7 @@ class BIDashboardWidget(QWidget):
     def _save_dashboard(self) -> None:
         """Save current dashboard config to local settings."""
         from open_navicat.config import config
+
         data = {
             "sql": self._sql_edit.toPlainText(),
             "charts": [
@@ -616,6 +645,7 @@ class BIDashboardWidget(QWidget):
     def _load_dashboard(self) -> None:
         """Load dashboard config from local settings and restore."""
         from open_navicat.config import config
+
         data = config.get("bi_dashboard")
         if not data:
             self._status_label.setText(t("bi_dashboard.no_saved"))

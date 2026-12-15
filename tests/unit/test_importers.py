@@ -69,8 +69,13 @@ class TestDetectFormat:
 
     @pytest.mark.parametrize(
         "fmt",
-        [ImportFormat.CSV, ImportFormat.TSV, ImportFormat.JSONL, ImportFormat.XLSX,
-         ImportFormat.PARQUET],
+        [
+            ImportFormat.CSV,
+            ImportFormat.TSV,
+            ImportFormat.JSONL,
+            ImportFormat.XLSX,
+            ImportFormat.PARQUET,
+        ],
     )
     def test_other_formats_stream(self, fmt) -> None:
         assert is_streaming(fmt) is True

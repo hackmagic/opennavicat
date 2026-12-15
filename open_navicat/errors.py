@@ -127,9 +127,7 @@ _REDACT_KEY = (
 )
 # ``key=value`` / ``key: value`` / JSON ``"key": "value"``.  The optional quote
 # after the key name is what makes the JSON spelling redactable.
-_REDACT_TOKEN = re.compile(
-    rf"(?i)\b({_REDACT_KEY})\b(['\"]?)(\s*[:=]\s*)(['\"]?)([^\s'\"]+)\4?"
-)
+_REDACT_TOKEN = re.compile(rf"(?i)\b({_REDACT_KEY})\b(['\"]?)(\s*[:=]\s*)(['\"]?)([^\s'\"]+)\4?")
 # ``scheme://user:password@host``.  The user part may be empty (``redis://:pw@h``)
 # and the password may itself contain ``@`` (``mongodb://u:p@ss@host``), so the
 # password is matched as one or more ``@``-separated segments up to the last

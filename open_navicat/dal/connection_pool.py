@@ -111,7 +111,9 @@ class ConnectionPool:
                     raw = getattr(tunnel, "last_error", None)
                     return self._fail(
                         SSHTunnelError(
-                            _tunnel_detail(f"ssh tunnel to {info.ssh_host}:{info.ssh_port} failed", raw),
+                            _tunnel_detail(
+                                f"ssh tunnel to {info.ssh_host}:{info.ssh_port} failed", raw
+                            ),
                             from_exc=raw,
                         ),
                         info.name,
@@ -120,7 +122,9 @@ class ConnectionPool:
                 raw = getattr(tunnel, "last_error", None) or exc
                 return self._fail(
                     SSHTunnelError(
-                        _tunnel_detail(f"ssh tunnel to {info.ssh_host}:{info.ssh_port} failed", raw),
+                        _tunnel_detail(
+                            f"ssh tunnel to {info.ssh_host}:{info.ssh_port} failed", raw
+                        ),
                         from_exc=raw,
                     ),
                     info.name,
@@ -195,16 +199,18 @@ class ConnectionPool:
         # they kept one, otherwise describe what was attempted.
         raw = getattr(connector, "last_error", None)
         if isinstance(raw, NavicatError):
-            err: NavicatError = raw
+            failure: NavicatError = raw
         elif raw is not None:
-            err = NavicatError.from_exception(raw, source=SOURCE_CONNECTION, stage=STAGE_CONNECT)
+            failure = NavicatError.from_exception(
+                raw, source=SOURCE_CONNECTION, stage=STAGE_CONNECT
+            )
         else:
-            err = DatabaseConnectionError(
+            failure = DatabaseConnectionError(
                 f"could not connect to {spec.display_name} at {host}:{port} as {info.user}",
                 source=SOURCE_CONNECTION,
                 stage=STAGE_CONNECT,
             )
-        return self._fail(err, info.name)
+        return self._fail(failure, info.name)
 
     def get(self, connection_id: str) -> BaseConnector | None:
         connector = self._connectors.get(connection_id)
@@ -258,4 +264,3 @@ def close_open_connections() -> None:
             connection_pool.close_all()
     except Exception:  # noqa: BLE001 - teardown must never raise
         logger.warning("close_open_connections failed", exc_info=True)
-

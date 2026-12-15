@@ -21,21 +21,21 @@ class Color:
     """语义化颜色令牌 — 亮色版，WCAG AA 验证通过。"""
 
     # 背景层级
-    BG_PRIMARY = "#ffffff"       # 主内容区
-    BG_SECONDARY = "#f4f4f8"     # 侧边栏/面板头
-    BG_TERTIARY = "#ecedf1"     # 输入框/树节点
-    BG_HOVER = "#e0e1e6"        # 悬停态
-    BG_SELECTED = "#c8c9d0"     # 选中态
-    BG_TOOLTIP = "#2e2e3a"      # 悬浮提示
+    BG_PRIMARY = "#ffffff"  # 主内容区
+    BG_SECONDARY = "#f4f4f8"  # 侧边栏/面板头
+    BG_TERTIARY = "#ecedf1"  # 输入框/树节点
+    BG_HOVER = "#e0e1e6"  # 悬停态
+    BG_SELECTED = "#c8c9d0"  # 选中态
+    BG_TOOLTIP = "#2e2e3a"  # 悬浮提示
     BG_OVERLAY = "rgba(0, 0, 0, 0.35)"  # 模态遮罩
 
     # 强调色
-    ACCENT = "#3b5cde"          # 主色 ← 从 #4a6cf7 修正（4.39→5.57:1 ✓）
-    ACCENT_HOVER = "#5a78e8"    # 悬停
+    ACCENT = "#3b5cde"  # 主色 ← 从 #4a6cf7 修正（4.39→5.57:1 ✓）
+    ACCENT_HOVER = "#5a78e8"  # 悬停
     ACCENT_PRESSED = "#2e4ac4"  # 按下
-    ACCENT_DISABLED = "#c0c4d0" # 禁用
-    ACCENT_BG = "#eef1ff"       # 强调背景
-    SELECTION_BG = "#d0daff"    # SQL 编辑器选中背景 — 更明显区别于输入框背景
+    ACCENT_DISABLED = "#c0c4d0"  # 禁用
+    ACCENT_BG = "#eef1ff"  # 强调背景
+    SELECTION_BG = "#d0daff"  # SQL 编辑器选中背景 — 更明显区别于输入框背景
 
     # 语义色
     SUCCESS = "#16a34a"
@@ -48,15 +48,15 @@ class Color:
     INFO_BG = "#eef1ff"
 
     # 文本层级（WCAG AA 验证通过）
-    TEXT_PRIMARY = "#1a1a2e"       # 17.1:1 on white ✓
-    TEXT_SECONDARY = "#4a4a6a"     # 8.5:1 on white ✓
-    TEXT_MUTED = "#6e6e8a"         # 4.9:1 on white ✓ ← 从 #8a8aaa 修正
-    TEXT_ACCENT = "#3b5cde"        # 5.6:1 on white ✓ ← 从 #4a6cf7 修正
+    TEXT_PRIMARY = "#1a1a2e"  # 17.1:1 on white ✓
+    TEXT_SECONDARY = "#4a4a6a"  # 8.5:1 on white ✓
+    TEXT_MUTED = "#6e6e8a"  # 4.9:1 on white ✓ ← 从 #8a8aaa 修正
+    TEXT_ACCENT = "#3b5cde"  # 5.6:1 on white ✓ ← 从 #4a6cf7 修正
     TEXT_SUCCESS = "#16a34a"
     TEXT_WARNING = "#d97706"
     TEXT_ERROR = "#dc2626"
-    TEXT_DISABLED = "#8e8e9e"      # 3.2:1 on white ✓ ← 从 #b0b0c0 修正
-    TEXT_LINK = "#2563eb"          # 链接色（6.3:1 ✓）
+    TEXT_DISABLED = "#8e8e9e"  # 3.2:1 on white ✓ ← 从 #b0b0c0 修正
+    TEXT_LINK = "#2563eb"  # 链接色（6.3:1 ✓）
 
     # 边框
     BORDER = "#d4d5db"
@@ -73,17 +73,19 @@ class Color:
 
 # 字体
 FONT_SANS = """"Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", "Helvetica Neue", Arial, sans-serif"""
-FONT_MONO = """"Cascadia Code", "JetBrains Mono", "Fira Code", "Consolas", "Courier New", monospace"""
+FONT_MONO = (
+    """"Cascadia Code", "JetBrains Mono", "Fira Code", "Consolas", "Courier New", monospace"""
+)
 
-FS_10  = "10px"
-FS_11  = "11px"
-FS_12  = "12px"
-FS_13  = "13px"
-FS_14  = "14px"
-FS_16  = "16px"
-FS_20  = "20px"
-FS_26  = "26px"
-FS_32  = "32px"
+FS_10 = "10px"
+FS_11 = "11px"
+FS_12 = "12px"
+FS_13 = "13px"
+FS_14 = "14px"
+FS_16 = "16px"
+FS_20 = "20px"
+FS_26 = "26px"
+FS_32 = "32px"
 
 W_NORMAL = "400"
 W_MEDIUM = "500"
@@ -91,9 +93,9 @@ W_SEMIBOLD = "600"
 W_BOLD = "700"
 
 # 间距（4px 网格）
-S2  = "2px"
-S4  = "4px"
-S8  = "8px"
+S2 = "2px"
+S4 = "4px"
+S8 = "8px"
 S12 = "12px"
 S16 = "16px"
 S24 = "24px"
@@ -101,10 +103,10 @@ S32 = "32px"
 S48 = "48px"
 
 # 圆角
-R_SM  = "3px"
-R_MD  = "6px"
-R_LG  = "8px"
-R_XL  = "12px"
+R_SM = "3px"
+R_MD = "6px"
+R_LG = "8px"
+R_XL = "12px"
 R_FULL = "9999px"
 
 
@@ -811,6 +813,7 @@ class ProLightTheme(Theme):
     def setup_window(self, window: QMainWindow) -> None:
         try:
             import pywinstyles
+
             pywinstyles.apply_acrylic(window, dark=False)
             pywinstyles.change_header_color(window, title_bar_color="#ffffff")
             logger.info("ProLight DWM acrylic applied")

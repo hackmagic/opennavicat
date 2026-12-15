@@ -45,8 +45,14 @@ def run_sql(
     if result.is_select:
         rows = []
         for row in result.rows[:limit] if limit else result.rows:
-            rows.append({c.name: str(v) if v is not None else None for c, v in zip(result.columns, row)})
-        format_output(rows, format, title=f"Query Result ({result.row_count} rows, {result.execution_time_ms:.1f}ms)")
+            rows.append(
+                {c.name: str(v) if v is not None else None for c, v in zip(result.columns, row)}
+            )
+        format_output(
+            rows,
+            format,
+            title=f"Query Result ({result.row_count} rows, {result.execution_time_ms:.1f}ms)",
+        )
         if limit and result.row_count > limit:
             console.print(f"[dim]Showing {limit} of {result.row_count} rows[/dim]")
     else:
@@ -66,16 +72,26 @@ def stream_results(
     """Execute a query and display results page by page (streaming for large datasets)."""
     cid = _resolve_conn(conn)
     from rich.table import Table
+
     page = 0
     for chunk in query_engine.execute_stream(cid, sql, chunk_size):
         page += 1
-        table = Table(title=f"Page {page} ({len(chunk)} rows)", show_header=True, header_style="bold cyan")
+        table = Table(
+            title=f"Page {page} ({len(chunk)} rows)", show_header=True, header_style="bold cyan"
+        )
         if chunk:
-            keys = list(chunk[0].keys()) if isinstance(chunk[0], dict) else [f"col{i}" for i in range(len(chunk[0]))]
+            keys = (
+                list(chunk[0].keys())
+                if isinstance(chunk[0], dict)
+                else [f"col{i}" for i in range(len(chunk[0]))]
+            )
             for k in keys:
                 table.add_column(str(k))
             for row in chunk:
-                vals = [str(v) if v is not None else "" for v in (row.values() if isinstance(row, dict) else row)]
+                vals = [
+                    str(v) if v is not None else ""
+                    for v in (row.values() if isinstance(row, dict) else row)
+                ]
                 table.add_row(*vals)
         console.print(table)
         if page > 0:
@@ -89,6 +105,7 @@ def run_sql_file(
 ) -> None:
     """Execute a .sql file."""
     import sqlparse
+
     cid = _resolve_conn(conn)
 
     try:
@@ -109,7 +126,9 @@ def run_sql_file(
         if not result.success:
             console.print(f"[red]Error on statement {i}: {result.error_message}[/red]")
             raise typer.Exit(1)
-        console.print(f"[green]  ✓ {result.affected_rows} rows affected ({result.execution_time_ms:.1f}ms)[/green]")
+        console.print(
+            f"[green]  ✓ {result.affected_rows} rows affected ({result.execution_time_ms:.1f}ms)[/green]"
+        )
 
     console.print(f"[green]✓ File '{path}' executed successfully ({total} statements).[/green]")
 
@@ -133,7 +152,10 @@ def explain_query(
         raise typer.Exit(1)
 
     if result.is_select:
-        rows = [{c.name: str(v) if v is not None else "" for c, v in zip(result.columns, row)} for row in result.rows]
+        rows = [
+            {c.name: str(v) if v is not None else "" for c, v in zip(result.columns, row)}
+            for row in result.rows
+        ]
         format_output(rows, "table", title="EXPLAIN Plan")
     else:
         console.print(result.plan or "[yellow]No plan returned[/yellow]")
@@ -144,7 +166,9 @@ def natural_language_query(
     description: str = typer.Argument(..., help="Describe what data you want in natural language"),
     conn: str = typer.Option("", "--conn", "-c", help="Connection name"),
     format: str = typer.Option("table", "--format", "-f", help="Output format: table|json|csv"),
-    show_sql: bool = typer.Option(True, "--show-sql/--hide-sql", "-s/-S", help="Show generated SQL"),
+    show_sql: bool = typer.Option(
+        True, "--show-sql/--hide-sql", "-s/-S", help="Show generated SQL"
+    ),
 ) -> None:
     """Natural language → SQL → Execute — describe what you want in plain language."""
     cid = _resolve_conn(conn)
@@ -172,7 +196,10 @@ def natural_language_query(
         raise typer.Exit(1)
 
     if result.is_select:
-        rows = [{c.name: str(v) if v is not None else None for c, v in zip(result.columns, row)} for row in result.rows]
+        rows = [
+            {c.name: str(v) if v is not None else None for c, v in zip(result.columns, row)}
+            for row in result.rows
+        ]
         format_output(rows, format, title=f"Query Result ({result.row_count} rows)")
     else:
         console.print(f"[green]Query OK, {result.affected_rows} rows affected[/green]")
@@ -184,20 +211,28 @@ def query_history(
 ) -> None:
     """Show recent query history."""
     from open_navicat.dal.local_config import local_db
+
     history = local_db.get_setting("query_history", [])
     if not history:
         console.print("[yellow]No query history.[/yellow]")
         raise typer.Exit()
 
     rows = [
-        {"#": i+1, "time": h.get("time", ""), "sql": h.get("sql", "")[:80] + "..." if len(h.get("sql", "")) > 80 else h.get("sql", ""),
-         "status": "✓" if h.get("success") else "✗"}
+        {
+            "#": i + 1,
+            "time": h.get("time", ""),
+            "sql": h.get("sql", "")[:80] + "..."
+            if len(h.get("sql", "")) > 80
+            else h.get("sql", ""),
+            "status": "✓" if h.get("success") else "✗",
+        }
         for i, h in enumerate(history[-limit:])
     ]
     format_output(rows, "table", title="Recent Queries")
 
 
 # ---- helper ----
+
 
 def _resolve_conn(conn_name: str) -> str:
     if conn_name:
@@ -214,6 +249,7 @@ def _resolve_conn(conn_name: str) -> str:
 def _get_schema_context(conn_id: str) -> str:
     """Build a compact schema description for AI prompt context."""
     from open_navicat.services.metadata_service import metadata_service
+
     dbs = metadata_service.list_databases(conn_id)
     lines = []
     for db in dbs[:5]:  # Limit to 5 databases

@@ -31,25 +31,26 @@ logger = logging.getLogger("opennavicat.theme.prodark")
 # 颜色令牌 — 所有值经过 WCAG AA 对比度验证
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 class Color:
     """语义化颜色令牌 — 所有组件统一引用。"""
 
     # ── 背景层级（从深到浅） ──
-    BG_PRIMARY = "#1e1e2e"       # 主内容区
-    BG_SECONDARY = "#181825"     # 侧边栏/面板头
-    BG_TERTIARY = "#11111b"     # 输入框/树节点
-    BG_HOVER = "#313244"        # 悬停态：比基础亮 ~60%
-    BG_SELECTED = "#45475a"     # 选中态
-    BG_TOOLTIP = "#313244"      # 悬浮提示
+    BG_PRIMARY = "#1e1e2e"  # 主内容区
+    BG_SECONDARY = "#181825"  # 侧边栏/面板头
+    BG_TERTIARY = "#11111b"  # 输入框/树节点
+    BG_HOVER = "#313244"  # 悬停态：比基础亮 ~60%
+    BG_SELECTED = "#45475a"  # 选中态
+    BG_TOOLTIP = "#313244"  # 悬浮提示
     BG_OVERLAY = "rgba(0, 0, 0, 0.55)"  # 模态遮罩
 
     # ── 强调色（主蓝色） ──
-    ACCENT = "#89b4fa"          # 主色
-    ACCENT_HOVER = "#b4d0fb"    # 悬停：更亮
+    ACCENT = "#89b4fa"  # 主色
+    ACCENT_HOVER = "#b4d0fb"  # 悬停：更亮
     ACCENT_PRESSED = "#6a94e0"  # 按下：略暗
-    ACCENT_DISABLED = "#45475a" # 禁用：低对比
-    ACCENT_BG = "#1e2a4a"       # 强调背景（按钮/标签/选中行）
-    SELECTION_BG = "#2b4d7a"    # SQL 编辑器选中背景 — 更饱和，明显区分于输入框背景
+    ACCENT_DISABLED = "#45475a"  # 禁用：低对比
+    ACCENT_BG = "#1e2a4a"  # 强调背景（按钮/标签/选中行）
+    SELECTION_BG = "#2b4d7a"  # SQL 编辑器选中背景 — 更饱和，明显区分于输入框背景
 
     # ── 语义色 ──
     SUCCESS = "#a6e3a1"
@@ -62,22 +63,22 @@ class Color:
     INFO_BG = "#1a2a4a"
 
     # ── 文本层级（WCAG AA 验证通过） ──
-    TEXT_PRIMARY = "#cdd6f4"       # 11.3:1 on BG_PRIMARY  — 主文本
-    TEXT_SECONDARY = "#a6adc8"     # 7.4:1 on BG_PRIMARY   — 次要文本
-    TEXT_MUTED = "#8a8fa8"         # 5.1:1 on BG_PRIMARY   — 辅助信息 ← 从 #585b70 修正
-    TEXT_ACCENT = "#89b4fa"        # 7.8:1 on BG_PRIMARY   — 强调文本
+    TEXT_PRIMARY = "#cdd6f4"  # 11.3:1 on BG_PRIMARY  — 主文本
+    TEXT_SECONDARY = "#a6adc8"  # 7.4:1 on BG_PRIMARY   — 次要文本
+    TEXT_MUTED = "#8a8fa8"  # 5.1:1 on BG_PRIMARY   — 辅助信息 ← 从 #585b70 修正
+    TEXT_ACCENT = "#89b4fa"  # 7.8:1 on BG_PRIMARY   — 强调文本
     TEXT_SUCCESS = "#a6e3a1"
     TEXT_WARNING = "#f9e2af"
     TEXT_ERROR = "#f38ba8"
-    TEXT_DISABLED = "#686c84"      # 3.2:1 on BG_PRIMARY   — 禁用文本 ← 从 #45475a 修正
-    TEXT_LINK = "#74c7ec"          # 链接色
+    TEXT_DISABLED = "#686c84"  # 3.2:1 on BG_PRIMARY   — 禁用文本 ← 从 #45475a 修正
+    TEXT_LINK = "#74c7ec"  # 链接色
 
     # ── 边框 ──
-    BORDER = "#313244"             # 默认边框（装饰性 ~1.3:1，无需 AA）
-    BORDER_LIGHT = "#45475a"       # 高亮边框
-    BORDER_FOCUS = "#89b4fa"       # 焦点环
-    BORDER_ERROR = "#f38ba8"       # 错误边框
-    BORDER_DIVIDER = "#252536"     # 分割线（极淡）
+    BORDER = "#313244"  # 默认边框（装饰性 ~1.3:1，无需 AA）
+    BORDER_LIGHT = "#45475a"  # 高亮边框
+    BORDER_FOCUS = "#89b4fa"  # 焦点环
+    BORDER_ERROR = "#f38ba8"  # 错误边框
+    BORDER_DIVIDER = "#252536"  # 分割线（极淡）
 
     # ── 亚克力 ──
     ACRYLIC_BG = "rgba(30, 30, 46, 0.85)"
@@ -90,47 +91,49 @@ class Color:
 # ═══════════════════════════════════════════════════════════════════════════
 
 FONT_SANS = """"Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", "Helvetica Neue", Arial, sans-serif"""
-FONT_MONO = """"Cascadia Code", "JetBrains Mono", "Fira Code", "Consolas", "Courier New", monospace"""
+FONT_MONO = (
+    """"Cascadia Code", "JetBrains Mono", "Fira Code", "Consolas", "Courier New", monospace"""
+)
 
 # 字号层级（px）
-FS_10  = "10px"   #  微小标签
-FS_11  = "11px"   #  状态栏/辅助文字
-FS_12  = "12px"   #  次要界面文字
-FS_13  = "13px"   #  正文/默认字号
-FS_14  = "14px"   #  强调正文
-FS_16  = "16px"   #  小标题
-FS_20  = "20px"   #  标题
-FS_26  = "26px"   #  大标题
-FS_32  = "32px"   #  展示字
+FS_10 = "10px"  #  微小标签
+FS_11 = "11px"  #  状态栏/辅助文字
+FS_12 = "12px"  #  次要界面文字
+FS_13 = "13px"  #  正文/默认字号
+FS_14 = "14px"  #  强调正文
+FS_16 = "16px"  #  小标题
+FS_20 = "20px"  #  标题
+FS_26 = "26px"  #  大标题
+FS_32 = "32px"  #  展示字
 
 # 字重
-W_NORMAL = "400"    # 正文
-W_MEDIUM = "500"    # 中等强调
+W_NORMAL = "400"  # 正文
+W_MEDIUM = "500"  # 中等强调
 W_SEMIBOLD = "600"  # 强强调
-W_BOLD = "700"      # 标题
+W_BOLD = "700"  # 标题
 
 # ═══════════════════════════════════════════════════════════════════════════
 # 间距系统（严格 4px 网格，所有值必须被 4 整除）
 # ═══════════════════════════════════════════════════════════════════════════
 
-S2  = "2px"    #  微间距
-S4  = "4px"    #  最小间距单位
-S8  = "8px"    #  紧凑间距
-S12 = "12px"   #  常规间距
-S16 = "16px"   #  宽松间距
-S20 = "20px"   #  段间距
-S24 = "24px"   #  区块间距
-S32 = "32px"   #  大区块间距
-S48 = "48px"   #  章节间距
+S2 = "2px"  #  微间距
+S4 = "4px"  #  最小间距单位
+S8 = "8px"  #  紧凑间距
+S12 = "12px"  #  常规间距
+S16 = "16px"  #  宽松间距
+S20 = "20px"  #  段间距
+S24 = "24px"  #  区块间距
+S32 = "32px"  #  大区块间距
+S48 = "48px"  #  章节间距
 
 # ═══════════════════════════════════════════════════════════════════════════
 # 圆角
 # ═══════════════════════════════════════════════════════════════════════════
 
-R_SM  = "3px"
-R_MD  = "6px"
-R_LG  = "8px"
-R_XL  = "12px"
+R_SM = "3px"
+R_MD = "6px"
+R_LG = "8px"
+R_XL = "12px"
 R_FULL = "9999px"
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -149,11 +152,13 @@ FOCUS_RING = f"0 0 0 2px {Color.ACCENT_BG}, 0 0 0 3px {Color.ACCENT}"
 # QSS 样式表
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 def _qss() -> str:
     """生成完整的全局 QSS 样式表。"""
 
     # ── 基础重置 ──
-    parts = [f"""
+    parts = [
+        f"""
 /* ===========================================================
    QSS: OpenNavicat ProDark v2
    4px grid | WCAG AA compliant | Semantic tokens
@@ -1116,7 +1121,8 @@ QPushButton#aiQueryBtn:disabled {{
     color: {Color.TEXT_DISABLED};
     border-color: {Color.BORDER};
 }}
-"""]
+"""
+    ]
 
     return "\n".join(parts)
 
@@ -1124,6 +1130,7 @@ QPushButton#aiQueryBtn:disabled {{
 # ═══════════════════════════════════════════════════════════════════════════
 # 主题类
 # ═══════════════════════════════════════════════════════════════════════════
+
 
 @register_theme("pro-dark")
 class ProDarkTheme(Theme):
@@ -1139,6 +1146,7 @@ class ProDarkTheme(Theme):
     def setup_window(self, window: QMainWindow) -> None:
         try:
             import pywinstyles
+
             pywinstyles.apply_acrylic(window, dark=True)
             pywinstyles.change_header_color(window, title_bar_color="#1e1e2e")
             logger.info("ProDark DWM acrylic applied")

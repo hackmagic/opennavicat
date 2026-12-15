@@ -258,6 +258,8 @@ def satisfies(version: str, constraint: str) -> bool:
     have = _version_tuple(version)
     for part in parts:
         match = _CONSTRAINT_RE.match(part)
+        if match is None:  # guarded by the validation loop above
+            raise ValueError(f"unsupported constraint {part!r}")
         op, want_text = match.group(1) or "==", match.group(2)
         want = _version_tuple(want_text)
         if op == ">=" and not have >= want:

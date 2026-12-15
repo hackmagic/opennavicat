@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
+    QToolButton,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -155,7 +156,7 @@ class ObjectBrowser(QTreeWidget):
         # Results of the last cross-database search, shown as a flat list.
         self._search_results_item: QTreeWidgetItem | None = None
         # The "导入/导出" dropdown that floats above the tree's top margin.
-        self._io_button: QPushButton | None = None
+        self._io_button: QPushButton | QToolButton | None = None
         self._setup_ui()
         self._setup_io_menu()
         self._load_saved_connections()
@@ -185,8 +186,6 @@ class ObjectBrowser(QTreeWidget):
         action, so migration never depends on knowing which file to pick from a
         generic dialog first.
         """
-        from PySide6.QtWidgets import QToolButton
-
         button = QToolButton(self)
         button.setObjectName("ioMenuButton")
         button.setText(t("browser.io_menu"))
@@ -281,6 +280,8 @@ class ObjectBrowser(QTreeWidget):
         """Find existing group item or create one."""
         for i in range(self.topLevelItemCount()):
             item = self.topLevelItem(i)
+            if item is None:
+                continue
             data = item.data(0, Qt.ItemDataRole.UserRole)
             if data and data.get("type") == "group" and data.get("name") == group_name:
                 return item
@@ -377,6 +378,8 @@ class ObjectBrowser(QTreeWidget):
         lowered = query.lower()
         for i in range(self.topLevelItemCount()):
             item = self.topLevelItem(i)
+            if item is None:
+                continue
             self._apply_filter(item, lowered)
 
     def _clear_search_results(self) -> None:
@@ -1364,6 +1367,8 @@ class ObjectBrowser(QTreeWidget):
         """Display name for a connection id, for search results."""
         for i in range(self.topLevelItemCount()):
             item = self.topLevelItem(i)
+            if item is None:
+                continue
             for child in self._iter_items(item):
                 data = child.data(0, Qt.ItemDataRole.UserRole)
                 if data and data.get("type") == "connection" and data.get("id") == conn_id:
@@ -2091,9 +2096,7 @@ class ObjectBrowser(QTreeWidget):
         )
         return text if ok else None
 
-    def import_connections(
-        self, fmt: str = "auto", path: str = "", passphrase: str = ""
-    ) -> int:
+    def import_connections(self, fmt: str = "auto", path: str = "", passphrase: str = "") -> int:
         """Import connections from one export file and refresh the tree.
 
         Returns how many profiles were saved.  Structured ``ValueError``s from
@@ -2618,8 +2621,7 @@ class ObjectBrowser(QTreeWidget):
                 sql = f"SELECT pg_get_triggerdef(oid) FROM pg_trigger WHERE tgname = {lit};\n"
             elif engine == "sqlite":
                 sql = (
-                    "SELECT sql FROM sqlite_master\n"
-                    f"WHERE type = 'trigger' AND name = {lit};\n"
+                    "SELECT sql FROM sqlite_master\n" f"WHERE type = 'trigger' AND name = {lit};\n"
                 )
             elif engine == "sqlserver":
                 sql = (
@@ -2959,7 +2961,9 @@ class ObjectBrowser(QTreeWidget):
         """Sort top-level items by the given UserRole data key."""
         items = []
         for i in range(self.topLevelItemCount()):
-            items.append(self.topLevelItem(i))
+            top_item = self.topLevelItem(i)
+            if top_item is not None:
+                items.append(top_item)
         items.sort(key=lambda it: (it.data(0, Qt.ItemDataRole.UserRole) or {}).get(key, "") or "")
         for idx, it in enumerate(items):
             parent = it.parent()

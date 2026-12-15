@@ -53,30 +53,22 @@ class TestIdentifierEscaping:
         assert "ORDER BY `c``ol`" in connector.statements[0]
 
     @pytest.mark.asyncio
-    async def test_batch_insert_escapes_identifiers(
-        self, connector: _CapturingConnector
-    ) -> None:
+    async def test_batch_insert_escapes_identifiers(self, connector: _CapturingConnector) -> None:
         await connector.batch_insert("db", "t`1", [{"a`b": 1}])
         sql = connector.statements[0]
         assert sql.startswith("INSERT INTO `db`.`t``1`")
         assert "(`a``b`)" in sql
 
     @pytest.mark.asyncio
-    async def test_update_row_escapes_identifiers(
-        self, connector: _CapturingConnector
-    ) -> None:
+    async def test_update_row_escapes_identifiers(self, connector: _CapturingConnector) -> None:
         await connector.update_row("db", "t`1", {"a`b": 1}, {"c`d": 2})
         sql = connector.statements[0]
         assert sql.startswith("UPDATE `db`.`t``1` SET `a``b` = %s WHERE `c``d` = %s")
 
     @pytest.mark.asyncio
-    async def test_delete_row_escapes_identifiers(
-        self, connector: _CapturingConnector
-    ) -> None:
+    async def test_delete_row_escapes_identifiers(self, connector: _CapturingConnector) -> None:
         await connector.delete_row("db", "t`1", {"c`d": 2})
-        assert connector.statements[0].startswith(
-            "DELETE FROM `db`.`t``1` WHERE `c``d` = %s"
-        )
+        assert connector.statements[0].startswith("DELETE FROM `db`.`t``1` WHERE `c``d` = %s")
 
 
 class TestOrderDirectionWhitelist:
@@ -102,9 +94,7 @@ class TestOrderDirectionWhitelist:
         assert f"ORDER BY `c` {expected}" in connector.statements[0]
 
     @pytest.mark.asyncio
-    async def test_no_order_by_means_no_order_clause(
-        self, connector: _CapturingConnector
-    ) -> None:
+    async def test_no_order_by_means_no_order_clause(self, connector: _CapturingConnector) -> None:
         await connector.fetch_page("db", "t", 0, 10)
         assert "ORDER BY" not in connector.statements[0]
 

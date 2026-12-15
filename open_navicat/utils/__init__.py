@@ -22,12 +22,22 @@ from open_navicat.utils.sql_generator import (
 )
 
 __all__ = [
-    "beautify", "minify", "extract_table_names", "split_statements",
-    "is_select", "is_ddl", "is_dml",
-    "generate_create_table", "generate_alter_table_add_column",
-    "generate_alter_table_drop_column", "generate_insert",
-    "generate_select", "generate_drop_table",
-    "encrypt_password", "decrypt_password", "mask_password",
+    "beautify",
+    "minify",
+    "extract_table_names",
+    "split_statements",
+    "is_select",
+    "is_ddl",
+    "is_dml",
+    "generate_create_table",
+    "generate_alter_table_add_column",
+    "generate_alter_table_drop_column",
+    "generate_insert",
+    "generate_select",
+    "generate_drop_table",
+    "encrypt_password",
+    "decrypt_password",
+    "mask_password",
     "format_output",
 ]
 
@@ -38,4 +48,4 @@ def __getattr__(name: str) -> object:
 
         return getattr(safe_password, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    "format_output",
+    ("format_output",)

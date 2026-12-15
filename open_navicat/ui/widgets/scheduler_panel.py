@@ -1,4 +1,5 @@
 """Scheduler Panel — manage scheduled automation jobs (backup, sync, query)."""
+
 from __future__ import annotations
 
 import logging
@@ -77,7 +78,16 @@ class SchedulerPanel(QWidget):
         self._table.setAlternatingRowColors(True)
         self._table.setColumnCount(7)
         self._table.setHorizontalHeaderLabels(
-            [t("scheduler.column.status"), t("scheduler.column.task_name"), t("scheduler.column.type"), t("scheduler.column.connection"), t("scheduler.column.cron"), t("scheduler.column.last_run"), t("scheduler.column.operation")])
+            [
+                t("scheduler.column.status"),
+                t("scheduler.column.task_name"),
+                t("scheduler.column.type"),
+                t("scheduler.column.connection"),
+                t("scheduler.column.cron"),
+                t("scheduler.column.last_run"),
+                t("scheduler.column.operation"),
+            ]
+        )
         self._table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._table.verticalHeader().setVisible(False)
@@ -107,7 +117,11 @@ class SchedulerPanel(QWidget):
             self._table.setItem(i, 1, QTableWidgetItem(job.get("name", "")))
 
             # Type
-            type_map = {"backup": t("scheduler.type.backup"), "sync": t("scheduler.type.sync"), "query": t("scheduler.type.query")}
+            type_map = {
+                "backup": t("scheduler.type.backup"),
+                "sync": t("scheduler.type.sync"),
+                "query": t("scheduler.type.query"),
+            }
             type_text = type_map.get(job.get("job_type", ""), job.get("job_type", ""))
             self._table.setItem(i, 2, QTableWidgetItem(type_text))
 
@@ -131,9 +145,12 @@ class SchedulerPanel(QWidget):
             btn_toggle = QPushButton("⏸" if enabled else "▶", actions_frame)
             btn_toggle.setFixedSize(28, 22)
             btn_toggle.setStyleSheet(
-                "border: 1px solid #3c3c3c; border-radius: 2px; font-size: 10px; background: #2d2d30; color: #ccc;")
+                "border: 1px solid #3c3c3c; border-radius: 2px; font-size: 10px; background: #2d2d30; color: #ccc;"
+            )
             btn_toggle.setToolTip(t("context.enable") if not enabled else t("context.disable"))
-            btn_toggle.clicked.connect(lambda _, jid=job["id"], en=enabled: self._toggle_job(jid, en))
+            btn_toggle.clicked.connect(
+                lambda _, jid=job["id"], en=enabled: self._toggle_job(jid, en)
+            )
             actions_layout.addWidget(btn_toggle)
 
             btn_run = QPushButton("▶", actions_frame)
@@ -163,7 +180,9 @@ class SchedulerPanel(QWidget):
 
     def _delete_job(self, job_id: str) -> None:
         reply = QMessageBox.question(
-            self, t("common.confirm"), t("scheduler.msg.confirm_delete"),
+            self,
+            t("common.confirm"),
+            t("scheduler.msg.confirm_delete"),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )
         if reply == QMessageBox.StandardButton.Yes:
@@ -171,7 +190,7 @@ class SchedulerPanel(QWidget):
             self._refresh()
 
     def _run_now(self, job: dict) -> None:
-        self._status.setText(t("scheduler.msg.executing", name=job.get('name', '')))
+        self._status.setText(t("scheduler.msg.executing", name=job.get("name", "")))
         try:
             job_type = job.get("job_type", "backup")
             if job_type == "backup":
@@ -182,9 +201,9 @@ class SchedulerPanel(QWidget):
                 automation_service._run_sync_job(job)
             else:
                 automation_service._run_backup_job(job)
-            self._status.setText(t("scheduler.msg.completed", name=job.get('name', '')))
+            self._status.setText(t("scheduler.msg.completed", name=job.get("name", "")))
         except Exception as e:
-            self._status.setText(t("scheduler.msg.failed", name=job.get('name', ''), error=e))
+            self._status.setText(t("scheduler.msg.failed", name=job.get("name", ""), error=e))
         self._refresh()
 
     def _start_scheduler(self) -> None:
@@ -209,7 +228,9 @@ class SchedulerPanel(QWidget):
         layout.addRow(t("scheduler.label.task_name"), name_edit)
 
         type_combo = QComboBox(dlg)
-        type_combo.addItems([t("scheduler.type.backup"), t("scheduler.type.sync"), t("scheduler.type.query")])
+        type_combo.addItems(
+            [t("scheduler.type.backup"), t("scheduler.type.sync"), t("scheduler.type.query")]
+        )
         layout.addRow(t("scheduler.label.task_type"), type_combo)
 
         conn_combo = QComboBox(dlg)
@@ -232,6 +253,7 @@ class SchedulerPanel(QWidget):
                     db_combo.addItems([d.name for d in dbs])
                 except Exception as e:
                     _log.warning("Failed to load databases: %s", e)
+
         conn_combo.currentIndexChanged.connect(load_databases)
         if saved:
             load_databases()
@@ -250,7 +272,8 @@ class SchedulerPanel(QWidget):
         layout.addRow(enabled_check)
 
         buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, dlg)
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, dlg
+        )
         buttons.button(QDialogButtonBox.StandardButton.Ok).setText(t("common.ok"))
         buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(t("common.cancel"))
         buttons.accepted.connect(dlg.accept)

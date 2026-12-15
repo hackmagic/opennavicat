@@ -1,4 +1,5 @@
 """Unit tests for QueryEngine."""
+
 from __future__ import annotations
 
 from unittest.mock import patch

@@ -11,9 +11,25 @@ that pre-existing imports keep working.
 
 from __future__ import annotations
 
+import re
 from abc import ABC, abstractmethod
 
+from open_navicat.errors import QueryExecutionError
 from open_navicat.models import DatabaseInfo, QueryResult, TableInfo
+
+_USE_DATABASE_RE = re.compile(
+    r"^\s*(?:(?:--[^\n]*(?:\n|$))|(?:/\*.*?\*/))*\s*USE\s+"
+    r"(?:`([^`]+)`|\[([^\]]+)\]|\"([^\"]+)\"|([^\s;]+))\s*;?\s*$",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def parse_use_database(sql: str) -> str | None:
+    """Return the target of a standalone ``USE`` statement, if any."""
+    match = _USE_DATABASE_RE.match(sql or "")
+    if not match:
+        return None
+    return next((part for part in match.groups() if part), None)
 
 
 class BaseConnector(ABC):
@@ -46,6 +62,30 @@ class BaseConnector(ABC):
 
     @abstractmethod
     async def ping(self) -> bool: ...
+
+    # ---- database context ----
+
+    def current_database(self) -> str:
+        """Return the database the next query executes against.
+
+        Connectors whose server supports switching databases override this and
+        :meth:`use_database`.  The default reads the profile's initial database.
+        """
+        info = getattr(self, "_info", None)
+        return str(getattr(info, "database", "") or "")
+
+    async def use_database(self, database: str) -> None:
+        """Select the database for subsequent :meth:`execute` calls.
+
+        Engines without a notion of multiple databases (or drivers that cannot
+        safely move a pooled session) fail explicitly instead of silently
+        running the query against the original database.
+        """
+        target = (database or "").strip()
+        if not target or target == self.current_database():
+            return
+        engine = getattr(self, "engine", "") or type(self).__name__
+        raise QueryExecutionError(f"{engine} connections cannot switch to database '{target}'")
 
     # ---- metadata ----
 

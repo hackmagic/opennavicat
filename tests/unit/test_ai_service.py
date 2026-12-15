@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from open_navicat.services.ai_service import AIError, _debug_enabled, _LLM_TIMEOUT_S
+from open_navicat.services.ai_service import _LLM_TIMEOUT_S, AIError, _debug_enabled
 
 
 @pytest.fixture
@@ -21,6 +21,7 @@ def ai_service():
     }.get(key, "")
     with patch("open_navicat.config.config", mock_config):
         from open_navicat.services.ai_service import AIService
+
         svc = AIService()
         return svc
 
@@ -48,12 +49,14 @@ def fake_config():
     Without this the service would write to the real settings file of the
     machine running the tests.
     """
-    fake = _FakeConfig({
-        "ai.provider": "openai",
-        "ai.api_key": "",
-        "ai.api_base": "",
-        "ai.model": "gpt-4o-mini",
-    })
+    fake = _FakeConfig(
+        {
+            "ai.provider": "openai",
+            "ai.api_key": "",
+            "ai.api_base": "",
+            "ai.model": "gpt-4o-mini",
+        }
+    )
     with patch("open_navicat.config.config", fake):
         yield fake
 
@@ -148,8 +151,12 @@ class TestAIService:
 
     def test_generate_data_returns_list(self, ai_service):
         from open_navicat.models.table_schema import ColumnInfo, TableInfo
+
         table_info = TableInfo(name="users", database="testdb")
-        table_info.columns = [ColumnInfo(name="id", data_type="INT"), ColumnInfo(name="name", data_type="VARCHAR")]
+        table_info.columns = [
+            ColumnInfo(name="id", data_type="INT"),
+            ColumnInfo(name="name", data_type="VARCHAR"),
+        ]
         with patch.object(ai_service, "_call_llm_text", return_value='[{"id": 1, "name": "test"}]'):
             result = ai_service.generate_data(table_info, 1)
             assert isinstance(result, list)
@@ -157,6 +164,7 @@ class TestAIService:
 
     def test_generate_data_invalid_json_returns_empty(self, ai_service):
         from open_navicat.models.table_schema import ColumnInfo, TableInfo
+
         table_info = TableInfo(name="users", database="testdb")
         table_info.columns = [ColumnInfo(name="id", data_type="INT")]
         with patch.object(ai_service, "_call_llm_text", return_value="not json"):
@@ -186,7 +194,9 @@ class TestAIService:
         tool_calls = [{"name": "list_tables", "arguments": {}}]
         with patch.object(ai_service, "_call_llm", return_value=("", tool_calls)):
             with patch.object(ai_service, "build_schema_context", return_value="test schema"):
-                result = ai_service.agent("list tables", connection_id="c1", database="db1", max_steps=1)
+                result = ai_service.agent(
+                    "list tables", connection_id="c1", database="db1", max_steps=1
+                )
                 assert len(result.steps) > 0
 
     def test_agent_fallback_on_empty(self, ai_service):
@@ -203,7 +213,9 @@ class TestAIService:
         with patch(target) as mock_meta:
             mock_meta.list_tables.return_value = ["users", "orders"]
             col = MagicMock(name="id", data_type="INT")
-            mock_meta.get_table_info.return_value = MagicMock(columns=[col], indexes=[], foreign_keys=[])
+            mock_meta.get_table_info.return_value = MagicMock(
+                columns=[col], indexes=[], foreign_keys=[]
+            )
             ai_service._ensure_embeddings("c1", "db1")
             assert len(ai_service._schema_embeddings) == 2
             assert mock_meta.list_tables.call_count == 1
@@ -218,7 +230,9 @@ class TestAIService:
         with patch(target) as mock_meta:
             mock_meta.list_tables.return_value = ["products"]
             col = MagicMock(name="name", data_type="TEXT")
-            mock_meta.get_table_info.return_value = MagicMock(columns=[col], indexes=[], foreign_keys=[])
+            mock_meta.get_table_info.return_value = MagicMock(
+                columns=[col], indexes=[], foreign_keys=[]
+            )
             ai_service._ensure_embeddings("c1", "db1")
             ai_service._ensure_embeddings("c2", "db2")
             assert mock_meta.list_tables.call_count == 2
@@ -256,7 +270,9 @@ class TestAIService:
             "orders": "Table orders: id (INT), user_id (INT), total (DECIMAL)",
         }
         ai_service._schema_embedding_conn = ("c1", "db1")
-        with patch.object(ai_service, "build_schema_context", return_value="context for users") as mock:
+        with patch.object(
+            ai_service, "build_schema_context", return_value="context for users"
+        ) as mock:
             result = ai_service.build_schema_context_for_query("c1", "db1", "find users by email")
             mock.assert_called_once()
             assert result == "context for users"
@@ -321,11 +337,17 @@ class TestAIService:
     def test_agent_confirm_callback_cancels_ddl(self, ai_service):
         """Agent skips execution when confirm_callback returns False."""
         from unittest.mock import MagicMock
+
         callback = MagicMock(return_value=False)
         tool_calls = [{"name": "execute_sql", "arguments": {"sql": "DROP TABLE users"}}]
         with patch.object(ai_service, "_call_llm", return_value=("", tool_calls)):
-            result = ai_service.agent("drop table", connection_id="c1", database="db1",
-                                      max_steps=1, confirm_callback=callback)
+            result = ai_service.agent(
+                "drop table",
+                connection_id="c1",
+                database="db1",
+                max_steps=1,
+                confirm_callback=callback,
+            )
             callback.assert_called_once_with("DROP TABLE users")
             assert any("cancelled" in s.observation for s in result.steps)
 
@@ -337,8 +359,13 @@ class TestAIService:
         with patch.object(ai_service, "_call_llm", return_value=("", tool_calls)):
             with patch(target) as mock_qe:
                 mock_qe.execute.return_value = MagicMock(rows=None, row_count=5)
-                ai_service.agent("delete orders", connection_id="c1", database="db1",
-                                 max_steps=1, confirm_callback=callback)
+                ai_service.agent(
+                    "delete orders",
+                    connection_id="c1",
+                    database="db1",
+                    max_steps=1,
+                    confirm_callback=callback,
+                )
                 callback.assert_called_once()
                 mock_qe.execute.assert_called_once_with("c1", "DELETE FROM orders")
 
@@ -350,8 +377,13 @@ class TestAIService:
         with patch.object(ai_service, "_call_llm", return_value=("", tool_calls)):
             with patch(target) as mock_qe:
                 mock_qe.execute.return_value = MagicMock(rows=[], row_count=0)
-                ai_service.agent("select", connection_id="c1", database="db1",
-                                 max_steps=1, confirm_callback=callback)
+                ai_service.agent(
+                    "select",
+                    connection_id="c1",
+                    database="db1",
+                    max_steps=1,
+                    confirm_callback=callback,
+                )
                 callback.assert_not_called()
 
     # ---- Multi-agent / tool tests ----
@@ -366,7 +398,12 @@ class TestAIService:
 
     def test_agent_generate_report_tool(self, ai_service):
         """Agent calls generate_report tool."""
-        tool_calls = [{"name": "generate_report", "arguments": {"data": '{"count": 42}', "question": "how many?"}}]
+        tool_calls = [
+            {
+                "name": "generate_report",
+                "arguments": {"data": '{"count": 42}', "question": "how many?"},
+            }
+        ]
         with patch.object(ai_service, "_call_llm", return_value=("", tool_calls)):
             with patch.object(ai_service, "_call_llm_text", return_value="There are 42 records"):
                 result = ai_service.agent("report", max_steps=1)
@@ -481,8 +518,13 @@ class TestConfirmationGateway:
         sql = "SELECT 1; DROP TABLE users"
         tool_calls = [{"name": "execute_sql", "arguments": {"sql": sql}}]
         with patch.object(ai_service, "_call_llm", return_value=("", tool_calls)):
-            result = ai_service.agent("drop table", connection_id="c1", database="db1",
-                                      max_steps=1, confirm_callback=callback)
+            result = ai_service.agent(
+                "drop table",
+                connection_id="c1",
+                database="db1",
+                max_steps=1,
+                confirm_callback=callback,
+            )
         callback.assert_called_once_with(sql)
         assert any("cancelled" in s.observation for s in result.steps)
 

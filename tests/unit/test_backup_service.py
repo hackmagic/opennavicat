@@ -1,4 +1,5 @@
 """Unit tests for BackupService."""
+
 from __future__ import annotations
 
 import gzip
@@ -64,7 +65,9 @@ class TestBackupService:
             mock_run.assert_called_once()
 
     def test_create_backup_postgresql(self) -> None:
-        info = ConnectionInfo(host="localhost", user="postgres", password="pass", engine="postgresql", port=5432)
+        info = ConnectionInfo(
+            host="localhost", user="postgres", password="pass", engine="postgresql", port=5432
+        )
         with (
             patch("open_navicat.services.backup_service.subprocess.run") as mock_run,
             patch("open_navicat.services.backup_service.local_db") as mock_db,
@@ -294,7 +297,10 @@ class TestPasswordNeverInCommandLine:
 
     def test_postgresql_keeps_using_pgpassword(self, tmp_path: Path) -> None:
         info = ConnectionInfo(
-            host="localhost", port=5432, user="postgres", password="pgsecret",
+            host="localhost",
+            port=5432,
+            user="postgres",
+            password="pgsecret",
             engine="postgresql",
         )
         out = tmp_path / "dump.sql"
@@ -340,9 +346,7 @@ class TestCreateDatabase:
         )
 
         with (
-            patch(
-                "open_navicat.drivers.postgresql_connector.PostgreSQLConnector", _FakeConnector
-            ),
+            patch("open_navicat.drivers.postgresql_connector.PostgreSQLConnector", _FakeConnector),
             patch("open_navicat.services.backup_service.connection_pool") as mock_pool,
         ):
             mock_pool.get.return_value = None

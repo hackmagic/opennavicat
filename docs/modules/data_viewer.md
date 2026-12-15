@@ -96,10 +96,10 @@ SELECT * FROM `db`.`table` [WHERE ...] [ORDER BY ...] LIMIT {page_size} OFFSET {
 def export_data(conn_id, table, output, format, where, limit):
     # 1. 查询数据
     result = query_engine.execute(conn_id, f"SELECT * FROM {table}...")
-    
+
     # 2. 转换格式
     data = [{c.name: v for c, v in zip(result.columns, row)} for row in result.rows]
-    
+
     # 3. 写入文件
     if format == "json":
         json.dump(data, f, ensure_ascii=False, default=str)
@@ -117,7 +117,7 @@ def export_data(conn_id, table, output, format, where, limit):
 def import_data(conn_id, table, file, format, batch_size=500):
     # 1. 加载文件
     data = load_file(file, format)  # → list[dict]
-    
+
     # 2. 分批插入
     for batch in chunks(data, batch_size):
         connector = connection_pool.get(conn_id)

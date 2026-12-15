@@ -33,6 +33,7 @@ def make(engine, name, *, host="", port=0, database="", user=""):
         engine=engine, name=name, host=host, port=port, database=database, user=user
     )
 
+
 WORKSPACE = {
     "folders": {},
     "connections": {
@@ -41,16 +42,22 @@ WORKSPACE = {
             "driver": "mysql8",
             "name": "Shop MySQL",
             "configuration": {
-                "host": "10.0.0.5", "port": "3306", "database": "shop",
-                "user": "app", "password": "s3cret",
+                "host": "10.0.0.5",
+                "port": "3306",
+                "database": "shop",
+                "user": "app",
+                "password": "s3cret",
             },
         },
         "pg-1": {
             "provider": "postgresql",
             "name": "Analytics",
             "configuration": {
-                "host": "db.internal", "port": "5432", "database": "analytics",
-                "user": "ro", "tunnel": "tun-1",
+                "host": "db.internal",
+                "port": "5432",
+                "database": "analytics",
+                "user": "ro",
+                "tunnel": "tun-1",
             },
         },
         "sqlite-1": {
@@ -124,7 +131,10 @@ class TestParseDBeaver:
         result = parse_dbeaver(path)
         assert len(result.connections) == 4
         assert [c.engine for c in result.connections] == [
-            "mysql", "postgresql", "redis", "sqlite",
+            "mysql",
+            "postgresql",
+            "redis",
+            "sqlite",
         ]
         # Unknown providers are reported, not silently dropped.
         assert [s.reason for s in result.skipped] == ["unknown provider 'cassandra'"]
@@ -136,9 +146,7 @@ class TestParseDBeaver:
         shop = result.connections[0]
         assert shop.password == "s3cret"
         assert shop.note == ""
-        network_others = [
-            c for c in result.connections if c.engine not in ("mysql", "sqlite")
-        ]
+        network_others = [c for c in result.connections if c.engine not in ("mysql", "sqlite")]
         assert network_others  # pg + redis
         assert all(c.password == "" for c in network_others)
         assert all("password not stored" in c.note for c in network_others)
@@ -193,7 +201,10 @@ class TestParseNavicatNcx:
         assert len(result.connections) == 1
         entry = result.connections[0]
         assert (entry.engine, entry.host, entry.port, entry.database) == (
-            "mysql", "prod.db", 3306, "erp",
+            "mysql",
+            "prod.db",
+            3306,
+            "erp",
         )
         # Navicat encrypts passwords; a broken blob is worse than none.
         assert entry.password == ""
@@ -215,10 +226,14 @@ class TestParseNavicatNcx:
 
 class TestReadNavicatRegistry:
     TREE = {
-        "MySQL_1": {"host": "reg.db", "port": "3306", "username": "admin",
-                    "database": "erp", "password": "!!enc!!"},
-        "PostgreSQL_2": {"host": "reg.pg", "port": "5432", "username": "pg",
-                         "database": "x"},
+        "MySQL_1": {
+            "host": "reg.db",
+            "port": "3306",
+            "username": "admin",
+            "database": "erp",
+            "password": "!!enc!!",
+        },
+        "PostgreSQL_2": {"host": "reg.pg", "port": "5432", "username": "pg", "database": "x"},
         "SQLite_1": {"database": "/home/me/x.db"},
         "DB2_1": {"host": "mainframe"},
     }
@@ -226,7 +241,9 @@ class TestReadNavicatRegistry:
     def test_subkeys_become_connections(self):
         result = read_navicat_registry(self.TREE)
         assert [c.engine for c in result.connections] == [
-            "mysql", "postgresql", "sqlite",
+            "mysql",
+            "postgresql",
+            "sqlite",
         ]
         assert all(c.password == "" for c in result.connections)
         assert all("encrypted" in c.note for c in result.connections)
@@ -266,8 +283,11 @@ class TestImportFile:
 
 class TestFindDuplicates:
     def test_same_target_is_a_duplicate(self):
-        existing = [ConnectionInfo(id="a", name="shop", engine="mysql", host="h",
-                                   port=3306, database="d", user="u")]
+        existing = [
+            ConnectionInfo(
+                id="a", name="shop", engine="mysql", host="h", port=3306, database="d", user="u"
+            )
+        ]
         imported = [make("mysql", "new name", host="h", port=3306, database="d", user="u")]
         assert set(find_duplicates(imported, existing)) == {0}
 
@@ -330,4 +350,3 @@ class TestSaveImported:
         outcomes = save_imported(self.CONNS)
         assert [o.status for o in outcomes] == ["failed", "saved"]
         assert "disk full" in outcomes[0].detail
-

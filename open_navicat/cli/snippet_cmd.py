@@ -26,12 +26,14 @@ def list_snippets(
     rows = []
     for s in snippets:
         sql_preview = s["sql_text"][:60] + "..." if len(s["sql_text"]) > 60 else s["sql_text"]
-        rows.append({
-            "id": s["id"],
-            "name": s["name"],
-            "sql": sql_preview,
-            "description": s.get("description", "") or "-",
-        })
+        rows.append(
+            {
+                "id": s["id"],
+                "name": s["name"],
+                "sql": sql_preview,
+                "description": s.get("description", "") or "-",
+            }
+        )
     format_output(rows, format, title="SQL Snippets")
 
 

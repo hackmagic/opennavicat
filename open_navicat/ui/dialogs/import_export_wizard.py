@@ -256,9 +256,7 @@ class FilePage(QWizardPage):
         if self._is_import:
             filter_str = f"{data_label} (*.csv *.tsv *.json *.jsonl *.xlsx);;{all_label} (*)"
         else:
-            filter_str = (
-                f"{data_label} (*.csv *.tsv *.json *.md *.xlsx *.sql);;{all_label} (*)"
-            )
+            filter_str = f"{data_label} (*.csv *.tsv *.json *.md *.xlsx *.sql);;{all_label} (*)"
         if self._is_import:
             path, _ = QFileDialog.getOpenFileName(
                 self, t("import_export.import_file_dialog"), "", filter_str
@@ -440,9 +438,7 @@ class ImportWizard(QWizard):
                 )
             )
             return
-        self._confirm_page.set_result(
-            t("import_export.import_success", count=result.rows_written)
-        )
+        self._confirm_page.set_result(t("import_export.import_success", count=result.rows_written))
 
 
 class ExportWizard(QWizard):

@@ -94,6 +94,7 @@ def ai_optimize(
             result = query_engine.explain_format_json(cid, sql)
             if result.success and result.rows:
                 import json
+
                 explain_data = json.dumps(result.rows[:5], indent=2)
 
     console.print("[yellow]🤖 Analyzing query performance...[/yellow]")
@@ -160,7 +161,9 @@ def ai_fix(
 def ai_chat(
     conn: str = typer.Option("", "--conn", "-c", help="Connection name for live context"),
     prompt: str = typer.Option("", "--prompt", "-p", help="Optional initial prompt"),
-    interactive: bool = typer.Option(True, "--interactive/--once", help="Start interactive session"),
+    interactive: bool = typer.Option(
+        True, "--interactive/--once", help="Start interactive session"
+    ),
 ) -> None:
     """Interactive AI chat — have a conversation about your database."""
     from open_navicat.services.ai_service import ai_service
@@ -170,7 +173,9 @@ def ai_chat(
     if conn or connection_manager.active_ids:
         cid = _resolve_conn(conn)
         schema_context = _get_schema_context(cid)
-        ai_service.set_system_prompt(f"You are a database expert. Here is the database schema context:\n{schema_context}")
+        ai_service.set_system_prompt(
+            f"You are a database expert. Here is the database schema context:\n{schema_context}"
+        )
 
     # Handle one-shot prompt
     if prompt:
@@ -184,15 +189,17 @@ def ai_chat(
             raise typer.Exit()
 
     # Interactive mode
-    console.print(Panel(
-        "[bold]🤖 OpenNavicat AI Assistant[/bold]\n"
-        "Ask questions about your database, request SQL queries, or get advice.\n"
-        "Type [bold]!sql <query>[/bold] to execute raw SQL.\n"
-        "Type [bold]/exit[/bold] or [bold]/quit[/bold] to exit.\n"
-        "Type [bold]/schema[/bold] to see loaded schema context.",
-        title="AI Chat",
-        border_style="cyan",
-    ))
+    console.print(
+        Panel(
+            "[bold]🤖 OpenNavicat AI Assistant[/bold]\n"
+            "Ask questions about your database, request SQL queries, or get advice.\n"
+            "Type [bold]!sql <query>[/bold] to execute raw SQL.\n"
+            "Type [bold]/exit[/bold] or [bold]/quit[/bold] to exit.\n"
+            "Type [bold]/schema[/bold] to see loaded schema context.",
+            title="AI Chat",
+            border_style="cyan",
+        )
+    )
 
     while True:
         try:
@@ -205,8 +212,13 @@ def ai_chat(
         if user_input.lower() in ("/exit", "/quit", ":q"):
             break
         if user_input.lower() == "/schema":
-            console.print(Panel(schema_context if schema_context else "(no schema loaded)",
-                                title="Schema Context", border_style="yellow"))
+            console.print(
+                Panel(
+                    schema_context if schema_context else "(no schema loaded)",
+                    title="Schema Context",
+                    border_style="yellow",
+                )
+            )
             continue
         if user_input.startswith("!sql "):
             sql = user_input[5:].strip()
@@ -214,9 +226,15 @@ def ai_chat(
                 result = query_engine.execute(cid, sql)
                 if result.success:
                     from open_navicat.utils.output_formatter import format_output
+
                     if result.is_select:
-                        rows = [{c.name: str(v) if v is not None else None
-                                 for c, v in zip(result.columns, row)} for row in result.rows[:20]]
+                        rows = [
+                            {
+                                c.name: str(v) if v is not None else None
+                                for c, v in zip(result.columns, row)
+                            }
+                            for row in result.rows[:20]
+                        ]
                         format_output(rows, "table", title=f"Result ({result.row_count} rows)")
                     else:
                         console.print(f"[green]OK, {result.affected_rows} rows affected[/green]")
@@ -253,12 +271,18 @@ def ai_tables(
         console.print("[red]Failed to generate schema.[/red]")
         raise typer.Exit(1)
 
-    console.print(Panel(Syntax(ddl, "sql", theme="monokai", word_wrap=True),
-                        title="📐 AI-Generated Schema", border_style="magenta"))
+    console.print(
+        Panel(
+            Syntax(ddl, "sql", theme="monokai", word_wrap=True),
+            title="📐 AI-Generated Schema",
+            border_style="magenta",
+        )
+    )
 
     if deploy:
         cid = _resolve_conn(conn)
         from open_navicat.services.query_engine import query_engine
+
         result = query_engine.execute(cid, ddl)
         if result.success:
             console.print("[green]✓ Schema deployed![/green]")
@@ -296,8 +320,11 @@ def ai_agent(
     console.print(f"[yellow]🤖 Agent thinking (max {max_steps} steps)...[/yellow]")
     try:
         result = ai_service.agent(
-            request, connection_id=cid, database=database,
-            max_steps=max_steps, confirm_callback=_confirm_sql,
+            request,
+            connection_id=cid,
+            database=database,
+            max_steps=max_steps,
+            confirm_callback=_confirm_sql,
         )
     except (AIError, AITransientError) as e:
         _handle_ai_error(e)
@@ -346,7 +373,9 @@ def ai_chat_history(
 
 @ai_app.command("config")
 def ai_config(
-    provider: str = typer.Option("", "--provider", "-p", help="AI provider: openai|deepseek|ollama|custom"),
+    provider: str = typer.Option(
+        "", "--provider", "-p", help="AI provider: openai|deepseek|ollama|custom"
+    ),
     api_key: str = typer.Option("", "--api-key", "-k", help="API key"),
     api_base: str = typer.Option("", "--api-base", "-b", help="API base URL"),
     model: str = typer.Option("", "--model", "-m", help="Model name"),
@@ -359,7 +388,9 @@ def ai_config(
         console.print(f"[bold]Provider:[/bold] {ai_service._provider}")
         console.print(f"[bold]Model:[/bold] {ai_service._model}")
         console.print(f"[bold]API Base:[/bold] {ai_service._api_base or '(default)'}")
-        console.print(f"[bold]API Key:[/bold] {'***' + ai_service._api_key[-4:] if ai_service._api_key else '(not set)'}")
+        console.print(
+            f"[bold]API Key:[/bold] {'***' + ai_service._api_key[-4:] if ai_service._api_key else '(not set)'}"
+        )
         return
 
     cfg = {}
@@ -376,12 +407,16 @@ def ai_config(
         ai_service.update_config(cfg)
         console.print("[green]✓ AI config updated.[/green]")
     else:
-        console.print("[yellow]No changes. Use --provider, --api-key, --api-base, --model to configure.[/yellow]")
+        console.print(
+            "[yellow]No changes. Use --provider, --api-key, --api-base, --model to configure.[/yellow]"
+        )
 
 
 @ai_app.command("schema")
 def ai_schema(
-    description: str = typer.Argument("", help="Initial description to design schema (or use --ddl)"),
+    description: str = typer.Argument(
+        "", help="Initial description to design schema (or use --ddl)"
+    ),
     ddl: str = typer.Option("", "--ddl", help="Start from existing DDL"),
     deploy: bool = typer.Option(False, "--deploy", "-d", help="Deploy final DDL to database"),
     conn: str = typer.Option("", "--conn", "-c", help="Connection name for deploy"),
@@ -404,12 +439,19 @@ def ai_schema(
         console.print("[red]Provide either --ddl or a description argument.[/red]")
         raise typer.Exit(1)
 
-    console.print(Panel(Syntax(current_ddl, "sql", theme="monokai", word_wrap=True),
-                        title="📐 Current Schema", border_style="magenta"))
+    console.print(
+        Panel(
+            Syntax(current_ddl, "sql", theme="monokai", word_wrap=True),
+            title="📐 Current Schema",
+            border_style="magenta",
+        )
+    )
 
     while True:
         try:
-            user_input = typer.prompt("\n[bold]Modification[/bold] (or /done, /deploy, /show)").strip()
+            user_input = typer.prompt(
+                "\n[bold]Modification[/bold] (or /done, /deploy, /show)"
+            ).strip()
         except EOFError:
             break
 
@@ -418,8 +460,13 @@ def ai_schema(
         if user_input.lower() in ("/done", "/exit", "/quit"):
             break
         if user_input.lower() == "/show":
-            console.print(Panel(Syntax(current_ddl, "sql", theme="monokai", word_wrap=True),
-                                title="📐 Current Schema", border_style="magenta"))
+            console.print(
+                Panel(
+                    Syntax(current_ddl, "sql", theme="monokai", word_wrap=True),
+                    title="📐 Current Schema",
+                    border_style="magenta",
+                )
+            )
             continue
         if user_input.lower() == "/deploy":
             if not conn and not connection_manager.active_ids:
@@ -427,6 +474,7 @@ def ai_schema(
                 continue
             cid = _resolve_conn(conn)
             from open_navicat.services.query_engine import query_engine
+
             result = query_engine.execute(cid, current_ddl)
             if result.success:
                 console.print("[green]✓ Schema deployed![/green]")
@@ -445,15 +493,22 @@ def ai_schema(
             continue
 
         current_ddl = updated
-        console.print(Panel(Syntax(current_ddl, "sql", theme="monokai", word_wrap=True),
-                            title="📐 Updated Schema", border_style="green"))
+        console.print(
+            Panel(
+                Syntax(current_ddl, "sql", theme="monokai", word_wrap=True),
+                title="📐 Updated Schema",
+                border_style="green",
+            )
+        )
 
 
 @ai_app.command("build")
 def ai_build(
     description: str = typer.Argument("", help="Describe the query you want to build"),
     conn: str = typer.Option("", "--conn", "-c", help="Connection name (for schema context)"),
-    show_schema: bool = typer.Option(False, "--show-schema", "-s", help="Show loaded schema context"),
+    show_schema: bool = typer.Option(
+        False, "--show-schema", "-s", help="Show loaded schema context"
+    ),
 ) -> None:
     """Conversational query builder — describe what you need, iteratively refine the SQL."""
     from open_navicat.services.ai_service import ai_service
@@ -469,21 +524,23 @@ def ai_build(
         "You are a SQL query builder. Help the user build a SQL query step by step. "
         "When the user describes what they want, generate the SQL and explain it. "
         "When they ask for changes, update the SQL accordingly. "
-        "Always show the complete SQL query in your response." +
-        (f"\n\nDatabase schema context:\n{schema_context}" if schema_context else "")
+        "Always show the complete SQL query in your response."
+        + (f"\n\nDatabase schema context:\n{schema_context}" if schema_context else "")
     )
 
     if show_schema and schema_context:
         console.print(Panel(schema_context, title="Schema Context", border_style="yellow"))
 
-    console.print(Panel(
-        "[bold]🤖 AI Query Builder[/bold]\n"
-        "Describe what you want to query, and I'll build the SQL for you.\n"
-        "You can then refine: [italic]'add a filter on status', 'join with orders table'[/italic]\n"
-        "Commands: [bold]/run[/bold] to execute the SQL, [bold]/show[/bold] to see current SQL, [bold]/exit[/bold] to quit.",
-        title="AI Query Builder",
-        border_style="cyan",
-    ))
+    console.print(
+        Panel(
+            "[bold]🤖 AI Query Builder[/bold]\n"
+            "Describe what you want to query, and I'll build the SQL for you.\n"
+            "You can then refine: [italic]'add a filter on status', 'join with orders table'[/italic]\n"
+            "Commands: [bold]/run[/bold] to execute the SQL, [bold]/show[/bold] to see current SQL, [bold]/exit[/bold] to quit.",
+            title="AI Query Builder",
+            border_style="cyan",
+        )
+    )
 
     if description:
         console.print("[yellow]🤖 Building query...[/yellow]")
@@ -504,10 +561,15 @@ def ai_build(
         if user_input.lower() in ("/exit", "/quit"):
             break
         if user_input.lower() == "/show":
-            console.print(Panel(
-                ai_service._chat_history[-1]["content"] if ai_service._chat_history else "(no SQL yet)",
-                title="Current Query", border_style="yellow",
-            ))
+            console.print(
+                Panel(
+                    ai_service._chat_history[-1]["content"]
+                    if ai_service._chat_history
+                    else "(no SQL yet)",
+                    title="Current Query",
+                    border_style="yellow",
+                )
+            )
             continue
         if user_input.lower() == "/run":
             if not cid:
@@ -519,8 +581,14 @@ def ai_build(
             if result.success:
                 if result.is_select:
                     from open_navicat.utils.output_formatter import format_output
-                    rows = [{c.name: str(v) if v is not None else None
-                             for c, v in zip(result.columns, row)} for row in result.rows[:50]]
+
+                    rows = [
+                        {
+                            c.name: str(v) if v is not None else None
+                            for c, v in zip(result.columns, row)
+                        }
+                        for row in result.rows[:50]
+                    ]
                     format_output(rows, "table", title=f"Result ({result.row_count} rows)")
                 else:
                     console.print(f"[green]OK, {result.affected_rows} rows affected[/green]")
@@ -545,7 +613,9 @@ def ai_data_quality(
     """Analyze data quality issues in a table."""
     from open_navicat.services.ai_service import ai_service
 
-    cid = _resolve_conn(conn) if conn else _get_active_conn() if connection_manager.active_ids else ""
+    cid = (
+        _resolve_conn(conn) if conn else _get_active_conn() if connection_manager.active_ids else ""
+    )
     schema_context = _get_schema_context(cid) if cid else ""
     console.print("[yellow]🤖 Analyzing data quality...[/yellow]")
     try:
@@ -580,7 +650,9 @@ def ai_review(
     """Review SQL for security and performance issues."""
     from open_navicat.services.ai_service import ai_service
 
-    cid = _resolve_conn(conn) if conn else _get_active_conn() if connection_manager.active_ids else ""
+    cid = (
+        _resolve_conn(conn) if conn else _get_active_conn() if connection_manager.active_ids else ""
+    )
     schema_context = _get_schema_context(cid) if cid else ""
     console.print("[yellow]🤖 Reviewing SQL...[/yellow]")
     try:
@@ -622,9 +694,11 @@ def ai_test(
 
 # ---- helper ----
 
+
 def _get_schema_context(conn_id: str, max_tables: int = 10) -> str:
     """Build a compact schema description for AI prompt context."""
     from open_navicat.services.metadata_service import metadata_service
+
     dbs = metadata_service.list_databases(conn_id)
     lines = []
     remaining = max_tables

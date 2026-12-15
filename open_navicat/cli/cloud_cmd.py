@@ -1,4 +1,5 @@
 """Cloud database discovery CLI commands."""
+
 from __future__ import annotations
 
 import typer

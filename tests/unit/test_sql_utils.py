@@ -75,8 +75,12 @@ class TestSQLGenerator:
             charset="utf8mb4",
             columns=[
                 ColumnInfo(
-                    name="id", data_type="INT", char_max_length=11,
-                    nullable=False, is_primary_key=True, is_auto_increment=True,
+                    name="id",
+                    data_type="INT",
+                    char_max_length=11,
+                    nullable=False,
+                    is_primary_key=True,
+                    is_auto_increment=True,
                 ),
                 ColumnInfo(name="name", data_type="VARCHAR", char_max_length=255, nullable=False),
                 ColumnInfo(name="email", data_type="VARCHAR", char_max_length=255, nullable=True),

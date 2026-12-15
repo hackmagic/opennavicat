@@ -17,7 +17,7 @@ from __future__ import annotations
 import importlib
 import logging
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 if TYPE_CHECKING:
     from PySide6.QtWidgets import QApplication, QMainWindow
@@ -101,15 +101,18 @@ def _ensure_themes_loaded() -> None:
 
 def register_theme(name: str):
     """Decorator that registers a Theme subclass under *name*."""
+
     def wrapper(cls: type[Theme]) -> type[Theme]:
         theme_map[name] = cls
         cls.name = name
         logger.info("Registered theme: %s (%s)", name, cls.__name__)
         return cls
+
     return wrapper
 
 
 # ── Base class ──────────────────────────────────────────────────────────────
+
 
 class Theme(ABC):
     """Abstract base for all visual themes.
@@ -120,7 +123,7 @@ class Theme(ABC):
       - setup_window     (configure QMainWindow flags, title bar, acrylic, etc.)
     """
 
-    name: str = ""
+    name: ClassVar[str] = ""
 
     @abstractmethod
     def apply_stylesheet(self, app: QApplication) -> None:
@@ -141,6 +144,7 @@ class Theme(ABC):
 
 
 # ── Public API ──────────────────────────────────────────────────────────────
+
 
 def apply_theme(name: str, app: QApplication, window: QMainWindow) -> str:
     """Look up *name* in the registry and apply it (QSS + window setup).

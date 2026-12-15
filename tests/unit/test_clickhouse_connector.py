@@ -48,8 +48,12 @@ def fake_client(query_result=None, error=None) -> MagicMock:
 
 def info(**overrides) -> ConnectionInfo:
     base = dict(
-        engine="clickhouse", host="ch01", port=8123, user="default",
-        password="pw", database="analytics",
+        engine="clickhouse",
+        host="ch01",
+        port=8123,
+        user="default",
+        password="pw",
+        database="analytics",
     )
     base.update(overrides)
     return ConnectionInfo(**base)
@@ -110,9 +114,7 @@ class TestHelpers:
         assert _literal(decimal.Decimal("1.5")) == "1.5"
         assert _literal("O'Brien") == "'O\\'Brien'"
         assert _literal(datetime.date(2026, 1, 2)) == "'2026-01-02'"
-        assert (
-            _literal(datetime.datetime(2026, 1, 2, 3, 4, 5)) == "'2026-01-02 03:04:05'"
-        )
+        assert _literal(datetime.datetime(2026, 1, 2, 3, 4, 5)) == "'2026-01-02 03:04:05'"
 
 
 class TestClientKwargs:

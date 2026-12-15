@@ -44,13 +44,14 @@ def list_databases(
     """List all databases on the server."""
     cid = _resolve_conn(conn)
 
-    from open_navicat.dal.connection_pool import _loop, connection_pool
+    from open_navicat.dal.connection_pool import _get_loop, connection_pool
+
     connector = connection_pool.get(cid)
     if not connector:
         console.print("[red]No active connection.[/red]")
         raise typer.Exit(1)
 
-    dbs = _loop.run_until_complete(connector.list_databases())
+    dbs = _get_loop().run_until_complete(connector.list_databases())
     rows = [{"name": db.name, "charset": db.charset, "collation": db.collation} for db in dbs]
     if not rows:
         console.print("[yellow]No databases found.[/yellow]")
@@ -109,11 +110,15 @@ def show_schema(
 
     # Columns
     col_rows = [
-        {"name": c.name, "type": c.data_type, "nullable": "YES" if c.nullable else "NO",
-         "default": str(c.default) if c.default is not None else "",
-         "key": "PRI" if c.is_primary_key else ("UNI" if c.is_unique else ""),
-         "extra": "AUTO_INC" if c.is_auto_increment else "",
-         "comment": c.comment}
+        {
+            "name": c.name,
+            "type": c.data_type,
+            "nullable": "YES" if c.nullable else "NO",
+            "default": str(c.default) if c.default is not None else "",
+            "key": "PRI" if c.is_primary_key else ("UNI" if c.is_unique else ""),
+            "extra": "AUTO_INC" if c.is_auto_increment else "",
+            "comment": c.comment,
+        }
         for c in info.columns
     ]
     format_output(col_rows, "table", title=f"Columns: {database}.{table_name}")
@@ -121,8 +126,12 @@ def show_schema(
     # Indexes
     if info.indexes:
         idx_rows = [
-            {"name": i.name, "columns": ", ".join(i.columns), "unique": str(i.is_unique),
-             "type": i.index_type}
+            {
+                "name": i.name,
+                "columns": ", ".join(i.columns),
+                "unique": str(i.is_unique),
+                "type": i.index_type,
+            }
             for i in info.indexes
         ]
         format_output(idx_rows, "table", title="Indexes")
@@ -130,8 +139,13 @@ def show_schema(
     # FK
     if info.foreign_keys:
         fk_rows = [
-            {"name": fk.name, "column": fk.column, "references": f"{fk.ref_table}({fk.ref_column})",
-             "on_delete": fk.on_delete, "on_update": fk.on_update}
+            {
+                "name": fk.name,
+                "column": fk.column,
+                "references": f"{fk.ref_table}({fk.ref_column})",
+                "on_delete": fk.on_delete,
+                "on_update": fk.on_update,
+            }
             for fk in info.foreign_keys
         ]
         format_output(fk_rows, "table", title="Foreign Keys")
@@ -178,6 +192,7 @@ def create_table(
         raise typer.Exit()
 
     from open_navicat.services.query_engine import query_engine
+
     result = query_engine.execute(cid, ddl)
     if result.success:
         console.print(f"[green]✓ Table '{name}' created.[/green]")
@@ -190,8 +205,12 @@ def create_table(
 def schema_diff(
     source: str = typer.Argument(..., help="Source database (format: db.table or db)"),
     target: str = typer.Argument(..., help="Target database"),
-    conn: str = typer.Option("", "--conn", "-c", help="Connection name (for both source and target)"),
-    target_conn: str = typer.Option("", "--target-conn", help="Connection name for target (default: same as source)"),
+    conn: str = typer.Option(
+        "", "--conn", "-c", help="Connection name (for both source and target)"
+    ),
+    target_conn: str = typer.Option(
+        "", "--target-conn", help="Connection name for target (default: same as source)"
+    ),
     detail: bool = typer.Option(False, "--detail", "-d", help="Show column/index/FK level details"),
 ) -> None:
     """Compare schema between two databases (full structural diff)."""
@@ -210,38 +229,59 @@ def schema_diff(
 
     # Added tables
     for t in diff.added_tables:
-        rows.append({"object": f"[green]+ {t.name}[/green]", "type": "TABLE",
-                      "change": "Only in source"})
+        rows.append(
+            {"object": f"[green]+ {t.name}[/green]", "type": "TABLE", "change": "Only in source"}
+        )
         if detail:
             for col in t.columns:
-                rows.append({"object": f"  · {col.name} {col.data_type}", "type": "",
-                              "change": "New column"})
+                rows.append(
+                    {
+                        "object": f"  · {col.name} {col.data_type}",
+                        "type": "",
+                        "change": "New column",
+                    }
+                )
 
     # Removed tables
     for tbl_name in diff.removed_tables:
-        rows.append({"object": f"[red]- {tbl_name}[/red]", "type": "TABLE",
-                      "change": "Only in target"})
+        rows.append(
+            {"object": f"[red]- {tbl_name}[/red]", "type": "TABLE", "change": "Only in target"}
+        )
 
     # Modified tables
     for td in diff.modified_tables:
-        rows.append({"object": f"[yellow]~ {td.table_name}[/yellow]", "type": "TABLE",
-                      "change": "Modified"})
+        rows.append(
+            {"object": f"[yellow]~ {td.table_name}[/yellow]", "type": "TABLE", "change": "Modified"}
+        )
         if detail:
             for col in td.added_columns:
-                rows.append({"object": f"  [green]+ {col.name} {col.data_type}[/green]",
-                              "type": "", "change": "ADD COLUMN"})
+                rows.append(
+                    {
+                        "object": f"  [green]+ {col.name} {col.data_type}[/green]",
+                        "type": "",
+                        "change": "ADD COLUMN",
+                    }
+                )
             for col_name in td.removed_columns:
-                rows.append({"object": f"  [red]- {col_name}[/red]",
-                              "type": "", "change": "DROP COLUMN"})
+                rows.append(
+                    {"object": f"  [red]- {col_name}[/red]", "type": "", "change": "DROP COLUMN"}
+                )
             for cd in td.modified_columns:
-                rows.append({"object": f"  [yellow]~ {cd.column_name}: {cd.old_type} → {cd.new_type}[/yellow]",
-                              "type": "", "change": "MODIFY COLUMN"})
+                rows.append(
+                    {
+                        "object": f"  [yellow]~ {cd.column_name}: {cd.old_type} → {cd.new_type}[/yellow]",
+                        "type": "",
+                        "change": "MODIFY COLUMN",
+                    }
+                )
 
     format_output(rows, "table", title=f"Schema Diff: {source} ↔ {target}")
-    console.print(f"\nTotal: {diff.total_changes} differences "
-                  f"(+{len(diff.added_tables)} tables, "
-                  f"-{len(diff.removed_tables)} tables, "
-                  f"~{len(diff.modified_tables)} tables)")
+    console.print(
+        f"\nTotal: {diff.total_changes} differences "
+        f"(+{len(diff.added_tables)} tables, "
+        f"-{len(diff.removed_tables)} tables, "
+        f"~{len(diff.modified_tables)} tables)"
+    )
 
 
 @schema_app.command("sync")
@@ -249,9 +289,13 @@ def schema_sync(
     source: str = typer.Argument(..., help="Source database (format: db.table or db)"),
     target: str = typer.Argument(..., help="Target database"),
     conn: str = typer.Option("", "--conn", "-c", help="Connection name"),
-    target_conn: str = typer.Option("", "--target-conn", help="Connection name for target (default: same as source)"),
+    target_conn: str = typer.Option(
+        "", "--target-conn", help="Connection name for target (default: same as source)"
+    ),
     apply: bool = typer.Option(False, "--apply", "-a", help="Apply changes to target"),
-    preview: bool = typer.Option(True, "--preview/--no-preview", help="Preview changes before applying"),
+    preview: bool = typer.Option(
+        True, "--preview/--no-preview", help="Preview changes before applying"
+    ),
 ) -> None:
     """Synchronize schema from source to target (full structural diff)."""
     cid = _resolve_conn(conn)
@@ -268,7 +312,9 @@ def schema_sync(
 
     statements = sync_engine.generate_sync_script(diff, target_db=target)
 
-    console.print(f"[yellow]{diff.total_changes} change(s) · {len(statements)} DDL statement(s):[/yellow]\n")
+    console.print(
+        f"[yellow]{diff.total_changes} change(s) · {len(statements)} DDL statement(s):[/yellow]\n"
+    )
     for stmt in statements:
         console.print(Syntax(beautify(stmt), "sql", theme="monokai", word_wrap=True))
         console.print("---")
@@ -295,7 +341,9 @@ def schema_sync(
 
 @schema_app.command("design")
 def ai_design(
-    description: str = typer.Argument(..., help="Describe your database requirements in plain language"),
+    description: str = typer.Argument(
+        ..., help="Describe your database requirements in plain language"
+    ),
     conn: str = typer.Option("", "--conn", "-c", help="Connection name (optional, for deploy)"),
     deploy: bool = typer.Option(False, "--deploy", "-d", help="Deploy to database after design"),
     preview: bool = typer.Option(True, "--preview/--no-preview", help="Preview before deploy"),
@@ -321,6 +369,7 @@ def ai_design(
                 raise typer.Exit()
 
         from open_navicat.services.query_engine import query_engine
+
         result = query_engine.execute(cid, ddl)
         if result.success:
             console.print("[green]✓ Schema deployed successfully![/green]")

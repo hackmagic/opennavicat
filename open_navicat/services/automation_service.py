@@ -51,10 +51,12 @@ class AutomationService:
         if self._scheduler is None:
             try:
                 from apscheduler.schedulers.qt import QtScheduler
+
                 self._scheduler = QtScheduler()
             except ImportError:
                 # Fallback: BackgroundScheduler if no Qt
                 from apscheduler.schedulers.background import BackgroundScheduler
+
                 self._scheduler = BackgroundScheduler()
         return self._scheduler
 
@@ -266,8 +268,11 @@ class AutomationService:
             return None
         try:
             return CronTrigger(
-                minute=parts[0], hour=parts[1], day=parts[2],
-                month=parts[3], day_of_week=parts[4],
+                minute=parts[0],
+                hour=parts[1],
+                day=parts[2],
+                month=parts[3],
+                day_of_week=parts[4],
             )
         except Exception as exc:
             _log.warning("Invalid cron expression %r: %s", cron_expr, exc)
@@ -279,6 +284,7 @@ class AutomationService:
         """Dispatch notification to all registered plugin backends."""
         try:
             from open_navicat.plugin.manager import plugin_manager
+
             backends = plugin_manager.get_notification_backends()
             cfg = {"url": ""}  # ponytail: read from job config in the future
             for name, send in backends.items():
@@ -303,12 +309,14 @@ class AutomationService:
 
         try:
             from open_navicat.dal.local_config import local_db as _db
+
             conn_info = _db.get_connection(conn_id)
             if not conn_info:
                 local_db.update_job_status(job["id"], "failed: no connection")
                 return
 
             from open_navicat.services.backup_service import backup_service
+
             backup_service.backup_dir = output_dir
             backup_service.create_backup(conn_info, database, compress=compress)
             local_db.update_job_status(job["id"], "success")
@@ -348,7 +356,11 @@ class AutomationService:
 
             # Switch database if specified
             if database:
-                from open_navicat.dal.connection_pool import _loop
+                from open_navicat.dal.connection_pool import _get_loop
+
+                if connector is None:
+                    local_db.update_job_status(job["id"], "failed: connection failed")
+                    return
                 # ``ConnectionInfo.engine`` is free-form user input ("PostgreSQL",
                 # "pg"), so it is resolved through the driver registry before it
                 # decides the dialect.
@@ -358,13 +370,19 @@ class AutomationService:
                 # identifier and the rest of it was executed as SQL).
                 quoted = quote_identifier(database, engine)
                 if engine == "postgresql":
-                    _loop.run_until_complete(connector.execute(f"SET search_path TO {quoted}"))
+                    _get_loop().run_until_complete(
+                        connector.execute(f"SET search_path TO {quoted}")
+                    )
                 else:
-                    _loop.run_until_complete(connector.execute(f"USE {quoted}"))
+                    _get_loop().run_until_complete(connector.execute(f"USE {quoted}"))
 
+            if connector is None:
+                local_db.update_job_status(job["id"], "failed: connection failed")
+                return
             # Execute query
-            from open_navicat.dal.connection_pool import _loop
-            result = _loop.run_until_complete(connector.execute(sql))
+            from open_navicat.dal.connection_pool import _get_loop
+
+            result = _get_loop().run_until_complete(connector.execute(sql))
 
             if result.success:
                 local_db.update_job_status(job["id"], f"success: {result.row_count} rows")
@@ -401,12 +419,17 @@ class AutomationService:
                 if not success:
                     local_db.update_job_status(job["id"], "failed: connection failed")
                     return
+                connector = connection_pool.get(conn_id)
+                if connector is None:
+                    local_db.update_job_status(job["id"], "failed: connection failed")
+                    return
 
             engine = conn_info.engine if conn_info else "mysql"
 
             if sync_type == "schema":
                 from open_navicat.dal.connection_pool import _get_loop
                 from open_navicat.services.sync_engine import sync_engine
+
                 diff = sync_engine.compare_databases(conn_id, source_db, target_db)
                 if diff.has_changes:
                     stmts = sync_engine.generate_sync_script(diff, target_db, engine)
@@ -420,19 +443,28 @@ class AutomationService:
             else:
                 from open_navicat.dal.connection_pool import _get_loop
                 from open_navicat.services.data_sync_engine import data_sync_engine
+
                 tables = _get_loop().run_until_complete(
-                    connector.execute("SHOW TABLES" if engine != "postgresql"
-                                      else "SELECT tablename FROM pg_tables WHERE schemaname='public'")
+                    connector.execute(
+                        "SHOW TABLES"
+                        if engine != "postgresql"
+                        else "SELECT tablename FROM pg_tables WHERE schemaname='public'"
+                    )
                 )
                 table_names = [row[0] for row in (tables.rows if tables and tables.rows else [])]
                 for tbl in table_names:
                     if tbl in (source_db, target_db):
                         continue
-                    diff = data_sync_engine.compare_tables(
-                        conn_id, source_db, tbl, conn_id, target_db, tbl,
+                    data_diff = data_sync_engine.compare_tables(
+                        conn_id,
+                        source_db,
+                        tbl,
+                        conn_id,
+                        target_db,
+                        tbl,
                     )
-                    if diff.total_diffs > 0:
-                        script = data_sync_engine.generate_sync_script(diff, engine)
+                    if data_diff.total_diffs > 0:
+                        script = data_sync_engine.generate_sync_script(data_diff, engine)
                         if script:
                             _get_loop().run_until_complete(connector.execute(script))
                 local_db.update_job_status(job["id"], "success: data synced")

@@ -97,7 +97,9 @@ def export_data(
     table: str = typer.Argument(..., help="Table name (format: db.table)"),
     output: str = typer.Option("", "--output", "-o", help="Output file path"),
     format: str = typer.Option(
-        "csv", "--format", "-f",
+        "csv",
+        "--format",
+        "-f",
         help="Export format: csv|tsv|json|markdown|xlsx|sql",
     ),
     conn: str = typer.Option("", "--conn", "-c", help="Connection name"),
@@ -190,7 +192,9 @@ def import_data(
     conn: str = typer.Option("", "--conn", "-c", help="Connection name"),
     batch_size: int = typer.Option(1000, "--batch-size", "-b", help="Rows per batch insert"),
     no_header: bool = typer.Option(False, "--no-header", help="The file has no header row"),
-    columns: str = typer.Option("", "--columns", help="Comma-separated names (implies --no-header)"),
+    columns: str = typer.Option(
+        "", "--columns", help="Comma-separated names (implies --no-header)"
+    ),
     delimiter: str = typer.Option("", "--delimiter", help="Force the CSV delimiter"),
     sheet: str = typer.Option("", "--sheet", help="Worksheet for workbooks"),
     encoding: str = typer.Option("", "--encoding", help="File encoding (default utf-8-sig)"),
@@ -247,14 +251,17 @@ def import_data(
         )
 
     if dry_run:
+
         async def _plan():
             info = await connector.get_table_info(database, table_name)
             target = list(getattr(info, "columns", []) or [])
             first = next(iter_batches(file, _read_options()), None)
             source = first.columns if first else []
             return plan_migration(
-                source, target,
-                table=table_name, database=database,
+                source,
+                target,
+                table=table_name,
+                database=database,
                 batch_size=opts.batch_size,
                 row_count=count_rows(file, _read_options()),
             )
@@ -277,8 +284,12 @@ def import_data(
     try:
         result = loop.run_until_complete(
             run_migration(
-                connector, database, table_name, file,
-                options=opts, on_progress=_progress,
+                connector,
+                database,
+                table_name,
+                file,
+                options=opts,
+                on_progress=_progress,
             )
         )
     except ImportFileError as exc:
@@ -357,6 +368,9 @@ def generate_data(
     from open_navicat.dal.connection_pool import connection_pool
 
     connector = connection_pool.get(cid)
+    if connector is None:
+        console.print("[red]No active connection.[/red]")
+        raise typer.Exit(1)
     inserted = pool_loop.run_until_complete(connector.batch_insert(database, table_name, rows))
     console.print(f"[green]✓ Inserted {inserted} rows into {table}[/green]")
 
@@ -385,7 +399,9 @@ def data_compare(
 
     console.print(f"[yellow]Comparing {src_db}.{src_tbl} → {tgt_db}.{tgt_tbl}...[/yellow]")
     try:
-        result = data_sync_engine.compare_tables(src_conn, src_db, src_tbl, tgt_conn, tgt_db, tgt_tbl)
+        result = data_sync_engine.compare_tables(
+            src_conn, src_db, src_tbl, tgt_conn, tgt_db, tgt_tbl
+        )
     except NavicatError as err:
         _fail("Comparison failed", err)
         return
@@ -439,7 +455,9 @@ def data_sync(
 
     console.print(f"[yellow]Comparing {src_db}.{src_tbl} → {tgt_db}.{tgt_tbl}...[/yellow]")
     try:
-        result = data_sync_engine.compare_tables(src_conn, src_db, src_tbl, tgt_conn, tgt_db, tgt_tbl)
+        result = data_sync_engine.compare_tables(
+            src_conn, src_db, src_tbl, tgt_conn, tgt_db, tgt_tbl
+        )
     except NavicatError as err:
         _fail("Comparison failed", err)
         return

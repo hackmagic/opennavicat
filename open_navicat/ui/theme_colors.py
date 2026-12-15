@@ -8,6 +8,7 @@ from open_navicat.config import config
 def get_colors():
     """Return the Color class for the currently active theme."""
     from open_navicat.ui.themes import _ensure_themes_loaded, theme_map
+
     _ensure_themes_loaded()
     name = config.get("theme", "pro-dark")
     cls = theme_map.get(name)
@@ -31,5 +32,6 @@ def get_colors():
             ERROR = "#f38ba8"
             SUCCESS = "#a6e3a1"
             WARNING = "#f9e2af"
+
         return _Fallback
     return cls.Color

@@ -43,8 +43,9 @@ class FakeTableInfo:
 class FakeConnector:
     """Duck-typed stand-in: only get_table_info/batch_insert/execute."""
 
-    def __init__(self, columns=(), *, fail_begin=False, fail_commit=False,
-                 fail_insert=False) -> None:
+    def __init__(
+        self, columns=(), *, fail_begin=False, fail_commit=False, fail_insert=False
+    ) -> None:
         self.columns = list(columns)
         self.inserted: list[tuple[str, str, list[dict]]] = []
         self.sql: list[str] = []
@@ -198,8 +199,8 @@ class TestTypeFamilies:
         assert type_family("bigint(20) unsigned") == "int"
         assert type_family("tinyint(4)") == "int"
         assert type_family("tinyint(1)") == "bool"  # MySQL boolean
-        assert type_family("bit") == "bool"          # SQL Server boolean
-        assert type_family("bit(8)") == "text"       # PG bit string
+        assert type_family("bit") == "bool"  # SQL Server boolean
+        assert type_family("bit(8)") == "text"  # PG bit string
         assert type_family("decimal(10,2)") == "decimal"
         assert type_family("numeric") == "decimal"
         assert type_family("float8") == "float"
@@ -214,7 +215,8 @@ class TestBuildMapping:
         cols = [col("id", "int"), col("name", "varchar(50)")]
         mapping, unmatched = build_mapping(["id", "name"], cols)
         assert [(m.source, m.target, m.data_type) for m in mapping] == [
-            ("id", "id", "int"), ("name", "name", "varchar(50)"),
+            ("id", "id", "int"),
+            ("name", "name", "varchar(50)"),
         ]
         assert unmatched == []
 
@@ -248,7 +250,9 @@ class TestPlanMigration:
         assert plan.row_count is None and plan.batch_count is None
 
     def test_required_target_without_source_warns(self):
-        plan = plan_migration(["name"], [col("id", "int", is_primary_key=True), col("name", "varchar(10)")])
+        plan = plan_migration(
+            ["name"], [col("id", "int", is_primary_key=True), col("name", "varchar(10)")]
+        )
         assert "id" in plan.unmatched_target
         assert any("id" in n and "required" in n for n in plan.notes)
 
@@ -266,8 +270,9 @@ class TestPlanMigration:
         assert not any("created is required" in n for n in plan.notes)
 
     def test_render_shows_mapping(self):
-        plan = plan_migration(["id"], [col("id", "int")], table="t", database="d",
-                              row_count=5, batch_size=2)
+        plan = plan_migration(
+            ["id"], [col("id", "int")], table="t", database="d", row_count=5, batch_size=2
+        )
         text = plan.render()
         assert "table: d.t" in text
         assert "id -> id [int]" in text
@@ -283,7 +288,9 @@ class TestPlanMigration:
 class TestRunMigration:
     async def test_happy_path(self, tmp):
         path = write(tmp, "people.csv", "id,name,score\n1,ada,91.5\n2,linus,88\n")
-        conn = FakeConnector([col("id", "int"), col("name", "varchar(50)"), col("score", "decimal(5,1)")])
+        conn = FakeConnector(
+            [col("id", "int"), col("name", "varchar(50)"), col("score", "decimal(5,1)")]
+        )
         result = await run_migration(conn, "db", "people", path)
         assert result.ok
         assert (result.rows_read, result.rows_written, result.rows_failed) == (2, 2, 0)
@@ -308,7 +315,10 @@ class TestRunMigration:
         conn = FakeConnector([col("id", "int")])
         seen: list[tuple[int, int]] = []
         await run_migration(
-            conn, "db", "p", path,
+            conn,
+            "db",
+            "p",
+            path,
             options=MigrationOptions(batch_size=2),
             on_progress=lambda p: seen.append((p.rows_read, p.rows_written)),
         )
@@ -327,7 +337,9 @@ class TestRunMigration:
     async def test_stop_on_error_rolls_back(self, tmp):
         path = write(tmp, "s.csv", "id\n1\nbad\n3\n")
         conn = FakeConnector([col("id", "int")])
-        result = await run_migration(conn, "db", "s", path, options=MigrationOptions(stop_on_error=True))
+        result = await run_migration(
+            conn, "db", "s", path, options=MigrationOptions(stop_on_error=True)
+        )
         assert result.aborted
         assert not result.committed
         assert conn.sql == ["BEGIN", "ROLLBACK"]
@@ -336,7 +348,9 @@ class TestRunMigration:
     async def test_no_transaction_mode(self, tmp):
         path = write(tmp, "nt.csv", "id\n1\n")
         conn = FakeConnector([col("id", "int")])
-        result = await run_migration(conn, "db", "nt", path, options=MigrationOptions(transactional=False))
+        result = await run_migration(
+            conn, "db", "nt", path, options=MigrationOptions(transactional=False)
+        )
         assert conn.sql == []
         assert result.rows_written == 1
         assert not result.committed
@@ -368,7 +382,9 @@ class TestRunMigration:
     async def test_insert_failure_stop_on_error_rolls_back(self, tmp):
         path = write(tmp, "if2.csv", "id,name\n1,a\n2,b\n")
         conn = FakeConnector([col("id", "int"), col("name", "varchar(10)")], fail_insert=True)
-        result = await run_migration(conn, "db", "if2", path, options=MigrationOptions(stop_on_error=True))
+        result = await run_migration(
+            conn, "db", "if2", path, options=MigrationOptions(stop_on_error=True)
+        )
         assert result.aborted
         assert conn.sql == ["BEGIN", "ROLLBACK"]
 
@@ -384,7 +400,9 @@ class TestRunMigration:
     async def test_headerless_file_with_declared_columns(self, tmp):
         path = write(tmp, "hl.csv", "1,ada\n2,linus\n")
         conn = FakeConnector([col("id", "int"), col("name", "varchar(10)")])
-        result = await run_migration(conn, "db", "hl", path, options=MigrationOptions(columns=("id", "name")))
+        result = await run_migration(
+            conn, "db", "hl", path, options=MigrationOptions(columns=("id", "name"))
+        )
         assert result.rows_written == 2
         assert conn.inserted[0][2] == [{"id": 1, "name": "ada"}, {"id": 2, "name": "linus"}]
 

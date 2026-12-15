@@ -82,9 +82,12 @@ class SnippetManagerDialog(QDialog):
         self._btn_save.clicked.connect(self._save_snippet)
         right_layout.addWidget(self._btn_save)
 
-        right_layout.addWidget(QLabel(
-            t("snippet.variable_hint"), right,
-        ))
+        right_layout.addWidget(
+            QLabel(
+                t("snippet.variable_hint"),
+                right,
+            )
+        )
 
         splitter.addWidget(right)
         splitter.setSizes([200, 480])
@@ -141,7 +144,8 @@ class SnippetManagerDialog(QDialog):
         if self._current_id is None:
             return
         reply = QMessageBox.question(
-            self, t("common.confirm"),
+            self,
+            t("common.confirm"),
             t("snippet.confirm_delete"),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )

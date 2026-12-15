@@ -81,8 +81,9 @@ class TestConnectorContract:
 class TestPoolDiagnostics:
     def test_missing_driver_reaches_the_pool_as_a_typed_error(self) -> None:
         pool = ConnectionPool()
-        with patch(f"{POOL}.get_connector_class", return_value=PostgreSQLConnector), patch(
-            "open_navicat.drivers.postgresql_connector.asyncpg", None
+        with (
+            patch(f"{POOL}.get_connector_class", return_value=PostgreSQLConnector),
+            patch("open_navicat.drivers.postgresql_connector.asyncpg", None),
         ):
             assert pool.open(_info()) is False
         err = pool.last_error

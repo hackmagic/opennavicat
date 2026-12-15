@@ -422,7 +422,12 @@ class TestListRoutines:
 class TestListTriggers:
     async def test_trigger_pairs_follow_the_naming_contract(self) -> None:
         connector, _, _ = make_connector(
-            {MARKS["triggers"]: [("public", "orders", "trig_a"), ("reporting", "hidden", "trig_b")]},
+            {
+                MARKS["triggers"]: [
+                    ("public", "orders", "trig_a"),
+                    ("reporting", "hidden", "trig_b"),
+                ]
+            },
             database="postgres",
         )
         assert await connector.list_triggers("postgres") == [
@@ -517,7 +522,18 @@ FULL_ROWS = {
     MARKS["resolve"]: [("reporting",)],
     MARKS["table_row"]: [(-1, "a comment", "heap", 16384)],
     MARKS["columns"]: [
-        ("id", "bigint", "NO", "nextval('hidden_table_id_seq'::regclass)", None, None, None, None, None, 1),
+        (
+            "id",
+            "bigint",
+            "NO",
+            "nextval('hidden_table_id_seq'::regclass)",
+            None,
+            None,
+            None,
+            None,
+            None,
+            1,
+        ),
         ("name", "text", "YES", None, None, None, None, None, None, 2),
     ],
     MARKS["pk"]: [("id",)],
@@ -610,9 +626,9 @@ class TestGetTableInfo:
         assert info.indexes[1].columns == ["name"]
         # A qualified foreign-key target keeps the naming contract, otherwise a
         # reference into another schema would look like a public table.
-        assert [
-            (fk.column, fk.ref_table, fk.ref_column) for fk in info.foreign_keys
-        ] == [("other_id", "reporting.other_table", "id")]
+        assert [(fk.column, fk.ref_table, fk.ref_column) for fk in info.foreign_keys] == [
+            ("other_id", "reporting.other_table", "id")
+        ]
 
     async def test_unknown_table_returns_an_empty_shell(self) -> None:
         connector, _, _ = make_connector({}, database="postgres")
@@ -654,9 +670,7 @@ class TestLifecycle:
         assert fake.connections["alpha"].close_calls == 1
         assert fake.connections["beta"].close_calls == 1
 
-    async def test_disconnect_survives_a_session_that_will_not_close(
-        self, caplog: Any
-    ) -> None:
+    async def test_disconnect_survives_a_session_that_will_not_close(self, caplog: Any) -> None:
         connector, fake, pool = make_connector({}, database="postgres")
         await connector.list_tables("alpha")
         conn = fake.connections["alpha"]
@@ -747,9 +761,7 @@ class TestCrudPrimitives:
 
     async def test_batch_insert_qualified_name(self) -> None:
         connector, _, pool = make_connector({}, database="postgres")
-        assert (
-            await connector.batch_insert("postgres", "reporting.hidden_table", [{"id": 7}]) == 1
-        )
+        assert await connector.batch_insert("postgres", "reporting.hidden_table", [{"id": 7}]) == 1
         sql, _args = pool._conn.executed[0]
         assert 'INSERT INTO "reporting"."hidden_table"' in sql
         assert '"public".' not in sql
@@ -844,3 +856,22 @@ class TestAsyncApiSurface:
         assert asyncio.iscoroutinefunction(connector._open_database_connection)
         assert asyncio.iscoroutinefunction(connector._database_connection)
         assert asyncio.run(run()) is not None
+
+
+class TestQueryDatabaseSelection:
+    async def test_execute_follows_selected_database_and_can_switch_back(self) -> None:
+        connector, fake, pool = make_connector({}, database="postgres")
+
+        await connector.use_database("reporting")
+        result = await connector.execute("SELECT * FROM orders")
+        assert result.success
+        assert connector.current_database() == "reporting"
+        assert any(
+            sql == "SELECT * FROM orders" for sql, _ in fake.connections["reporting"].executed
+        )
+        assert all(sql != "SELECT * FROM orders" for sql, _ in pool._conn.executed)
+
+        await connector.use_database("postgres")
+        result = await connector.execute("SELECT 42")
+        assert result.success
+        assert any(sql == "SELECT 42" for sql, _ in pool._conn.executed)

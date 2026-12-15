@@ -16,12 +16,16 @@ console = Console()
 def sql_translate(
     sql: str = typer.Argument(..., help="SQL statement to translate"),
     source: str = typer.Option("mysql", "--from", "-f", help="Source dialect (mysql, postgresql)"),
-    target: str = typer.Option("postgresql", "--to", "-t", help="Target dialect (mysql, postgresql)"),
+    target: str = typer.Option(
+        "postgresql", "--to", "-t", help="Target dialect (mysql, postgresql)"
+    ),
 ) -> None:
     """Translate SQL between MySQL and PostgreSQL dialects."""
     result = translate_sql(sql, source, target)
     if result == sql:
-        console.print("[yellow]Translation returned unchanged — dialect may already match or parsing failed.[/yellow]")
+        console.print(
+            "[yellow]Translation returned unchanged — dialect may already match or parsing failed.[/yellow]"
+        )
     console.print(Syntax(result, "sql", theme="monokai", word_wrap=True))
 
 

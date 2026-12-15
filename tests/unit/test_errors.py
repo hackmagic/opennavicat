@@ -64,14 +64,10 @@ class TestRedaction:
         assert "SELECT password FROM users" in redact(sql)
 
     def test_masks_empty_user_dsn(self) -> None:
-        assert redact("redis://:MySecretPw@127.0.0.1:6379/0") == (
-            "redis://:***@127.0.0.1:6379/0"
-        )
+        assert redact("redis://:MySecretPw@127.0.0.1:6379/0") == ("redis://:***@127.0.0.1:6379/0")
 
     def test_masks_password_containing_at_sign(self) -> None:
-        assert redact("mongodb://user:p@ss@host:27017/db") == (
-            "mongodb://user:***@host:27017/db"
-        )
+        assert redact("mongodb://user:p@ss@host:27017/db") == ("mongodb://user:***@host:27017/db")
 
     def test_masks_scheme_less_password_containing_at_sign(self) -> None:
         assert redact("user:p@ss@host:27017/db") == "user:***@host:27017/db"
@@ -104,9 +100,7 @@ class TestRedaction:
 
     def test_masks_stored_ciphertext(self) -> None:
         token = "enc:v1:gAAAAABm1xYzZQ=="
-        assert redact(f"stored value {token} is invalid") == (
-            "stored value enc:v1:*** is invalid"
-        )
+        assert redact(f"stored value {token} is invalid") == ("stored value enc:v1:*** is invalid")
 
     def test_masks_ciphertext_inside_a_kv_pair(self) -> None:
         token = "enc:v1:gAAAAABm1xYzZQ=="

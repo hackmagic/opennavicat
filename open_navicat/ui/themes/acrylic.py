@@ -16,18 +16,18 @@ from PySide6.QtWidgets import QMainWindow
 logger = logging.getLogger("opennavicat.theme.dwm")
 
 # ── Colour palette (kept for backward compat via glass_theme.py) ──────
-GLASS_LIGHT    = "rgba(255, 255, 255, 0.06)"
-GLASS_MEDIUM   = "rgba(255, 255, 255, 0.10)"
-GLASS_DARK     = "rgba(0, 0, 0, 0.20)"
-GLASS_ACTIVE   = "rgba(255, 255, 255, 0.15)"
+GLASS_LIGHT = "rgba(255, 255, 255, 0.06)"
+GLASS_MEDIUM = "rgba(255, 255, 255, 0.10)"
+GLASS_DARK = "rgba(0, 0, 0, 0.20)"
+GLASS_ACTIVE = "rgba(255, 255, 255, 0.15)"
 
-TEXT_PRIMARY   = "#f0f0f0"
+TEXT_PRIMARY = "#f0f0f0"
 TEXT_SECONDARY = "#b0b0b0"
-TEXT_ACCENT    = "#64b5f6"
-TEXT_MUTED     = "#888888"
+TEXT_ACCENT = "#64b5f6"
+TEXT_MUTED = "#888888"
 
-BORDER_LIGHT   = "rgba(255, 255, 255, 0.12)"
-BORDER_MEDIUM  = "rgba(255, 255, 255, 0.06)"
+BORDER_LIGHT = "rgba(255, 255, 255, 0.12)"
+BORDER_MEDIUM = "rgba(255, 255, 255, 0.06)"
 
 BUTTON_PRIMARY_QSS = """
     QPushButton {
@@ -90,6 +90,7 @@ class DwmEngine:
         try:
             import pywinstyles
             from pywinstyles.py_win_style import ChangeDWMAttrib, detect
+
             if window.winId():
                 pywinstyles.apply_style(window, cls._style)
                 ChangeDWMAttrib(detect(window), 20, __import__("ctypes").c_int(1))

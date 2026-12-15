@@ -105,6 +105,7 @@ class Style:
 
 class ModelEntity:
     """In-memory entity for the ER diagram canvas."""
+
     def __init__(self, name: str = "", comment: str = "") -> None:
         self.name = name
         self.comment = comment
@@ -133,12 +134,14 @@ class ModelEntity:
         )
         # PK index
         if pk_cols:
-            info.indexes.append(IndexInfo(
-                name="PRIMARY",
-                columns=[c.name for c in pk_cols],
-                is_primary=True,
-                is_unique=True,
-            ))
+            info.indexes.append(
+                IndexInfo(
+                    name="PRIMARY",
+                    columns=[c.name for c in pk_cols],
+                    is_primary=True,
+                    is_unique=True,
+                )
+            )
         return info
 
     @staticmethod
@@ -164,13 +167,18 @@ class ModelEntity:
 
 class ModelColumn:
     """A column in an ER entity."""
-    def __init__(self, name: str = "", data_type: str = "VARCHAR",
-                 char_max_length: Optional[int] = 255,
-                 nullable: bool = True,
-                 default: str = "",
-                 is_primary_key: bool = False,
-                 is_auto_increment: bool = False,
-                 comment: str = "") -> None:
+
+    def __init__(
+        self,
+        name: str = "",
+        data_type: str = "VARCHAR",
+        char_max_length: Optional[int] = 255,
+        nullable: bool = True,
+        default: str = "",
+        is_primary_key: bool = False,
+        is_auto_increment: bool = False,
+        comment: str = "",
+    ) -> None:
         self.name = name
         self.data_type = data_type
         self.char_max_length = char_max_length
@@ -184,9 +192,15 @@ class ModelColumn:
 
 class ModelRelation:
     """Relationship between two entities."""
-    def __init__(self, from_entity: str, to_entity: str,
-                 from_column: str = "", to_column: str = "",
-                 relation_type: str = "1:N") -> None:
+
+    def __init__(
+        self,
+        from_entity: str,
+        to_entity: str,
+        from_column: str = "",
+        to_column: str = "",
+        relation_type: str = "1:N",
+    ) -> None:
         self.from_entity = from_entity
         self.to_entity = to_entity
         self.from_column = from_column
@@ -264,9 +278,11 @@ class EntityItem(QGraphicsItem):
         painter.setFont(Style.FONT_HEADER)
         painter.setPen(Style.TEXT_HEADER)
         name = self._entity.name or "New Table"
-        painter.drawText(header_rect.adjusted(12, 0, -12, 0),
-                         Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                         name)
+        painter.drawText(
+            header_rect.adjusted(12, 0, -12, 0),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            name,
+        )
 
         # Column rows
         painter.setFont(Style.FONT_COLUMN)
@@ -281,48 +297,58 @@ class EntityItem(QGraphicsItem):
 
             if self._model_level == "conceptual":
                 painter.setPen(Style.TEXT_COLUMN)
-                painter.drawText(col_rect,
-                                 Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                                 f"  {col.name}")
+                painter.drawText(
+                    col_rect,
+                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                    f"  {col.name}",
+                )
             elif self._model_level == "logical":
                 if col.is_primary_key:
                     painter.setPen(Style.TEXT_PK)
                     painter.drawText(QRectF(rect.x() + 8, y, 24, Style.ROW_HEIGHT), "PK")
                     painter.setPen(Style.TEXT_COLUMN)
-                    painter.drawText(QRectF(rect.x() + 32, y, rect.width() - 40, Style.ROW_HEIGHT),
-                                     f"{col.name}")
+                    painter.drawText(
+                        QRectF(rect.x() + 32, y, rect.width() - 40, Style.ROW_HEIGHT), f"{col.name}"
+                    )
                 elif col.is_foreign_key:
                     painter.setPen(Style.TEXT_FK)
                     painter.drawText(QRectF(rect.x() + 8, y, 24, Style.ROW_HEIGHT), "FK")
                     painter.setPen(Style.TEXT_COLUMN)
-                    painter.drawText(QRectF(rect.x() + 32, y, rect.width() - 40, Style.ROW_HEIGHT),
-                                     f"{col.name}")
+                    painter.drawText(
+                        QRectF(rect.x() + 32, y, rect.width() - 40, Style.ROW_HEIGHT), f"{col.name}"
+                    )
                 else:
                     painter.setPen(Style.TEXT_COLUMN)
-                    painter.drawText(col_rect,
-                                     Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                                     f"  {col.name}")
+                    painter.drawText(
+                        col_rect,
+                        Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                        f"  {col.name}",
+                    )
             else:
                 # physical — full detail
                 if col.is_primary_key:
                     painter.setPen(Style.TEXT_PK)
-                    painter.drawText(QRectF(rect.x() + 8, y, 24, Style.ROW_HEIGHT),
-                                     "PK")
+                    painter.drawText(QRectF(rect.x() + 8, y, 24, Style.ROW_HEIGHT), "PK")
                     painter.setPen(Style.TEXT_COLUMN)
-                    painter.drawText(QRectF(rect.x() + 32, y, rect.width() - 40, Style.ROW_HEIGHT),
-                                     f"{col.name}  {col.data_type}")
+                    painter.drawText(
+                        QRectF(rect.x() + 32, y, rect.width() - 40, Style.ROW_HEIGHT),
+                        f"{col.name}  {col.data_type}",
+                    )
                 elif col.is_foreign_key:
                     painter.setPen(Style.TEXT_FK)
-                    painter.drawText(QRectF(rect.x() + 8, y, 24, Style.ROW_HEIGHT),
-                                     "FK")
+                    painter.drawText(QRectF(rect.x() + 8, y, 24, Style.ROW_HEIGHT), "FK")
                     painter.setPen(Style.TEXT_COLUMN)
-                    painter.drawText(QRectF(rect.x() + 32, y, rect.width() - 40, Style.ROW_HEIGHT),
-                                     f"{col.name}  {col.data_type}")
+                    painter.drawText(
+                        QRectF(rect.x() + 32, y, rect.width() - 40, Style.ROW_HEIGHT),
+                        f"{col.name}  {col.data_type}",
+                    )
                 else:
                     painter.setPen(Style.TEXT_COLUMN)
-                    painter.drawText(col_rect,
-                                     Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                                     f"  {col.name}  {col.data_type}")
+                    painter.drawText(
+                        col_rect,
+                        Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                        f"  {col.name}  {col.data_type}",
+                    )
 
         # Selection border
         if self.isSelected():
@@ -343,8 +369,7 @@ class EntityItem(QGraphicsItem):
 class RelationItem(QGraphicsPathItem):
     """A bezier-curve connection line between two entities."""
 
-    def __init__(self, source: EntityItem, target: EntityItem,
-                 relation: ModelRelation) -> None:
+    def __init__(self, source: EntityItem, target: EntityItem, relation: ModelRelation) -> None:
         super().__init__()
         self._source = source
         self._target = target
@@ -379,15 +404,17 @@ class RelationItem(QGraphicsPathItem):
         dx = tgt_center.x() - src_center.x()
 
         # Determine best connection side (minimize line length)
-        src_rect = QRectF(self._source.scenePos(),
-                          QPointF(self._source.boundingRect().width(),
-                                  self._source.total_height()))
+        src_rect = QRectF(
+            self._source.scenePos(),
+            QPointF(self._source.boundingRect().width(), self._source.total_height()),
+        )
 
         # Pick connection points on edges
         src_point = self._closest_edge_point(src_center, tgt_center, src_rect)
-        tgt_rect = QRectF(self._target.scenePos(),
-                          QPointF(self._target.boundingRect().width(),
-                                  self._target.total_height()))
+        tgt_rect = QRectF(
+            self._target.scenePos(),
+            QPointF(self._target.boundingRect().width(), self._target.total_height()),
+        )
         tgt_point = self._closest_edge_point(tgt_center, src_center, tgt_rect)
 
         # Bezier curve
@@ -402,12 +429,13 @@ class RelationItem(QGraphicsPathItem):
         self.setPath(path)
 
         # Arrowhead at target
-        pen_color = Style.LINE_RELATION_1N if self._relation.relation_type == "1:N" else Style.LINE_RELATION
+        pen_color = (
+            Style.LINE_RELATION_1N if self._relation.relation_type == "1:N" else Style.LINE_RELATION
+        )
         pen = QPen(pen_color, 1.5)
         self.setPen(pen)
 
-    def _closest_edge_point(self, from_pt: QPointF, to_pt: QPointF,
-                             rect: QRectF) -> QPointF:
+    def _closest_edge_point(self, from_pt: QPointF, to_pt: QPointF, rect: QRectF) -> QPointF:
         """Find the closest point on the rect edge to from_pt."""
         # Check all four edges
         candidates = []
@@ -423,8 +451,7 @@ class RelationItem(QGraphicsPathItem):
             candidates.append(QPointF(rect.right(), from_pt.y()))
 
         # Corners
-        for pt in [rect.topLeft(), rect.topRight(),
-                   rect.bottomLeft(), rect.bottomRight()]:
+        for pt in [rect.topLeft(), rect.topRight(), rect.bottomLeft(), rect.bottomRight()]:
             candidates.append(pt)
 
         # Pick the closest
@@ -448,8 +475,9 @@ class RelationItem(QGraphicsPathItem):
         label = self._relation.relation_type
         painter.setFont(QFont("Segoe UI", 8))
         painter.setPen(Style.LINE_RELATION_1N)
-        painter.drawText(QRectF(mid.x() - 20, mid.y() - 12, 40, 14),
-                         Qt.AlignmentFlag.AlignCenter, label)
+        painter.drawText(
+            QRectF(mid.x() - 20, mid.y() - 12, 40, 14), Qt.AlignmentFlag.AlignCenter, label
+        )
 
     def hoverEnterEvent(self, event) -> None:
         self._hovered = True
@@ -459,7 +487,9 @@ class RelationItem(QGraphicsPathItem):
 
     def hoverLeaveEvent(self, event) -> None:
         self._hovered = False
-        pen_color = Style.LINE_RELATION_1N if self._relation.relation_type == "1:N" else Style.LINE_RELATION
+        pen_color = (
+            Style.LINE_RELATION_1N if self._relation.relation_type == "1:N" else Style.LINE_RELATION
+        )
         self.setPen(QPen(pen_color, 1.5))
         super().hoverLeaveEvent(event)
 
@@ -471,17 +501,34 @@ class _ColumnEditorDialog(QDialog):
     """Dialog for editing a single column's properties."""
 
     DTYPES = [
-        "INT", "BIGINT", "SMALLINT", "TINYINT",
-        "VARCHAR", "CHAR", "TEXT", "LONGTEXT",
-        "DECIMAL", "FLOAT", "DOUBLE",
-        "DATE", "DATETIME", "TIMESTAMP", "TIME", "YEAR",
-        "BLOB", "LONGBLOB",
-        "BOOLEAN", "ENUM", "JSON",
+        "INT",
+        "BIGINT",
+        "SMALLINT",
+        "TINYINT",
+        "VARCHAR",
+        "CHAR",
+        "TEXT",
+        "LONGTEXT",
+        "DECIMAL",
+        "FLOAT",
+        "DOUBLE",
+        "DATE",
+        "DATETIME",
+        "TIMESTAMP",
+        "TIME",
+        "YEAR",
+        "BLOB",
+        "LONGBLOB",
+        "BOOLEAN",
+        "ENUM",
+        "JSON",
     ]
 
     def __init__(self, column: Optional[ModelColumn] = None, parent=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle(t("model_designer.edit_field") if column else t("model_designer.add_field"))
+        self.setWindowTitle(
+            t("model_designer.edit_field") if column else t("model_designer.add_field")
+        )
         self.resize(400, 300)
         layout = QFormLayout(self)
 
@@ -544,7 +591,7 @@ class _ColumnEditorDialog(QDialog):
         col.is_primary_key = self._pk_check.isChecked()
         col.is_auto_increment = self._ai_check.isChecked()
         col.nullable = self._nullable_check.isChecked()
-        col.default = self._default_edit.text().strip() or None
+        col.default = self._default_edit.text().strip()
         col.comment = self._comment_edit.text().strip()
         return col
 
@@ -554,7 +601,7 @@ class _EntityPropertyDialog(QDialog):
 
     def __init__(self, entity: ModelEntity, parent=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle(t("model_designer.edit_entity", name=entity.name or 'New Table'))
+        self.setWindowTitle(t("model_designer.edit_entity", name=entity.name or "New Table"))
         self.resize(550, 450)
         self._entity = entity
         layout = QVBoxLayout(self)
@@ -577,11 +624,16 @@ class _EntityPropertyDialog(QDialog):
         layout.addWidget(QLabel(t("model_designer.field_list"), self))
         self._col_table = QTableWidget(self)
         self._col_table.setColumnCount(6)
-        self._col_table.setHorizontalHeaderLabels([
-            t("model_designer.col_name"), t("model_designer.col_type"),
-            t("model_designer.col_pk"), t("model_designer.col_ai"),
-            t("model_designer.col_nullable"), t("model_designer.col_default"),
-        ])
+        self._col_table.setHorizontalHeaderLabels(
+            [
+                t("model_designer.col_name"),
+                t("model_designer.col_type"),
+                t("model_designer.col_pk"),
+                t("model_designer.col_ai"),
+                t("model_designer.col_nullable"),
+                t("model_designer.col_default"),
+            ]
+        )
         self._col_table.horizontalHeader().setStretchLastSection(True)
         self._col_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         layout.addWidget(self._col_table, 1)
@@ -729,8 +781,16 @@ class ModelDesignerWidget(QWidget):
 
         # Entity actions
         for text, tip, cb in [
-            (t("model_designer.btn_edit"), t("model_designer.btn_edit_tip"), self._edit_selected_entity),
-            (t("model_designer.btn_delete"), t("model_designer.btn_delete_tip"), self._delete_selected_entity),
+            (
+                t("model_designer.btn_edit"),
+                t("model_designer.btn_edit_tip"),
+                self._edit_selected_entity,
+            ),
+            (
+                t("model_designer.btn_delete"),
+                t("model_designer.btn_delete_tip"),
+                self._delete_selected_entity,
+            ),
             (t("model_designer.btn_layout"), t("model_designer.btn_layout_tip"), self._auto_layout),
         ]:
             btn = QPushButton(text, self)
@@ -746,7 +806,13 @@ class ModelDesignerWidget(QWidget):
         layout.addWidget(QLabel("|", self), 0, Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(QLabel(t("model_designer.model"), self))
         self._level_combo = QComboBox(self)
-        self._level_combo.addItems([t("model_designer.conceptual"), t("model_designer.logical"), t("model_designer.physical")])
+        self._level_combo.addItems(
+            [
+                t("model_designer.conceptual"),
+                t("model_designer.logical"),
+                t("model_designer.physical"),
+            ]
+        )
         self._level_combo.setCurrentIndex(2)  # physical by default
         self._level_combo.currentTextChanged.connect(self._on_level_changed)
         layout.addWidget(self._level_combo)
@@ -754,8 +820,16 @@ class ModelDesignerWidget(QWidget):
         layout.addStretch()
 
         for text, tip, cb in [
-            (t("model_designer.reverse_engineering"), t("model_designer.reverse_tip"), self._reverse_engineer),
-            (t("model_designer.forward_engineering"), t("model_designer.generate_ddl"), self._forward_engineer),
+            (
+                t("model_designer.reverse_engineering"),
+                t("model_designer.reverse_tip"),
+                self._reverse_engineer,
+            ),
+            (
+                t("model_designer.forward_engineering"),
+                t("model_designer.generate_ddl"),
+                self._forward_engineer,
+            ),
         ]:
             btn = QPushButton(text, self)
             btn.setToolTip(tip)
@@ -810,7 +884,9 @@ class ModelDesignerWidget(QWidget):
                 if entity_item:
                     if self._rel_source is None:
                         self._rel_source = entity_item
-                        self._status.setText(t("model_designer.source_click", name=entity_item.entity().name))
+                        self._status.setText(
+                            t("model_designer.source_click", name=entity_item.entity().name)
+                        )
                     elif entity_item != self._rel_source:
                         self._add_relation(self._rel_source, entity_item)
                         self._rel_source = None
@@ -833,14 +909,22 @@ class ModelDesignerWidget(QWidget):
     def _add_entity(self, pos: QPointF) -> None:
         entity = ModelEntity(name="NewTable")
         # Add default PK column
-        entity.columns.append(ModelColumn(
-            name="id", data_type="INT",
-            nullable=False, is_primary_key=True, is_auto_increment=True,
-        ))
-        entity.columns.append(ModelColumn(
-            name="created_at", data_type="DATETIME",
-            nullable=True,
-        ))
+        entity.columns.append(
+            ModelColumn(
+                name="id",
+                data_type="INT",
+                nullable=False,
+                is_primary_key=True,
+                is_auto_increment=True,
+            )
+        )
+        entity.columns.append(
+            ModelColumn(
+                name="created_at",
+                data_type="DATETIME",
+                nullable=True,
+            )
+        )
         item = EntityItem(entity, pos)
         item.set_model_level(self._model_level)
         self._scene.addItem(item)
@@ -892,16 +976,23 @@ class ModelDesignerWidget(QWidget):
         # Check for duplicates
         for rel in self._relations:
             r = rel.relation()
-            if (r.from_entity == from_name and r.to_entity == to_name) or \
-               (r.from_entity == to_name and r.to_entity == from_name):
-                QMessageBox.information(self, t("common.notice"), t("model_designer.relation_exists"))
+            if (r.from_entity == from_name and r.to_entity == to_name) or (
+                r.from_entity == to_name and r.to_entity == from_name
+            ):
+                QMessageBox.information(
+                    self, t("common.notice"), t("model_designer.relation_exists")
+                )
                 return
 
         # Ask for relation type
         types = ["1:N", "1:1", "M:N"]
         rel_type, ok = QInputDialog.getItem(
-            self, t("model_designer.relation_type"), f"{from_name} → {to_name}",
-            types, 0, False,
+            self,
+            t("model_designer.relation_type"),
+            f"{from_name} → {to_name}",
+            types,
+            0,
+            False,
         )
         if not ok:
             return
@@ -924,12 +1015,13 @@ class ModelDesignerWidget(QWidget):
         # Add FK column to source entity if not exists
         src_entity = source.entity()
         if not any(c.name == fk_col for c in src_entity.columns):
-            src_entity.columns.insert(0, ModelColumn(
+            fk_model_column = ModelColumn(
                 name=fk_col,
                 data_type="INT",
                 nullable=True,
-                is_foreign_key=True,
-            ))
+            )
+            fk_model_column.is_foreign_key = True
+            src_entity.columns.insert(0, fk_model_column)
             source.update()
 
     # ── Auto layout ──────────────────────────────────────────────────
@@ -956,8 +1048,11 @@ class ModelDesignerWidget(QWidget):
 
         if not self._connection_id:
             from PySide6.QtWidgets import QInputDialog
+
             db, ok = QInputDialog.getText(
-                self, t("model_designer.reverse_engineering"), t("model_designer.input_db_name"),
+                self,
+                t("model_designer.reverse_engineering"),
+                t("model_designer.input_db_name"),
             )
             if not ok or not db:
                 return
@@ -970,14 +1065,19 @@ class ModelDesignerWidget(QWidget):
             return
 
         db_name, ok = QInputDialog.getItem(
-            self, t("model_designer.select_database"), t("model_designer.select_db_to_reverse"),
-            databases, 0, False,
+            self,
+            t("model_designer.select_database"),
+            t("model_designer.select_db_to_reverse"),
+            databases,
+            0,
+            False,
         )
         if not ok or not db_name:
             return
 
         QMessageBox.information(
-            self, t("model_designer.reverse_engineering"),
+            self,
+            t("model_designer.reverse_engineering"),
             t("model_designer.loading_tables", db=db_name),
         )
 
@@ -1042,7 +1142,8 @@ class ModelDesignerWidget(QWidget):
         dlg_layout.addWidget(editor, 1)
 
         buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Close, dlg,
+            QDialogButtonBox.StandardButton.Close,
+            dlg,
         )
         buttons.accepted.connect(dlg.accept)
         buttons.rejected.connect(dlg.reject)
