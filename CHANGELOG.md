@@ -12,6 +12,54 @@ The format follows [Keep a Changelog](https://keepachangelog.com/) and this proj
 
 ### Fixed
 
+## [0.10.2] - 2026-12-15
+
+### Fixed
+
+- **“Run all” in the SQL editor now requires confirmation for dangerous
+  statements.** The whole script is checked before any statement runs, matching
+  the single-statement execution path.
+
+- **Queries no longer leak cached results across databases.** Cache keys use
+  the selected database, database switches and write statements invalidate
+  entries correctly, and concurrent read-back cannot repopulate stale data.
+  In-flight write invalidation also covers `USE`, `SET`, comments and
+  `WITH ... DELETE`.
+
+- **SQL execution no longer freezes the GUI or ignores cancellation.** Queries
+  run on a worker thread with cancellation, and database switching is handled
+  by the connector rather than a hard-coded MySQL `USE` statement. The
+  PostgreSQL connector now follows the explicitly selected database.
+
+- **Schema sync comparison renders its result.** Renamed loop variables no
+  longer shadow the translation function and raise `UnboundLocalError`.
+
+- **View data preview works again.** The designer no longer passes the
+  unsupported `database` argument to `BaseConnector.execute`.
+
+- **AI Agent SQL confirmation now fails closed.** A required confirmation with
+  no callback is rejected instead of silently executed.
+
+- **CSV and TSV exports neutralise spreadsheet formulas.** Text cells starting
+  with `=`, `+`, `-`, `@`, a tab or a carriage return are prefixed with an
+  apostrophe, while numeric values remain numeric.
+
+### Security
+
+- **Local password encryption no longer relies on a predictable machine name.**
+  New values use `enc:v2:` with a random master key stored in the operating
+  system keyring when available, or in a user-private key file as a fallback.
+  Legacy plaintext and `enc:v1:` values are migrated automatically while
+  retaining read compatibility for the old format.
+
+### Changed
+
+- **CI now runs type checking and the complete pre-commit suite.** Ruff and
+  mypy findings were resolved across the codebase, the dependency matrix was
+  refreshed, and the matrix generator now agrees with the end-of-file hook.
+  Existing files were mechanically reformatted with `ruff-format` as part of
+  making the repository-wide pre-commit gate pass.
+
 ## [0.10.1] - 2026-12-11
 
 ### Fixed
