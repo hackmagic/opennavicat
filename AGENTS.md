@@ -31,9 +31,9 @@ poetry build                                      # build sdist + wheel
 - **Entry points** (`pyproject.toml` → `open_navicat.main`):
   - `cli_main()` — CLI (default; routes `gui` arg to GUI)
   - `main()` — GUI via `Application.run()`
-- **CLI subcommand groups** (`open_navicat/cli/app.py`): `conn`, `query`, `plugin`, `schema`, `data`, `backup`, `ai`, `snippet`, `cloud`, `sql`, `template`, `mcp` (+ `init` leaf command, + `ask` alias for `ai`)
+- **CLI subcommand groups** (`open_navicat/cli/app.py`): `conn`, `query`, `plugin`, `schema`, `data`, `backup`, `ai`, `snippet`, `cloud`, `sql`, `template`, `mcp`, `migrate`, `policy`, `audit`, `workspace` (+ `init` leaf command, + `ask` alias for `ai`)
   - Each group is a `typer.Typer()` instance registered via `app.add_typer()`
-  - 79 commands total (conn 12, plugin 12, ai 15, backup 9, schema 8, query 6, data 6, snippet 4, sql 2, template 2, cloud 1, mcp 1, init 1)
+  - 96 commands total (conn 14, plugin 12, ai 15, backup 9, schema 8, query 6, data 6, mcp 6, migrate 6, snippet 4, policy 4, audit 4, template 2, cloud 1, workspace 2, init 1)
   - `ask` re-registers `ai_app`, so its 15 subcommands are aliases — count them once, not twice
 - **Service layer** (`open_navicat/services/`): singleton-per-module pattern
   - `ai_service` — LLM integration with ReAct agent, Schema RAG, chat persistence

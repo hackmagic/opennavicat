@@ -14,12 +14,15 @@ from open_navicat.cli.conn_cmd import conn_app
 from open_navicat.cli.data_cmd import data_app
 from open_navicat.cli.init_cmd import init_app
 from open_navicat.cli.mcp_cmd import mcp_app
+from open_navicat.cli.migrate_cmd import migrate_app
 from open_navicat.cli.plugin_cmd import plugin_app
 from open_navicat.cli.query_cmd import query_app
 from open_navicat.cli.schema_cmd import schema_app
+from open_navicat.cli.security_cmd import audit_app, policy_app
 from open_navicat.cli.snippet_cmd import snippet_app
 from open_navicat.cli.sql_cmd import sql_app
 from open_navicat.cli.template_cmd import template_app
+from open_navicat.cli.workspace_cmd import workspace_app
 
 app = typer.Typer(
     name="opennavicat",
@@ -42,6 +45,16 @@ app.add_typer(cloud_app, name="cloud", help="Cloud database discovery")
 app.add_typer(sql_app, name="sql", help="SQL dialect translation & optimization")
 app.add_typer(template_app, name="template", help="Community templates & starter projects")
 app.add_typer(mcp_app, name="mcp", help="Serve these databases to an AI client over MCP")
+app.add_typer(
+    migrate_app, name="migrate", help="Reviewable changes: plan, review, apply, roll back"
+)
+app.add_typer(policy_app, name="policy", help="Show, validate and create the access policy")
+app.add_typer(audit_app, name="audit", help="Read, verify and export the audit trail")
+app.add_typer(
+    workspace_app,
+    name="workspace",
+    help="The .opennavicat directory a repository commits: policy and migrations",
+)
 
 # Also register as top-level aliases for common operations
 app.add_typer(ai_app, name="ask", help="Shortcut: AI ask (see 'ai' subcommand for full features)")

@@ -28,46 +28,23 @@ from typing import Any
 import sqlparse
 
 from open_navicat.errors import PolicyDeniedError
+from open_navicat.security.tiers import (
+    RISK_HIGH,
+    RISK_ORDER,
+    RISK_READ,
+    RISK_WRITE,
+    TIER_CEILING,
+    TIER_FULL,
+    TIER_READ,
+    TIER_SAFE_WRITE,
+    TIERS,
+    clamp_tier,
+    normalize_tier,
+)
 
-# ---- tiers -----------------------------------------------------------------
-
-TIER_READ = "read"
-TIER_SAFE_WRITE = "safe-write"
-TIER_FULL = "full"
-
-#: Everything ``normalize_tier`` can return, in widening order.
-TIERS: tuple[str, ...] = (TIER_READ, TIER_SAFE_WRITE, TIER_FULL)
-
-#: Accepted spellings, including the ones humans type in config files.
-_TIER_ALIASES: dict[str, str] = {
-    "read": TIER_READ,
-    "readonly": TIER_READ,
-    "read-only": TIER_READ,
-    "safe": TIER_SAFE_WRITE,
-    "safe-write": TIER_SAFE_WRITE,
-    "safewrite": TIER_SAFE_WRITE,
-    "write": TIER_SAFE_WRITE,
-    "full": TIER_FULL,
-    "all": TIER_FULL,
-    "unrestricted": TIER_FULL,
-}
-
-
-# ---- risk levels -----------------------------------------------------------
-
-RISK_READ = "read"
-RISK_WRITE = "write"
-RISK_HIGH = "high-risk"
-
-#: Escalation order; the highest risk in a batch rates the whole batch.
-RISK_ORDER: dict[str, int] = {RISK_READ: 0, RISK_WRITE: 1, RISK_HIGH: 2}
-
-#: Ceiling per tier.  ``full`` is the only tier that can reach ``high-risk``.
-TIER_CEILING: dict[str, str] = {
-    TIER_READ: RISK_READ,
-    TIER_SAFE_WRITE: RISK_WRITE,
-    TIER_FULL: RISK_HIGH,
-}
+# Tier and risk names live in ``open_navicat.security.tiers`` because policy
+# files are validated there; they are re-exported here so every existing
+# ``safety.TIER_*`` caller keeps working.
 
 # ---- verb tables -----------------------------------------------------------
 
@@ -294,40 +271,6 @@ class Analysis:
             "reasons": list(self.reasons),
             "statements": [s.to_dict() for s in self.statements],
         }
-
-
-def normalize_tier(value: str | None, default: str = TIER_READ) -> str:
-    """Return the canonical tier name for ``value``.
-
-    Empty/None falls back to ``default``; an unknown spelling raises
-    :class:`PolicyDeniedError` rather than silently degrading to ``full`` —
-    a typo in a config file must not widen access.
-    """
-    if value is None or not str(value).strip():
-        return default
-    key = re.sub(r"[\s_]+", "-", str(value).strip().lower())
-    tier = _TIER_ALIASES.get(key)
-    if tier is None:
-        raise PolicyDeniedError(
-            f"unknown access tier {value!r}; expected one of "
-            + ", ".join(f"'{t}'" for t in (TIER_READ, TIER_SAFE_WRITE, TIER_FULL)),
-            recoverable=True,
-        )
-    return tier
-
-
-def clamp_tier(requested: str | None, ceiling: str | None) -> str:
-    """The narrower of two tiers.
-
-    Used for the operator's own limit, which is a ceiling rather than a default:
-    a client may ask for a wider tier, but asking is not the same as being
-    allowed.  An empty ceiling means no limit was configured.
-    """
-    want = normalize_tier(requested)
-    if ceiling is None or not str(ceiling).strip():
-        return want
-    limit = normalize_tier(ceiling)
-    return want if TIERS.index(want) <= TIERS.index(limit) else limit
 
 
 def _strip_comments(sql: str) -> str:

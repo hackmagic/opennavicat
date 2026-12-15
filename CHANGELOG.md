@@ -10,6 +10,61 @@ The format follows [Keep a Changelog](https://keepachangelog.com/) and this proj
 
 ### Added
 
+- **Human approval for AI-initiated writes.** `execute_query` / `execute_command`
+  no longer take a `confirm` flag. A write that the tier allows returns
+  `ONV-SEC-003` with a pending request id instead of running; a person approves
+  it with `opennavicat mcp approvals approve`, and the call only executes when
+  repeated with that `approval_id`. An approval is bound to the connection, the
+  statement's SHA-256 fingerprint and an expiry, and is single-use.
+
+- **Policy as code, shared by CLI, GUI and MCP.** `.opennavicat/policy.json`
+  (discovered upward, or `$OPENNAVICAT_POLICY`) sets the default and maximum
+  tier, read-only databases, denied tables, which risks need approval, row and
+  timeout limits and result masking. Unknown keys, tiers or versions fail closed
+  with `ONV-SEC-002`. Manage it with `opennavicat policy show|explain|validate|init`
+  and validate it in CI.
+
+- **Tamper-evident audit trail.** Every tool call, including refusals, is written
+  to a hash-chained SQLite log with the actor, policy decision, approver, row
+  counts, duration and redacted error. Read it with
+  `opennavicat audit list|show|verify|export`; `verify` reports the first event
+  whose hash or predecessor link no longer matches.
+
+- **Tools for understanding a database before writing SQL**: `search_schema`,
+  `describe_relationships`, `explain_query` (read-only statements only, since
+  `EXPLAIN ANALYZE` really executes) and `server_diagnostics` (sessions, lock
+  waits, version — one failing section does not hide the others).
+
+- **Denied tables stay invisible.** `list_tables` and `describe_table` omit or
+  refuse tables the policy denies, so a denied name cannot leak through metadata.
+
+- **Reviewable migrations.** `opennavicat migrate plan` writes
+  `.opennavicat/migrations/<id>.sql` plus a JSON sidecar carrying the checksum and
+  a per-statement risk classification. `review` shows exactly what a person is
+  approving; `apply` recomputes the checksum and refuses to run a file that
+  changed since, refuses a second apply, obeys the same policy as MCP, stops at
+  the first failing statement and records what it managed to do. `rollback` runs
+  the `--down-file` written at plan time.
+
+- **Git-native workspace.** `opennavicat workspace init` scaffolds
+  `.opennavicat/` (policy template, `migrations/`, and a README explaining what
+  is committable), and `workspace status` reports the policy, migration count,
+  pending approvals and whether the audit chain is intact. The live approval
+  queue and audit trail stay in the user config directory, so they never become
+  part of a commit.
+
+- **Desktop security panel.** The GUI's *Tools → Security & Governance* panel
+  adds the human side of the contract as tabs: approve or deny pending requests
+  (with the statement, risk, reasons and expiry in front of you), read the
+  policy in force, verify and export the audit chain, and apply or roll back a
+  reviewed migration against the open connection.
+
+### Changed
+
+- `opennavicat mcp serve` reads the policy and clamps `--access` to its
+  `maxTier`; `session_status` reports the policy source, the effective ceiling
+  and the pending approval count so a client can see why it was capped.
+
 ### Fixed
 
 ## [0.10.2] - 2026-12-15

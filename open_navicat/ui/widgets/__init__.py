@@ -18,6 +18,7 @@ from open_navicat.ui.widgets.query_builder import QueryBuilderWidget
 from open_navicat.ui.widgets.query_manager import QueryManagerWidget
 from open_navicat.ui.widgets.scheduler_panel import SchedulerPanel
 from open_navicat.ui.widgets.schema_sync_panel import SchemaSyncPanel
+from open_navicat.ui.widgets.security_panel import SecurityPanel
 from open_navicat.ui.widgets.server_monitor import ServerMonitorWidget
 from open_navicat.ui.widgets.sql_editor import ResultTable, SQLEditorWidget
 from open_navicat.ui.widgets.table_designer import TableDesignerWidget
@@ -33,6 +34,7 @@ __all__ = [
     "ChatBubble",
     "TableDesignerWidget",
     "SchemaSyncPanel",
+    "SecurityPanel",
     "BackupPanel",
     "QueryManagerWidget",
     "BIDashboardWidget",

@@ -40,6 +40,7 @@ from open_navicat.ui.widgets import (
     ObjectBrowser,
     SchedulerPanel,
     SchemaSyncPanel,
+    SecurityPanel,
     SQLEditorWidget,
     TableDesignerWidget,
 )
@@ -463,6 +464,9 @@ class MainWindow(QMainWindow):
         act_scheduler = QAction(t("menu.tools.scheduler"), self)
         act_scheduler.triggered.connect(self._show_scheduler)
         tools_menu.addAction(act_scheduler)
+        act_security = QAction(t("menu.tools.security"), self)
+        act_security.triggered.connect(self._show_security)
+        tools_menu.addAction(act_security)
         act_bi = QAction(t("menu.tools.bi_dashboard"), self)
         act_bi.triggered.connect(self._show_bi_dashboard)
         tools_menu.addAction(act_bi)
@@ -835,6 +839,13 @@ class MainWindow(QMainWindow):
         active = self._get_active_connection() or ""
         panel = SchedulerPanel(active, parent=self._workspace)
         idx = self._workspace.addTab(panel, t("tab.scheduler"))
+        self._workspace.setCurrentIndex(idx)
+
+    @Slot()
+    def _show_security(self) -> None:
+        active = self._get_active_connection() or ""
+        panel = SecurityPanel(active, parent=self._workspace)
+        idx = self._workspace.addTab(panel, t("tab.security"))
         self._workspace.setCurrentIndex(idx)
 
     @Slot()

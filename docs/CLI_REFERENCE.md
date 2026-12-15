@@ -968,13 +968,14 @@ opennavicat cloud discover --provider aws --region ap-east-1
 ## 13. mcp — 把数据库作为工具暴露给 AI 客户端
 
 ```bash
-opennavicat mcp serve [--access read|safe-write|full] [--transport stdio]
+opennavicat mcp serve [--access read|safe-write|full] [--transport stdio] [--policy FILE]
 ```
 
 | 参数 | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
-| `--access` | str | `read` | 客户端可请求的最大权限：`read` 只读、`safe-write` 增加行级写入、`full` 增加破坏性操作。客户端**无法**自行提权 |
+| `--access` | str | `read` | 客户端可请求的最大权限：`read` 只读、`safe-write` 增加行级写入、`full` 增加破坏性操作。客户端**无法**自行提权，且会被策略的 `maxTier` 再收窄一次 |
 | `--transport` | str | `stdio` | v1 只支持 stdio |
+| `--policy` | str | 自动发现 | 指定策略文件；默认从当前目录向上找 `.opennavicat/policy.json`，再看 `$OPENNAVICAT_POLICY` |
 
 服务进程本身不持有连接：客户端通过 `open_session` 工具建立会话，会话存活于该进程内。
 需要安装可选依赖 `pip install open-navicat[mcp]`；缺少 SDK 时命令以退出码 1 结束并提示安装。
@@ -982,9 +983,126 @@ opennavicat mcp serve [--access read|safe-write|full] [--transport stdio]
 > 权限上限是**静态词法**判定（去除注释后按语句动词分类），无法看到存储过程内部做了什么，
 > 因此它是叠加在最小权限数据库账号之上的额外一层，而不是替代品。
 
+### 13.1 mcp approvals — 人工审批队列
+
+写操作不会因为调用方传了 `confirm` 就执行：服务端返回 `ONV-SEC-003` 和一个待审批 id，
+由人在自己的终端决定。
+
+```bash
+opennavicat mcp approvals list   [--status pending|approved|denied|expired|consumed|all] [-n 20] [--json]
+opennavicat mcp approvals show   <id> [--json]
+opennavicat mcp approvals approve <id> [--by NAME] [--note TEXT] [-y]
+opennavicat mcp approvals deny   <id> [--by NAME] [--note TEXT]
+opennavicat mcp approvals watch  [--interval 2.0]
+```
+
+| 参数 | 说明 |
+|------|------|
+| `--status` | 默认只看 `pending`；`all` 显示全部历史 |
+| `--by` | 批准人；默认取 `$OPENNAVICAT_APPROVER`，再退回操作系统用户名 |
+| `--note` | 审批理由，写入审计 |
+| `-y` / `--yes` | 跳过交互确认（CI 或脚本中谨慎使用） |
+| `--interval` | `watch` 的轮询间隔，最小 0.5 秒 |
+
+一条审批绑定**连接 + SQL 的 SHA-256 指纹 + 有效期**，并且只能使用一次：
+换连接、换语句、过期或重复使用都会返回 `ONV-SEC-004`。填错连接或语句不会作废审批
+（只有过期会），可以改正后重试。
+
 ---
 
-## 14. 输出格式
+## 14. policy — 访问策略
+
+```bash
+opennavicat policy show     [--path FILE] [--json]
+opennavicat policy explain  [--path FILE]
+opennavicat policy validate [--path FILE]
+opennavicat policy init     [--path FILE] [--force]
+```
+
+| 命令 | 退出码 | 说明 |
+|------|--------|------|
+| `show` | 0 | 打印生效的策略 JSON，含来源文件 |
+| `explain` | 0 | 用自然语言说明允许什么、需要审批什么 |
+| `validate` | 解析失败为 1 | 可直接放进 CI：策略写错就让流水线红掉 |
+| `init` | 已存在且无 `--force` 为 1 | 生成带注释的起步策略（`.opennavicat/policy.json`） |
+
+策略字段、审批绑定规则与审计记录见 [SECURITY.md](SECURITY.md) 第 8 节。
+
+---
+
+## 15. audit — 审计日志
+
+```bash
+opennavicat audit list   [--action NAME] [--decision D] [--outcome O] [-n 20] [--json]
+opennavicat audit show   <event_id> [--json]
+opennavicat audit verify
+opennavicat audit export <path> [--format jsonl|json] [--limit N]
+```
+
+`verify` 重算哈希链：完整时退出码 0，发现被改动的行时退出码 1 并指出第一个坏掉的 `seq`。
+`export` 只导出事件与计数，不含结果集。
+
+---
+
+## 16. migrate — 可审阅的数据库变更
+
+把一次变更变成可以 review 的文件：`plan` 写文件，`review` 展示人批准的内容，
+`apply` 在文件被改动后拒绝执行。
+
+```bash
+opennavicat migrate plan   --file change.sql | --sql "ALTER TABLE ..." \
+                           [--name slug] [--conn NAME] [--database DB] \
+                           [--down-file rollback.sql] [--notes TEXT] [--dir DIR]
+opennavicat migrate list   [--status planned|applied|rolled-back] [-n 20] [--json]
+opennavicat migrate show   <id> [--json]
+opennavicat migrate review <id>
+opennavicat migrate apply  <id> [--conn NAME] [--dry-run] [--yes] [--by NAME]
+opennavicat migrate rollback <id> [--conn NAME] [--dry-run] [--yes]
+```
+
+产物在同目录成对出现，可直接提交到 Git：
+
+```
+.opennavicat/migrations/20261215-101500-widen-email.sql       # 变更本体
+.opennavicat/migrations/20261215-101500-widen-email.json      # 复核记录（校验和、逐条风险、目标）
+.opennavicat/migrations/20261215-101500-widen-email.down.sql  # 可选回滚脚本
+```
+
+| 行为 | 说明 |
+|------|------|
+| 校验和 | 对规范化后的 SQL 取 SHA-256（忽略换行符差异与行尾空格），与复核记录比对 |
+| 文件被改 | `apply` 与 `review` 都拒绝执行，并指出“review 过的不是现在要跑的” |
+| 重复执行 | 已 `applied` 的迁移再次 `apply` 直接拒绝，提示新写一条 |
+| 失败 | 逐条执行，遇到第一个失败就停；已执行的条数、失败的语句都写入复核记录的 `history` 与审计 |
+| 事务 | **不承诺原子性**：MySQL/Oracle 的部分 DDL 会隐式提交，所以失败后可能处于半应用状态，请同时写 `--down-file` |
+| 策略 | `apply` 与 MCP 走同一份策略：`maxTier`、`readOnlyDatabases`、`deniedTables` 都会在第一条语句之前生效 |
+| 审计 | 每次 `apply` / `rollback` 都写 `migrate_apply` / `migrate_rollback` 事件，可用 `opennavicat audit list` 查到 |
+
+`--dry-run` 不需要连接，只做策略校验与逐条清单输出，适合放进 CI 检查迁移是否可解析、
+是否会在当前策略下被拒绝。
+
+---
+
+## 17. workspace — 仓库提交的数据库工作区
+
+`opennavicat workspace init` 一次性搭好 `.opennavicat/`（`policy.json` + `migrations/` +
+说明 README），之后就可以把整个目录提交进 Git。`workspace status` 汇总策略、
+迁移数量、待审批数与审计链是否完好。
+
+```bash
+opennavicat workspace init [--dir PATH] [--force]
+opennavicat workspace status [--dir PATH]
+```
+
+| 内容 | 是否提交 |
+|------|----------|
+| `.opennavicat/policy.json` | ✅ 提交（策略即代码） |
+| `.opennavicat/migrations/*` | ✅ 提交（可审阅变更） |
+| `approvals.sqlite` / `audit.sqlite` | ❌ 位于用户配置目录，审批与审计不写进仓库 |
+
+---
+
+## 18. 输出格式
 
 所有支持 `--format` 的命令可以使用以下输出格式:
 
@@ -997,7 +1115,7 @@ opennavicat mcp serve [--access read|safe-write|full] [--transport stdio]
 
 ---
 
-## 15. 环境配置
+## 19. 环境配置
 
 ```bash
 # AI 提供商配置

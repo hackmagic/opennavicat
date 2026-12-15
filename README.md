@@ -166,10 +166,65 @@ opennavicat
 ├── cloud            Cloud database discovery (discover)
 ├── sql              Dialect translation & optimization (translate / optimize)
 ├── template         Community templates (list / generate)
-├── mcp              Serve these databases to an AI client (serve)
+├── mcp              Serve these databases to an AI client
+│   ├── serve
+│   └── approvals    list / show / approve / deny / watch
+├── policy           Access policy shared by CLI, GUI and MCP
+│   ├── show / explain / validate / init
+│
+├── audit            Audit trail (list / show / verify / export)
+│
+├── migrate          Reviewable changes committed with the schema
+│   ├── plan / list / show / review / apply / rollback
+│
+├── workspace        The .opennavicat directory a repository commits
+│   ├── init / status
 │
 └── gui              Launch GUI (optional)
 ```
+
+### AI Agent Safety
+
+MCP writes are never approved by the model that wrote them:
+
+```bash
+opennavicat policy init                     # commit .opennavicat/policy.json with your schema
+opennavicat mcp serve --access safe-write   # the agent can now ask
+opennavicat mcp approvals watch             # you read each statement and decide
+opennavicat audit verify                    # prove afterwards what actually ran
+```
+
+- **Read-only by default.** A session starts at `read`; `dry_run` is always free.
+- **Human approval.** A write returns `ONV-SEC-003` with a pending request id. A
+  person approves it in their own terminal; the approval is bound to the
+  connection, the SQL's SHA-256 fingerprint, and an expiry, and is single-use.
+  The same queue is in the GUI under *Tools → Security & Governance*.
+- **Policy as code.** `maxTier`, read-only databases, denied tables, row limits
+  and masking live in one JSON file shared by CLI, GUI and MCP.
+- **Tamper-evident audit.** Every call — including refusals — lands in a
+  hash-chained SQLite log with actor, decision, approver, row counts and timing.
+
+### Reviewable Migrations
+
+A change is a file you can read in a pull request, not a statement an agent ran:
+
+```bash
+opennavicat workspace init                      # one .opennavicat/ to commit
+opennavicat policy validate                     # CI: fail the build on a bad policy
+opennavicat migrate plan --file widen_email.sql --down-file widen_email.down.sql --name widen-email
+opennavicat migrate review 20261215-101500-widen-email   # what a human is approving
+opennavicat migrate apply  20261215-101500-widen-email --dry-run
+opennavicat migrate apply  20261215-101500-widen-email
+opennavicat migrate rollback 20261215-101500-widen-email
+```
+
+`plan` writes `.opennavicat/migrations/<id>.sql` next to a JSON sidecar holding
+the checksum and the per-statement risk classification. `apply` recomputes the
+checksum first, so editing an approved file refuses to run, and it obeys the
+same policy as MCP. Statements run in order and stop at the first failure —
+atomicity is not promised, because DDL on MySQL and Oracle commits implicitly,
+which is exactly why the rollback script is written up front.
+
 
 ### Tech Stack
 
@@ -324,6 +379,44 @@ opennavicat gui
 | `ai chat-history` | 查看/清除聊天历史 | `ai chat-history show` |
 | `schema design` | AI 设计表结构 | `schema design "博客系统: 用户、文章、评论" --deploy` |
 | `data generate` | 智能生成测试数据 | `data generate mydb.users --count 1000` |
+
+### AI Agent 安全
+
+MCP 的写操作不由写它的模型自己批准：
+
+```bash
+opennavicat policy init                     # 生成 .opennavicat/policy.json，随 schema 一起提交
+opennavicat mcp serve --access safe-write   # 允许 Agent 发起请求
+opennavicat mcp approvals watch             # 人在这里逐条读 SQL 并决定
+opennavicat audit verify                    # 事后证明到底执行了什么
+```
+
+- **默认只读**：会话从 `read` 开始，`dry_run` 永远免费。
+- **人工审批**：写操作返回 `ONV-SEC-003` 和一个待审批 id。人用自己的终端批准；
+  审批绑定连接、SQL 的 SHA-256 指纹和有效期，且只能使用一次。
+- **策略即代码**：`maxTier`、只读库、禁访表、行数上限、脱敏开关写在同一个 JSON，
+  CLI / GUI / MCP 共用，未知字段直接报错而不是放行。
+- **可验证审计**：每次调用（包括被拒绝的）都写入哈希链 SQLite，记录发起者、
+  策略判决、实际执行、批准人、行数与耗时；`audit verify` 能定位被改动的历史行。
+
+### 可审阅的数据库变更
+
+变更是一个能在 PR 里读的文件，而不是 Agent 已经执行过的语句：
+
+```bash
+opennavicat workspace init
+opennavicat migrate plan     --file widen_email.sql --name widen-email \
+                             --down-file widen_email.down.sql
+opennavicat migrate review   20261215-101500-widen-email   # 人在这里确认要跑什么
+opennavicat migrate apply    20261215-101500-widen-email --dry-run
+opennavicat migrate apply    20261215-101500-widen-email
+opennavicat migrate rollback 20261215-101500-widen-email
+```
+
+`plan` 在 `.opennavicat/migrations/` 写下 `<id>.sql` 和记录校验和、逐条风险的
+JSON；`apply` 先重算校验和，文件在 review 之后被改过就拒绝执行，并且和 MCP
+共用同一份访问策略。语句按顺序执行，遇到第一个失败即停止——**不承诺原子性**，
+因为 MySQL / Oracle 的部分 DDL 会隐式提交，这正是回滚脚本要在计划阶段就写好的原因。
 
 ### 文档
 

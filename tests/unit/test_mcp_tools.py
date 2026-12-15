@@ -29,6 +29,7 @@ from mcp_fakes import (  # noqa: F401
     manager,
     metadata,
     saved_connection,
+    security_context,
     wired,
 )
 
@@ -36,6 +37,15 @@ from open_navicat.errors import ERR_POLICY_DENIED
 from open_navicat.mcp import safety, tools
 from open_navicat.models import ColumnMeta, QueryResult, TableInfo
 from open_navicat.models.table_schema import ColumnInfo, ForeignKeyInfo, IndexInfo
+from open_navicat.security import context as security
+from open_navicat.security.policy import Policy
+
+
+def _approve(out: dict, by: str = "alice") -> str:
+    """Approve the pending request a tool response carries, as a human would."""
+    approval = out["approval"]
+    security.get_approvals().approve(approval["id"], by=by)
+    return approval["id"]
 
 # ---- JSON coercion ---------------------------------------------------------
 
@@ -294,28 +304,89 @@ class TestExecuteQuery:
         assert out["policy"]["risk"] == "write"
         assert engine.calls == []
 
-    def test_write_at_a_permitted_tier_still_needs_confirmation(self, wired, engine) -> None:
+    def test_write_at_a_permitted_tier_creates_an_approval_request(self, wired, engine) -> None:
         out = tools.execute_query("DELETE FROM users WHERE id = 5", tier=safety.TIER_SAFE_WRITE)
         assert out["ok"] is False
-        assert out["policy"]["needsConfirm"] is True
+        assert out["error"]["code"] == "ONV-SEC-003"
+        assert out["approval"]["status"] == "pending"
+        assert out["approval"]["risk"] == "write"
         assert engine.calls == []
 
-    def test_safe_write_tier_plus_confirm_executes(self, wired, engine) -> None:
+    def test_an_approved_request_executes_once(self, wired, engine) -> None:
+        first = tools.execute_query(
+            "DELETE FROM users WHERE id = 5", tier=safety.TIER_SAFE_WRITE
+        )
+        approval_id = _approve(first)
+
         out = tools.execute_query(
-            "DELETE FROM users WHERE id = 5", tier=safety.TIER_SAFE_WRITE, confirm=True
+            "DELETE FROM users WHERE id = 5",
+            tier=safety.TIER_SAFE_WRITE,
+            approval_id=approval_id,
         )
         assert out["ok"] is True
         assert out["context"]["accessTier"] == "safe-write"
+        assert out["approval"] == {
+            "id": approval_id,
+            "approvedBy": "alice",
+            "decision": "consumed",
+        }
         assert len(engine.calls) == 1
 
+        again = tools.execute_query(
+            "DELETE FROM users WHERE id = 5",
+            tier=safety.TIER_SAFE_WRITE,
+            approval_id=approval_id,
+        )
+        assert again["ok"] is False
+        assert again["error"]["code"] == "ONV-SEC-004"
+        assert "already used" in again["error"]["detail"]
+
+    def test_an_approval_is_bound_to_its_statement(self, wired, engine) -> None:
+        first = tools.execute_query(
+            "DELETE FROM users WHERE id = 5", tier=safety.TIER_SAFE_WRITE
+        )
+        approval_id = _approve(first)
+        out = tools.execute_query(
+            "DELETE FROM users WHERE id = 6",
+            tier=safety.TIER_SAFE_WRITE,
+            approval_id=approval_id,
+        )
+        assert out["ok"] is False
+        assert "different statement" in out["error"]["detail"]
+        assert engine.calls == []
+
+    def test_an_approval_is_bound_to_its_connection(self, wired, engine) -> None:
+        first = tools.execute_query(
+            "DELETE FROM users WHERE id = 5", tier=safety.TIER_SAFE_WRITE
+        )
+        approval_id = _approve(first)
+        wired[0].sessions["c2"] = FakeConnector("mysql", "app")
+        out = tools.execute_query(
+            "DELETE FROM users WHERE id = 5",
+            connection_id="c2",
+            tier=safety.TIER_SAFE_WRITE,
+            approval_id=approval_id,
+        )
+        assert out["ok"] is False
+        assert "granted for connection" in out["error"]["detail"]
+        assert engine.calls == []
+
+    def test_the_model_cannot_confirm_its_own_write(self) -> None:
+        # The parameter is gone on purpose: a flag the caller sets proves nothing.
+        import inspect
+
+        assert "confirm" not in inspect.signature(tools.execute_query).parameters
+        assert "approval_id" in inspect.signature(tools.execute_query).parameters
+
     def test_unbounded_delete_needs_the_full_tier(self, wired) -> None:
-        out = tools.execute_query("DELETE FROM users", tier=safety.TIER_SAFE_WRITE, confirm=True)
+        out = tools.execute_query("DELETE FROM users", tier=safety.TIER_SAFE_WRITE)
         assert out["ok"] is False
         assert out["policy"]["risk"] == "high-risk"
 
-    def test_full_tier_still_needs_a_confirmation(self, wired, engine) -> None:
+    def test_full_tier_still_needs_an_approval(self, wired, engine) -> None:
         out = tools.execute_query("DROP TABLE users", tier=safety.TIER_FULL)
         assert out["ok"] is False
+        assert out["error"]["code"] == "ONV-SEC-003"
         assert engine.calls == []
 
     def test_dry_run_previews_without_writing(self, wired, engine) -> None:
@@ -376,11 +447,13 @@ class TestExecuteCommand:
         assert out["ok"] is True
         assert tools.execute_query("GET user:1", connection_id="r1")["ok"] is True
 
-    def test_write_command_needs_confirmation(self, wired, engine) -> None:
-        assert tools.execute_command("SET user:1 x", connection_id="r1")["ok"] is False
+    def test_write_command_needs_approval(self, wired, engine) -> None:
+        out = tools.execute_command("SET user:1 x", connection_id="r1")
+        assert out["ok"] is False
+        assert out["error"]["code"] == "ONV-SEC-001"
         out = tools.execute_command("SET user:1 x", connection_id="r1", tier=safety.TIER_SAFE_WRITE)
         assert out["ok"] is False
-        assert out["policy"]["needsConfirm"] is True
+        assert out["error"]["code"] == "ONV-SEC-003"
         assert engine.calls == []
 
     def test_command_dry_run_changes_nothing(self, wired, engine) -> None:
@@ -390,10 +463,13 @@ class TestExecuteCommand:
         assert "no static preview" in out["note"]
         assert engine.calls == []
 
-    def test_dangerous_command_needs_the_full_tier(self, wired) -> None:
+    def test_dangerous_command_needs_the_full_tier_and_approval(self, wired) -> None:
         assert tools.execute_command("FLUSHALL", connection_id="r1")["ok"] is False
+        pending = tools.execute_command("FLUSHALL", connection_id="r1", tier=safety.TIER_FULL)
+        assert pending["error"]["code"] == "ONV-SEC-003"
+        approval_id = _approve(pending)
         out = tools.execute_command(
-            "FLUSHALL", connection_id="r1", tier=safety.TIER_FULL, confirm=True
+            "FLUSHALL", connection_id="r1", tier=safety.TIER_FULL, approval_id=approval_id
         )
         assert out["ok"] is True
 
@@ -405,6 +481,173 @@ class TestExecuteCommand:
     def test_sql_is_not_gated_as_a_command(self, wired) -> None:
         out = tools.execute_command("SELECT 1", connection_id="r1")
         assert out["ok"] is False
+
+
+# ---- policy enforcement ----------------------------------------------------
+
+
+class TestPolicyEnforcement:
+    def test_denied_table_is_refused_even_for_a_read(self, wired, engine) -> None:
+        security.configure(policy=Policy(denied_tables=("users",)))
+        out = tools.execute_query("SELECT * FROM users")
+        assert out["ok"] is False
+        assert out["error"]["code"] == "ONV-SEC-001"
+        assert "denies access" in out["error"]["detail"]
+        assert engine.calls == []
+
+    def test_read_only_database_refuses_a_write(self, wired, engine) -> None:
+        security.configure(policy=Policy(read_only_databases=("app",)))
+        out = tools.execute_query(
+            "DELETE FROM users WHERE id = 1", tier=safety.TIER_SAFE_WRITE
+        )
+        assert out["ok"] is False
+        assert "read-only" in out["error"]["detail"]
+        assert engine.calls == []
+
+    def test_policy_caps_the_tier(self, wired, engine) -> None:
+        security.configure(policy=Policy(max_tier=safety.TIER_READ))
+        out = tools.execute_query(
+            "DELETE FROM users WHERE id = 1", tier=safety.TIER_SAFE_WRITE
+        )
+        assert out["ok"] is False
+        assert out["error"]["code"] == "ONV-SEC-001"
+        assert engine.calls == []
+
+    def test_policy_row_limit_applies(self, wired, engine) -> None:
+        security.configure(policy=Policy(row_limit=2))
+        engine.result = QueryResult(
+            success=True,
+            columns=[ColumnMeta(name="id", data_type="int")],
+            rows=[[i] for i in range(5)],
+            row_count=5,
+        )
+        out = tools.execute_query("SELECT id FROM t")
+        assert out["rows"] == [[0], [1]]
+        assert out["truncated"] is True
+
+    def test_policy_can_waive_approval(self, wired, engine) -> None:
+        security.configure(policy=Policy(require_approval=()))
+        out = tools.execute_query(
+            "DELETE FROM users WHERE id = 1", tier=safety.TIER_SAFE_WRITE
+        )
+        assert out["ok"] is True
+        assert len(engine.calls) == 1
+
+    def test_denied_tables_are_hidden_from_listing(self, wired) -> None:
+        security.configure(policy=Policy(denied_tables=("orders",)))
+        out = tools.list_tables()
+        assert out["tables"] == ["users"]
+
+    def test_describe_table_refuses_a_denied_table(self, wired, metadata) -> None:
+        security.configure(policy=Policy(denied_tables=("users",)))
+        out = tools.describe_table("users")
+        assert out["ok"] is False
+        assert out["error"]["code"] == "ONV-SEC-001"
+
+
+# ---- audit -----------------------------------------------------------------
+
+
+class TestAuditTrail:
+    def test_a_read_is_recorded_with_its_outcome(self, wired) -> None:
+        tools.execute_query("SELECT id FROM t")
+        event = security.get_audit().list_events()[0]
+        assert event.action == "execute_query"
+        assert event.decision == "executed"
+        assert event.outcome == "ok"
+        assert event.connection_id == "c1"
+        assert event.database == "app"
+        assert event.row_count == 1
+        assert event.risk == "read"
+
+    def test_a_refusal_is_recorded(self, wired) -> None:
+        tools.execute_query("DELETE FROM users WHERE id = 1")
+        event = security.get_audit().list_events()[0]
+        assert event.decision == "denied"
+        assert event.outcome == "refused"
+        assert event.error_code == "ONV-SEC-001"
+
+    def test_a_pending_approval_is_recorded(self, wired) -> None:
+        tools.execute_query("DELETE FROM users WHERE id = 1", tier=safety.TIER_SAFE_WRITE)
+        event = security.get_audit().list_events()[0]
+        assert event.decision == "approval-required"
+        assert event.approval_id
+
+    def test_the_approver_is_recorded(self, wired) -> None:
+        first = tools.execute_query(
+            "DELETE FROM users WHERE id = 1", tier=safety.TIER_SAFE_WRITE
+        )
+        approval_id = _approve(first, by="alice")
+        tools.execute_query(
+            "DELETE FROM users WHERE id = 1",
+            tier=safety.TIER_SAFE_WRITE,
+            approval_id=approval_id,
+        )
+        approved = [
+            e for e in security.get_audit().list_events() if e.decision == "approved"
+        ]
+        assert approved[0].approver == "alice"
+        assert approved[0].approval_id == approval_id
+
+
+# ---- understanding ---------------------------------------------------------
+
+
+class TestUnderstanding:
+    def test_search_finds_tables_and_columns(self, wired, metadata) -> None:
+        metadata.table_info = TableInfo(
+            name="users",
+            database="app",
+            columns=[ColumnInfo(name="email", data_type="VARCHAR")],
+        )
+        out = tools.search_schema("email")
+        assert out["ok"] is True
+        assert any(
+            m["kind"] == "column" and m["name"] == "email" for m in out["matches"]
+        )
+
+    def test_search_needs_a_needle(self, wired) -> None:
+        out = tools.search_schema("   ")
+        assert out["ok"] is False
+        assert out["error"]["code"] == "ONV-CFG-001"
+
+    def test_relationships_report_outgoing_keys(self, wired, metadata) -> None:
+        metadata.table_info = TableInfo(
+            name="users",
+            database="app",
+            columns=[ColumnInfo(name="org_id", data_type="INT")],
+            foreign_keys=[
+                ForeignKeyInfo(
+                    name="fk_users_org", column="org_id", ref_table="orgs", ref_column="id"
+                )
+            ],
+        )
+        out = tools.describe_relationships("users")
+        assert out["ok"] is True
+        assert out["outgoing"][0]["refTable"] == "orgs"
+
+    def test_explain_runs_a_read_only_plan(self, wired, engine) -> None:
+        out = tools.explain_query("SELECT * FROM users")
+        assert out["ok"] is True
+        assert engine.calls[0][1].startswith("EXPLAIN")
+        assert out["explainSql"].startswith("EXPLAIN")
+
+    def test_explain_refuses_a_write(self, wired, engine) -> None:
+        out = tools.explain_query("DELETE FROM users")
+        assert out["ok"] is False
+        assert out["error"]["code"] == "ONV-SEC-001"
+        assert engine.calls == []
+
+    def test_diagnostics_reports_each_section(self, wired, engine) -> None:
+        out = tools.server_diagnostics()
+        assert out["ok"] is True
+        assert [s["name"] for s in out["sections"]] == [
+            "processes",
+            "transactions",
+            "lock_waits",
+            "version",
+        ]
+        assert out["failedSections"] == []
 
 
 class TestSurface:

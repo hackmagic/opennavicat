@@ -101,7 +101,17 @@ main.py
 | `ai` | `ai_cmd.py` | 15 | ask/optimize/explain/fix/chat/tables/agent/config/test/chat-history/schema/build/data-quality/anomaly/review |
 | `snippet` | `snippet_cmd.py` | 4 | list/add/remove/show |
 | `cloud` | `cloud_cmd.py` | 1 | discover |
-| `snippet` | `snippet_cmd.py` | 4 | list/add/remove/show |
+| `sql` | `sql_cmd.py` | 2 | translate/optimize |
+| `template` | `template_cmd.py` | 2 | list/generate |
+| `mcp` | `mcp_cmd.py` | 5 + serve | serve + approvals list/show/approve/deny/watch |
+| `policy` | `security_cmd.py` | 4 | show/explain/validate/init |
+| `audit` | `security_cmd.py` | 4 | list/show/verify/export |
+| `migrate` | `migrate_cmd.py` | 6 | plan/list/show/review/apply/rollback |
+| `workspace` | `workspace_cmd.py` | 2 | init/status |
+
+`policy`、`audit` 与 `mcp approvals` 共用 `open_navicat/security/` 的单例上下文
+（`context.get_policy/get_approvals/get_audit`），因此 MCP 进程与 CLI 进程看到的是同一份
+策略文件、同一个审批队列和同一条审计链。
 
 ### 4.3 服务层 (open_navicat/services/)
 
@@ -118,6 +128,21 @@ main.py
 | `DataSyncEngine` | 数据对比与同步 (含增量同步) | `compare_tables()`, `sync_data()`, `generate_sync_script()` (MySQL/PostgreSQL) |
 | `AutomationService` | 定时调度 | `add_job()`, `remove_job()`, `list_jobs()` (APScheduler, backup/query/sync) |
 | `CloudDiscoveryService` | 云数据库发现 (AWS 存根) | `discover_aws()`, `discover_all()` |
+| `MigrationStore` | 可审阅的变更文件（plan/review/apply/rollback） | `plan()`, `drift()`, `apply()`, `rollback()` |
+
+### 4.2.1 安全层 (open_navicat/security/)
+
+L1 包，被 `mcp`（L2）、`services`（L2）和 `cli`（L3）共同依赖，自身只依赖
+`errors` / `config` / `utils`：
+
+| 模块 | 职责 |
+|------|------|
+| `tiers.py` | tier / risk 词表与 `normalize_tier` / `clamp_tier`（fail closed） |
+| `policy.py` | `.opennavicat/policy.json` 的发现、解析、匹配、模板 |
+| `approvals.py` | SQLite 审批队列：pending → approved → consumed，绑定连接 + SQL 指纹 + TTL |
+| `audit.py` | SQLite 哈希链审计：`record` / `list_events` / `verify` / `export` |
+| `store.py` | 线程安全的 SQLite 封装（MCP 工具在专用线程执行） |
+| `context.py` | 进程级单例；`configure` / `reset` 供测试与嵌入方替换 |
 
 ### 4.4 数据访问层 (open_navicat/dal/)
 

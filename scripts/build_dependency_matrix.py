@@ -40,6 +40,10 @@ LAYERS: dict[str, int] = {
     # here is what makes the guard actually police that edge -- an undeclared
     # unit is skipped by the violation check.
     "sql": 1,
+    # `security` is the policy core (tiers, policy file, approvals, audit).  It
+    # sits below `mcp` and `services` so both can enforce the same rules without
+    # importing an adapter, and above `errors`/`config` which it builds on.
+    "security": 1,
     "services": 2,
     "plugin": 2,
     "plugins": 2,

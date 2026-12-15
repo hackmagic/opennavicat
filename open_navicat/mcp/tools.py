@@ -19,14 +19,18 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+import time
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Callable
 
 from open_navicat.errors import (
     STAGE_RESOLVE,
+    ApprovalError,
+    ApprovalRequiredError,
     ConfigError,
     ConnectionClosedError,
+    EngineNotSupportedError,
     NavicatError,
     PolicyDeniedError,
     SQLError,
@@ -35,6 +39,8 @@ from open_navicat.errors import (
 from open_navicat.mcp import safety
 from open_navicat.mcp.runner import service_runner
 from open_navicat.models.query_result import QueryResult
+from open_navicat.security import context as security
+from open_navicat.security.approvals import Approval, sql_fingerprint
 
 _log = logging.getLogger(__name__)
 
@@ -53,6 +59,10 @@ COMMAND_ENGINES = frozenset({"redis"})
 #: takes it from ``--access``).  A model passing ``tier="full"`` does not earn
 #: full access; it gets whatever the human running the server allowed.
 max_tier: str = safety.TIER_FULL
+
+#: Who the audit trail says initiated the call.  The CLI sets this to "cli" so
+#: an approval decision and the execution it authorised can be told apart.
+actor: str = "mcp"
 
 
 def _submit(call: Callable[[], dict[str, Any]], timeout: float | None = None) -> dict[str, Any]:
@@ -92,6 +102,52 @@ def _refused(decision: safety.Decision) -> dict[str, Any]:
         decision.error or PolicyDeniedError("refused by the access policy"),
         policy=decision.to_dict(),
     )
+
+
+def _audit(
+    action: str,
+    *,
+    decision: str,
+    connection_id: str = "",
+    database: str = "",
+    sql: str = "",
+    policy_decision: safety.Decision | None = None,
+    approval: Approval | None = None,
+    result: QueryResult | None = None,
+    error: BaseException | None = None,
+    outcome: str = "ok",
+    duration_ms: float | None = None,
+    detail: str = "",
+) -> None:
+    """Append one audit event, never letting auditing break the operation.
+
+    A local disk problem must not turn a completed statement into a failed tool
+    call, but it must be visible: the warning goes to the server log, and the
+    event is the only thing missing.
+    """
+    typed = error if isinstance(error, NavicatError) else None
+    try:
+        security.get_audit().record(
+            action=action,
+            decision=decision,
+            actor=actor,
+            connection_id=connection_id,
+            engine=_engine_of(connection_id) if connection_id else "",
+            database=database,
+            sql=sql,
+            risk=policy_decision.risk if policy_decision else "",
+            tier=policy_decision.tier if policy_decision else "",
+            approval_id=approval.id if approval else "",
+            approver=approval.decided_by if approval else "",
+            row_count=result.row_count if result is not None else None,
+            affected_rows=result.affected_rows if result is not None else None,
+            duration_ms=duration_ms,
+            outcome=outcome,
+            error_code=typed.code if typed else "",
+            detail=typed.detail if typed else detail,
+        )
+    except Exception:  # noqa: BLE001 - auditing is best effort, not the operation
+        _log.warning("could not append an audit event for %s", action, exc_info=True)
 
 
 # ---- JSON coercion ---------------------------------------------------------
@@ -277,6 +333,7 @@ def list_connections() -> dict[str, Any]:
 
     def call() -> dict[str, Any]:
         manager = _manager()
+        policy = security.get_policy()
         active = list(manager.active_ids)
         profiles = [
             {
@@ -291,7 +348,7 @@ def list_connections() -> dict[str, Any]:
             }
             for info in manager.list_saved()
         ]
-        return ok(connections=profiles, activeIds=active, defaultTier=safety.TIER_READ)
+        return ok(connections=profiles, activeIds=active, defaultTier=policy.default_tier)
 
     return _submit(call)
 
@@ -324,6 +381,13 @@ def open_session(connection_id: str = "", dsn: str = "", name: str = "") -> dict
             raise manager.last_error or ConnectionClosedError(
                 f"could not open '{info.name or info.id}'"
             )
+        _audit(
+            "open_session",
+            decision="allowed",
+            connection_id=info.id,
+            database=info.database,
+            outcome="ok",
+        )
         return ok(
             connectionId=info.id,
             engine=info.engine,
@@ -338,7 +402,15 @@ def close_session(connection_id: str) -> dict[str, Any]:
     """Close a session previously opened."""
 
     def call() -> dict[str, Any]:
+        database = _default_database(connection_id)
         _manager().disconnect(connection_id)
+        _audit(
+            "close_session",
+            decision="allowed",
+            connection_id=connection_id,
+            database=database,
+            outcome="ok",
+        )
         return ok(connectionId=connection_id, closed=True)
 
     return _submit(call)
@@ -355,6 +427,7 @@ def session_status() -> dict[str, Any]:
         from open_navicat.drivers.registry import DRIVER_REGISTRY, is_installed
 
         manager = _manager()
+        policy = security.get_policy()
         sessions = [
             {
                 "connectionId": cid,
@@ -377,10 +450,16 @@ def session_status() -> dict[str, Any]:
             sessions=sessions,
             engines=engines,
             accessTiers=list(safety.TIERS),
-            defaultTier=safety.TIER_READ,
+            defaultTier=policy.default_tier,
             # Asking for a wider tier than this is capped, not granted.
-            maxTier=max_tier,
-            rowLimit=DEFAULT_ROW_LIMIT,
+            maxTier=safety.clamp_tier(max_tier, policy.max_tier),
+            policySource=policy.source,
+            policy=policy.to_dict(),
+            approvalRequiredFor=list(policy.require_approval),
+            approvalTtlSeconds=policy.approval_ttl_s,
+            pendingApprovals=security.get_approvals().pending_count(),
+            rowLimit=policy.row_limit,
+            maskResults=policy.mask_results,
         )
 
     return _submit(call)
@@ -422,9 +501,18 @@ def list_tables(database: str = "", connection_id: str = "") -> dict[str, Any]:
 
         cid = _resolve_connection_id(connection_id)
         db = _require_database(database, cid)
+        policy = security.get_policy()
         return ok(
-            tables=list(metadata_service.list_tables(cid, db)),
-            views=list(metadata_service.list_views(cid, db)),
+            tables=[
+                name
+                for name in metadata_service.list_tables(cid, db)
+                if not policy.table_is_denied(db, name)
+            ],
+            views=[
+                name
+                for name in metadata_service.list_views(cid, db)
+                if not policy.table_is_denied(db, name)
+            ],
             routines=[
                 {"name": name, "type": kind}
                 for name, kind in metadata_service.list_routines(cid, db)
@@ -447,7 +535,20 @@ def describe_table(table: str, database: str = "", connection_id: str = "") -> d
 
         cid = _resolve_connection_id(connection_id)
         db = _require_database(database, cid)
+        try:
+            security.get_policy().check_tables(db, (table,))
+        except PolicyDeniedError as err:
+            _audit(
+                "describe_table",
+                decision="denied",
+                connection_id=cid,
+                database=db,
+                error=err,
+                outcome="refused",
+            )
+            raise
         info = metadata_service.get_table_info(cid, db, table)
+
         if info is None:
             raise SQLError(
                 f"table '{db}.{table}' does not exist", stage=STAGE_RESOLVE, recoverable=True
@@ -502,38 +603,45 @@ def describe_table(table: str, database: str = "", connection_id: str = "") -> d
 # ---- execution tools ----
 
 
-def _gate(
-    text: str,
-    engine: str,
-    tier: str,
-    dry_run: bool,
-    confirm: bool,
-    as_command: bool,
-) -> safety.Decision:
-    """Classify and gate one request under the tier the operator allows.
+def _analyze(text: str, engine: str, as_command: bool) -> safety.Analysis:
+    """Classify one request, following the engine's language.
 
     Redis speaks commands, not SQL, and routing ``GET key`` through the SQL
     splitter would fail closed on every read — so the classifier follows the
     engine, and ``execute_command`` forces it.
     """
-    analysis = (
+    return (
         safety.analyze_command(text)
         if as_command or engine in COMMAND_ENGINES
         else safety.analyze(text)
     )
-    requested = safety.normalize_tier(tier)
-    effective = safety.clamp_tier(requested, max_tier)
-    decision = safety.decide(analysis, tier=effective, dry_run=dry_run, confirm=confirm)
+
+
+def _decision(
+    analysis: safety.Analysis,
+    tier: str,
+    dry_run: bool,
+    policy: Any,
+) -> safety.Decision:
+    """Apply the policy ceiling and the tier gate to a classified request.
+
+    ``confirm=True`` is passed to :func:`safety.decide` on purpose: this layer
+    only asks it "does the tier reach this risk?".  Whether the operation may
+    actually run is decided afterwards, by an approval a human granted — never
+    by a parameter the caller can set.
+    """
+    requested = safety.normalize_tier(tier, default=policy.default_tier)
+    effective = policy.effective_tier(requested, max_tier)
+    decision = safety.decide(analysis, tier=effective, dry_run=dry_run, confirm=True)
+    reasons = list(decision.reasons)
     if effective != requested:
-        decision = dataclasses.replace(
-            decision,
-            reasons=decision.reasons
-            + (
-                f"the requested '{requested}' tier was capped at '{effective}' by the server "
-                "operator",
-            ),
+        reasons.append(
+            f"the requested '{requested}' tier was capped at '{effective}' by the policy "
+            "or the server operator"
         )
-    return decision
+    if policy.approval_required(analysis.risk) and analysis.risk != safety.RISK_READ:
+        reasons.append("this operation needs a human approval before it can run")
+    return dataclasses.replace(decision, reasons=tuple(reasons))
 
 
 def _execute(
@@ -543,14 +651,38 @@ def _execute(
     limit: int,
     mask: bool,
     timeout: float,
+    *,
+    action: str,
+    approval: Approval | None = None,
 ) -> dict[str, Any]:
     from open_navicat.services.query_engine import query_engine
 
+    started = time.perf_counter()
     result = query_engine.execute(cid, text, timeout=timeout or None)
+    elapsed_ms = round((time.perf_counter() - started) * 1000, 2)
     payload = _result_payload(result, limit, mask)
     payload["context"] = _context(cid, _default_database(cid), decision)
     if decision.reasons:
         payload["policyReasons"] = list(decision.reasons)
+    if approval is not None:
+        payload["approval"] = {
+            "id": approval.id,
+            "approvedBy": approval.decided_by,
+            "decision": approval.status,
+        }
+    _audit(
+        action,
+        decision="executed",
+        connection_id=cid,
+        database=_default_database(cid),
+        sql=text,
+        policy_decision=decision,
+        approval=approval,
+        result=result,
+        error=None if result.success else SQLError(redact(result.error_message or "")),
+        outcome="ok" if result.success else "error",
+        duration_ms=elapsed_ms,
+    )
     return payload
 
 
@@ -582,34 +714,171 @@ def _dry_run(cid: str, text: str, decision: safety.Decision, limit: int) -> dict
         )
     else:
         payload["note"] = (
-            "this statement has no static preview; re-run with confirm=true to execute it"
+            "this statement has no static preview; request an approval to execute it"
         )
     return payload
+
+
+def _approval_required(
+    pending: Approval,
+    decision: safety.Decision,
+    *,
+    as_command: bool,
+) -> dict[str, Any]:
+    """The response an agent gets instead of running a write unapproved."""
+    tool = "execute_command" if as_command else "execute_query"
+    error = ApprovalRequiredError(
+        f"this {decision.risk} operation needs a human approval: request "
+        f"'{pending.id}' is pending and expires at {pending.to_dict().get('expiresAt')}. "
+        f"A human must run 'opennavicat mcp approvals approve {pending.id}', then this "
+        f"call may be repeated with approval_id='{pending.id}'",
+        recoverable=True,
+    )
+    return failure(
+        error,
+        approval=pending.to_dict(),
+        policy=decision.to_dict(),
+        nextStep=(
+            f"waiting for human approval; after it is granted, call {tool} again with the "
+            "same statement and approval_id"
+        ),
+    )
 
 
 def _run_gated(
     text: str,
     connection_id: str,
     tier: str,
-    limit: int,
-    timeout: float,
+    limit: int | None,
+    timeout: float | None,
     dry_run: bool,
-    confirm: bool,
-    mask: bool,
+    approval_id: str,
+    mask: bool | None,
     as_command: bool,
 ) -> dict[str, Any]:
     """Shared body of :func:`execute_query` and :func:`execute_command`."""
-    capped = max(1, min(int(limit or DEFAULT_ROW_LIMIT), MAX_ROW_LIMIT))
+    action = "execute_command" if as_command else "execute_query"
 
     def call() -> dict[str, Any]:
         cid = _resolve_connection_id(connection_id)
         engine = _engine_of(cid)
-        decision = _gate(text, engine, tier, dry_run, confirm, as_command)
+        database = _default_database(cid)
+        policy = security.get_policy()
+        capped = max(1, min(int(limit or policy.row_limit), MAX_ROW_LIMIT))
+        budget = float(timeout or policy.timeout_s)
+        masked = policy.mask_results if mask is None else mask
+
+        analysis = _analyze(text, engine, as_command)
+        decision = _decision(analysis, tier, dry_run, policy)
+        writing = analysis.risk != safety.RISK_READ and not dry_run
+
+        try:
+            policy.check_tables(database, analysis.tables)
+            policy.check_database(database, writing=writing)
+        except PolicyDeniedError as err:
+            _audit(
+                action,
+                decision="denied",
+                connection_id=cid,
+                database=database,
+                sql=text,
+                policy_decision=decision,
+                error=err,
+                outcome="refused",
+            )
+            return failure(err, policy=decision.to_dict())
+
         if not decision.allowed:
+            _audit(
+                action,
+                decision="denied",
+                connection_id=cid,
+                database=database,
+                sql=text,
+                policy_decision=decision,
+                error=decision.error,
+                outcome="refused",
+            )
             return _refused(decision)
+
         if decision.dry_run:
-            return _dry_run(cid, text, decision, capped)
-        return _execute(cid, text, decision, capped, mask, timeout)
+            payload = _dry_run(cid, text, decision, capped)
+            _audit(
+                action,
+                decision="dry-run",
+                connection_id=cid,
+                database=database,
+                sql=text,
+                policy_decision=decision,
+                outcome="ok",
+            )
+            return payload
+
+        approval: Approval | None = None
+        fingerprint = sql_fingerprint(text)
+        if policy.approval_required(analysis.risk):
+            if not approval_id:
+                pending = security.get_approvals().create(
+                    connection_id=cid,
+                    engine=engine,
+                    database=database,
+                    sql=text,
+                    risk=analysis.risk,
+                    tier=decision.tier,
+                    reasons=decision.reasons,
+                    requested_by=actor,
+                    ttl_s=policy.approval_ttl_s,
+                )
+                _audit(
+                    action,
+                    decision="approval-required",
+                    connection_id=cid,
+                    database=database,
+                    sql=text,
+                    policy_decision=decision,
+                    approval=pending,
+                    outcome="refused",
+                )
+                return _approval_required(pending, decision, as_command=as_command)
+
+            try:
+                approval = security.get_approvals().consume(
+                    approval_id, connection_id=cid, sql_hash=fingerprint
+                )
+            except ApprovalError as err:
+                _audit(
+                    action,
+                    decision="denied",
+                    connection_id=cid,
+                    database=database,
+                    sql=text,
+                    policy_decision=decision,
+                    error=err,
+                    outcome="refused",
+                )
+                return failure(err, policy=decision.to_dict())
+
+            _audit(
+                action,
+                decision="approved",
+                connection_id=cid,
+                database=database,
+                sql=text,
+                policy_decision=decision,
+                approval=approval,
+                outcome="ok",
+            )
+
+        return _execute(
+            cid,
+            text,
+            decision,
+            capped,
+            masked,
+            budget,
+            action=action,
+            approval=approval,
+        )
 
     return _submit(call)
 
@@ -617,12 +886,12 @@ def _run_gated(
 def execute_query(
     sql: str,
     connection_id: str = "",
-    tier: str = safety.TIER_READ,
-    limit: int = DEFAULT_ROW_LIMIT,
-    timeout: float = DEFAULT_TIMEOUT_S,
+    tier: str = "",
+    limit: int | None = None,
+    timeout: float | None = None,
     dry_run: bool = False,
-    confirm: bool = False,
-    mask: bool = True,
+    approval_id: str = "",
+    mask: bool | None = None,
 ) -> dict[str, Any]:
     """Run one SQL statement against a session and return its rows.
 
@@ -630,47 +899,406 @@ def execute_query(
         sql: the statement — one per call, so the policy can rate it.
         connection_id: session from :func:`open_session`; omit when exactly one
             session is open.
-        tier: ``read`` (default), ``safe-write`` or ``full``.
+        tier: ``read`` (the default), ``safe-write`` or ``full``; capped by the
+            policy and by the operator who started this server.
         dry_run: change nothing; report or preview the effect instead.
-        confirm: the caller — or the human behind it — agreed to a real write.
-        limit: maximum rows returned, capped at 1000.
-        mask: blank columns that look like personal data.
+        approval_id: id of a request a **human** approved with
+            ``opennavicat mcp approvals approve``.
+        limit: maximum rows returned, capped at 1000 (default: the policy's).
+        mask: blank columns that look like personal data (default: the policy's).
 
     There is no database argument: a statement runs in the database its session
     was opened against, so qualifying object names is how you reach another one.
 
     A dry run changes nothing and is allowed at every tier, so it is how to find
-    out what a write would do before asking for permission.  A real write needs
-    the tier to allow it *and* ``confirm`` — and the tier is capped by whoever
-    started this server, so asking for ``full`` does not grant it.
+    out what a write would do.  A real write needs the tier to allow it **and** a
+    human approval: the first call returns ``error.code = ONV-SEC-003`` with a
+    pending request id, and the call runs only when it is repeated with that
+    ``approval_id``.  There is deliberately no ``confirm`` flag — the model that
+    wrote the statement cannot be the one that approves it.
 
     Refusals come back as data rather than exceptions, with the reason spelled
     out in ``error.detail`` so the model can re-ask instead of retrying the same
     call.
     """
     return _run_gated(
-        sql, connection_id, tier, limit, timeout, dry_run, confirm, mask, as_command=False
+        sql,
+        connection_id,
+        tier,
+        limit,
+        timeout,
+        dry_run,
+        approval_id,
+        mask,
+        as_command=False,
     )
 
 
 def execute_command(
     command: str,
     connection_id: str = "",
-    tier: str = safety.TIER_READ,
-    limit: int = DEFAULT_ROW_LIMIT,
-    timeout: float = DEFAULT_TIMEOUT_S,
+    tier: str = "",
+    limit: int | None = None,
+    timeout: float | None = None,
     dry_run: bool = False,
-    confirm: bool = False,
+    approval_id: str = "",
 ) -> dict[str, Any]:
     """Run a key-value command such as ``GET user:1`` or ``INFO memory``.
 
     Same policy as :func:`execute_query`, but always rated as a command: only a
-    known read command passes tier ``read``, so anything else costs a
-    confirmation rather than running silently.
+    known read command passes tier ``read``, so anything else needs an approval
+    a human granted rather than running silently.
     """
     return _run_gated(
-        command, connection_id, tier, limit, timeout, dry_run, confirm, True, as_command=True
+        command,
+        connection_id,
+        tier,
+        limit,
+        timeout,
+        dry_run,
+        approval_id,
+        None,
+        as_command=True,
     )
+
+
+# ---- understanding tools ----
+#
+# These exist because an agent that cannot see the schema writes bad SQL, and
+# an agent that cannot see a plan guesses at performance.  They are read-only,
+# return bounded evidence (the statement that produced each row set), and obey
+# the same denied-table rules as the execution tools.
+
+#: How many tables a column/relationship scan may inspect.  A schema search is
+#: a convenience, not a reason to walk a 10 000-table database.
+_SCAN_TABLE_CAP = 200
+
+
+def search_schema(
+    query: str,
+    database: str = "",
+    connection_id: str = "",
+    limit: int = 20,
+) -> dict[str, Any]:
+    """Find tables and columns whose name contains ``query``.
+
+    Returns one entry per match with the table, the kind (``table`` or
+    ``column``) and, for a column, its type and key flags.  Tables the policy
+    denies are omitted before matching, so the result cannot reveal a name the
+    caller is not allowed to read.
+    """
+
+    def call() -> dict[str, Any]:
+        from open_navicat.services.metadata_service import metadata_service
+
+        cid = _resolve_connection_id(connection_id)
+        db = _require_database(database, cid)
+        policy = security.get_policy()
+        needle = (query or "").strip().lower()
+        if not needle:
+            raise ConfigError("search_schema needs a non-empty query", recoverable=True)
+        capped = max(1, min(int(limit or 20), 100))
+
+        tables = [
+            name
+            for name in metadata_service.list_tables(cid, db)
+            if not policy.table_is_denied(db, name)
+        ]
+        matches: list[dict[str, Any]] = []
+        for name in tables:
+            if needle in name.lower():
+                matches.append({"table": name, "kind": "table", "name": name})
+                if len(matches) >= capped:
+                    break
+
+        scanned = 0
+        if len(matches) < capped:
+            for name in tables:
+                if scanned >= _SCAN_TABLE_CAP or len(matches) >= capped:
+                    break
+                info = metadata_service.get_table_info(cid, db, name)
+                scanned += 1
+                if info is None:
+                    continue
+                for column in info.columns:
+                    if needle in column.name.lower():
+                        matches.append(
+                            {
+                                "table": name,
+                                "kind": "column",
+                                "name": column.name,
+                                "type": column.data_type,
+                                "nullable": column.nullable,
+                                "primaryKey": column.is_primary_key,
+                            }
+                        )
+                        if len(matches) >= capped:
+                            break
+
+        _audit(
+            "search_schema",
+            decision="allowed",
+            connection_id=cid,
+            database=db,
+            outcome="ok",
+        )
+        return ok(
+            query=query,
+            matches=matches[:capped],
+            scannedTables=scanned,
+            truncated=len(matches) >= capped,
+            context=_context(cid, db, _READ_ONLY),
+        )
+
+    return _submit(call)
+
+
+def describe_relationships(
+    table: str,
+    database: str = "",
+    connection_id: str = "",
+) -> dict[str, Any]:
+    """Show the foreign keys leaving and entering ``table``.
+
+    Outgoing keys come from the table itself; incoming ones require looking at
+    every other table's keys, which is why the scan is capped.  ``truncated``
+    says the cap was reached, so a missing relationship is not read as "none
+    exists".
+    """
+
+    def call() -> dict[str, Any]:
+        from open_navicat.services.metadata_service import metadata_service
+
+        cid = _resolve_connection_id(connection_id)
+        db = _require_database(database, cid)
+        policy = security.get_policy()
+        policy.check_tables(db, (table,))
+
+        info = metadata_service.get_table_info(cid, db, table)
+        if info is None:
+            raise SQLError(
+                f"table '{db}.{table}' does not exist", stage=STAGE_RESOLVE, recoverable=True
+            )
+        outgoing = [
+            {
+                "name": fk.name,
+                "column": fk.column,
+                "refTable": fk.ref_table,
+                "refColumn": fk.ref_column,
+                "onDelete": fk.on_delete,
+                "onUpdate": fk.on_update,
+            }
+            for fk in info.foreign_keys
+        ]
+
+        target = table.rsplit(".", 1)[-1].lower()
+        incoming: list[dict[str, Any]] = []
+        tables = [
+            name
+            for name in metadata_service.list_tables(cid, db)
+            if name != table and not policy.table_is_denied(db, name)
+        ]
+        scanned = 0
+        for name in tables:
+            if scanned >= _SCAN_TABLE_CAP:
+                break
+            other = metadata_service.get_table_info(cid, db, name)
+            scanned += 1
+            if other is None:
+                continue
+            for fk in other.foreign_keys:
+                referenced = (fk.ref_table or "").rsplit(".", 1)[-1].lower()
+                if referenced == target:
+                    incoming.append(
+                        {
+                            "table": name,
+                            "name": fk.name,
+                            "column": fk.column,
+                            "refColumn": fk.ref_column,
+                            "onDelete": fk.on_delete,
+                            "onUpdate": fk.on_update,
+                        }
+                    )
+
+        _audit(
+            "describe_relationships",
+            decision="allowed",
+            connection_id=cid,
+            database=db,
+            outcome="ok",
+        )
+        return ok(
+            table=table,
+            outgoing=outgoing,
+            incoming=incoming,
+            scannedTables=scanned,
+            truncated=len(tables) > scanned,
+            context=_context(cid, db, _READ_ONLY),
+        )
+
+    return _submit(call)
+
+
+def _explain_statement(engine: str, sql: str, analyze: bool) -> str:
+    """Build the engine's EXPLAIN form for an already-validated read."""
+    statement = sql.strip().rstrip(";")
+    if engine in ("mysql", "mariadb"):
+        return f"EXPLAIN ANALYZE {statement}" if analyze else f"EXPLAIN {statement}"
+    if engine == "postgresql":
+        options = "ANALYZE, FORMAT JSON" if analyze else "FORMAT JSON"
+        return f"EXPLAIN ({options}) {statement}"
+    if engine == "sqlite":
+        return f"EXPLAIN QUERY PLAN {statement}"
+    if engine in ("duckdb", "clickhouse"):
+        return f"EXPLAIN {statement}"
+    raise EngineNotSupportedError(
+        f"explain_query does not support engine '{engine}'; it works on mysql, "
+        "postgresql, sqlite, duckdb and clickhouse",
+        recoverable=True,
+    )
+
+
+def explain_query(
+    sql: str,
+    connection_id: str = "",
+    analyze: bool = False,
+) -> dict[str, Any]:
+    """Return the database's execution plan for a read-only statement.
+
+    Only a statement classified as ``read`` is accepted.  ``EXPLAIN ANALYZE``
+    really executes the statement, so allowing a write here would be a way
+    around the approval queue — the check happens before the engine sees it.
+    """
+
+    def call() -> dict[str, Any]:
+        from open_navicat.services.query_engine import query_engine
+
+        cid = _resolve_connection_id(connection_id)
+        engine = _engine_of(cid)
+        db = _default_database(cid)
+        policy = security.get_policy()
+        analysis = safety.analyze(sql)
+        if analysis.risk != safety.RISK_READ:
+            raise PolicyDeniedError(
+                f"explain_query only accepts read-only statements; this one is "
+                f"{analysis.risk}",
+                recoverable=True,
+            )
+        policy.check_tables(db, analysis.tables)
+
+        statement = _explain_statement(engine, sql, analyze)
+        started = time.perf_counter()
+        result = query_engine.execute(cid, statement, timeout=policy.timeout_s or None)
+        elapsed_ms = round((time.perf_counter() - started) * 1000, 2)
+        payload = _result_payload(result, 50, mask=False)
+        payload["statement"] = redact(sql)[:300]
+        payload["explainSql"] = statement
+        payload["analyze"] = analyze
+        payload["context"] = _context(cid, db, _READ_ONLY)
+        _audit(
+            "explain_query",
+            decision="allowed",
+            connection_id=cid,
+            database=db,
+            sql=sql,
+            policy_decision=_READ_ONLY,
+            result=result,
+            outcome="ok" if result.success else "error",
+            duration_ms=elapsed_ms,
+        )
+        return payload
+
+    return _submit(call)
+
+
+def _diagnostic_queries(engine: str) -> list[tuple[str, str]]:
+    """Read-only statements that describe server health, per engine."""
+    if engine in ("mysql", "mariadb"):
+        return [
+            ("processes", "SHOW FULL PROCESSLIST"),
+            (
+                "transactions",
+                "SELECT trx_id, trx_state, trx_started, trx_mysql_thread_id, trx_query "
+                "FROM information_schema.innodb_trx LIMIT 20",
+            ),
+            ("lock_waits", "SELECT * FROM performance_schema.data_lock_waits LIMIT 20"),
+            ("version", "SELECT VERSION() AS version"),
+        ]
+    if engine == "postgresql":
+        return [
+            (
+                "activity",
+                "SELECT pid, usename, state, wait_event_type, wait_event, "
+                "now() - query_start AS running_for, left(query, 500) AS query "
+                "FROM pg_stat_activity WHERE state IS DISTINCT FROM 'idle' LIMIT 50",
+            ),
+            (
+                "lock_waits",
+                "SELECT pid, locktype, relation::regclass AS relation, mode, granted "
+                "FROM pg_locks WHERE NOT granted LIMIT 50",
+            ),
+            ("version", "SHOW server_version"),
+        ]
+    if engine == "sqlite":
+        return [("databases", "PRAGMA database_list"), ("journal", "PRAGMA journal_mode")]
+    if engine == "redis":
+        return [("info", "INFO")]
+    if engine == "clickhouse":
+        return [
+            ("processes", "SELECT * FROM system.processes LIMIT 20"),
+            ("version", "SELECT version()"),
+        ]
+    if engine == "duckdb":
+        return [("version", "SELECT version()")]
+    return []
+
+
+def server_diagnostics(connection_id: str = "") -> dict[str, Any]:
+    """Report what the server is doing right now: sessions, locks, version.
+
+    Every section runs as its own read-only statement, and one failing section
+    (a permission the account does not have, a view absent in this version)
+    does not hide the others: the failure is reported next to its name.
+    """
+
+    def call() -> dict[str, Any]:
+        from open_navicat.services.query_engine import query_engine
+
+        cid = _resolve_connection_id(connection_id)
+        engine = _engine_of(cid)
+        db = _default_database(cid)
+        policy = security.get_policy()
+        queries = _diagnostic_queries(engine)
+        if not queries:
+            raise EngineNotSupportedError(
+                f"server_diagnostics does not know engine '{engine}'",
+                recoverable=True,
+            )
+
+        sections: list[dict[str, Any]] = []
+        failed: list[str] = []
+        for name, statement in queries:
+            result = query_engine.execute(cid, statement, timeout=policy.timeout_s or None)
+            payload = _result_payload(result, 50, mask=False)
+            sections.append({"name": name, "sql": statement, **payload})
+            if not payload.get("ok"):
+                failed.append(name)
+
+        _audit(
+            "server_diagnostics",
+            decision="allowed",
+            connection_id=cid,
+            database=db,
+            outcome="ok" if not failed else "partial",
+            detail=f"failed sections: {', '.join(failed)}" if failed else "",
+        )
+        return ok(
+            sections=sections,
+            failedSections=failed,
+            context=_context(cid, db, _READ_ONLY),
+        )
+
+    return _submit(call)
 
 
 #: Tools the MCP server exposes, in documentation order.
@@ -682,6 +1310,10 @@ TOOLS: tuple[Callable[..., dict[str, Any]], ...] = (
     list_databases,
     list_tables,
     describe_table,
+    search_schema,
+    describe_relationships,
+    explain_query,
+    server_diagnostics,
     execute_query,
     execute_command,
 )
@@ -693,14 +1325,18 @@ __all__ = [
     "MAX_ROW_LIMIT",
     "TOOLS",
     "close_session",
+    "describe_relationships",
     "describe_table",
     "execute_command",
     "execute_query",
+    "explain_query",
     "failure",
     "list_connections",
     "list_databases",
     "list_tables",
     "ok",
     "open_session",
+    "search_schema",
+    "server_diagnostics",
     "session_status",
 ]

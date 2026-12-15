@@ -61,6 +61,22 @@ jobs:
       - name: Run tests
         run: poetry run pytest tests/unit/ -v --tb=short
 
+      - name: Policy and migration review gate
+        # The policy a repository commits must parse, and a planned migration
+        # must still match the checksum a reviewer approved and be allowed by
+        # that policy.  `migrate review` exits non-zero on drift, a denied table
+        # or a missing file, so editing an approved migration fails the build.
+        run: |
+          poetry run opennavicat policy validate
+          while IFS= read -r policy; do
+            poetry run opennavicat policy validate --path "$policy"
+          done < <(find . -path ./.git -prune -o -name policy.json -print 2>/dev/null)
+          while IFS= read -r meta; do
+            dir=$(dirname "$(dirname "$meta")")
+            id=$(basename "$meta" .json)
+            poetry run opennavicat migrate review "$id" --dir "$dir"
+          done < <(find . -path ./.git -prune -o -path '*/.opennavicat/migrations/*.json' -print 2>/dev/null)
+
       - name: Security audit
         run: |
           pip install pip-audit

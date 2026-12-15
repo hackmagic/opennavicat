@@ -83,6 +83,14 @@ ERR_PASSWORD_ENCRYPT_FAILED = "ONV-CFG-003"
 ERR_PASSWORD_MIGRATION_FAILED = "ONV-CFG-004"
 #: The operation was refused by an access policy (MCP tiers, read-only mode).
 ERR_POLICY_DENIED = "ONV-SEC-001"
+#: The policy document itself is missing, malformed or names an unknown rule.
+ERR_POLICY_INVALID = "ONV-SEC-002"
+#: The operation needs a human approval before it may run.
+ERR_APPROVAL_REQUIRED = "ONV-SEC-003"
+#: An approval id is unknown, expired, already used, or bound to another request.
+ERR_APPROVAL_INVALID = "ONV-SEC-004"
+#: The audit log failed an integrity check.
+ERR_AUDIT_INTEGRITY = "ONV-SEC-005"
 
 #: Human labels for the code catalog; used by ``opennavicat doctor``-style tooling.
 ERROR_CATALOG: dict[str, str] = {
@@ -111,6 +119,10 @@ ERROR_CATALOG: dict[str, str] = {
         "legacy plaintext passwords could not be migrated to encrypted storage"
     ),
     ERR_POLICY_DENIED: "the operation is not permitted by the current access policy",
+    ERR_POLICY_INVALID: "the access policy document is invalid",
+    ERR_APPROVAL_REQUIRED: "the operation needs a human approval",
+    ERR_APPROVAL_INVALID: "the approval is unknown, expired, used or bound elsewhere",
+    ERR_AUDIT_INTEGRITY: "the audit log failed its integrity check",
 }
 
 # ---- redaction -----------------------------------------------------------
@@ -478,6 +490,58 @@ class PolicyDeniedError(NavicatError):
     RECOVERABLE = True
 
 
+class PolicyConfigError(NavicatError):
+    """The policy document could not be read or does not make sense.
+
+    Distinct from :class:`PolicyDeniedError`: nothing was decided, the rules
+    themselves are unusable.  Loading fails rather than falling back to the
+    default, because a broken policy that silently widens access is the worst
+    possible outcome.
+    """
+
+    CODE = ERR_POLICY_INVALID
+    MESSAGE_KEY = "security.policyInvalid"
+    SOURCE = SOURCE_SECURITY
+    STAGE = STAGE_LOAD
+
+
+class ApprovalRequiredError(NavicatError):
+    """A human must approve this operation before it can run.
+
+    The message names the pending request so an agent can surface it instead of
+    retrying the same call with a flag it is not allowed to set.
+    """
+
+    CODE = ERR_APPROVAL_REQUIRED
+    MESSAGE_KEY = "security.approvalRequired"
+    SOURCE = SOURCE_SECURITY
+    STAGE = STAGE_RESOLVE
+    RECOVERABLE = True
+
+
+class ApprovalError(NavicatError):
+    """An approval id could not be spent.
+
+    Covers the whole lifecycle: unknown id, still pending, denied, expired,
+    already consumed, or granted for a different connection/statement.
+    """
+
+    CODE = ERR_APPROVAL_INVALID
+    MESSAGE_KEY = "security.approvalInvalid"
+    SOURCE = SOURCE_SECURITY
+    STAGE = STAGE_VERIFY
+    RECOVERABLE = True
+
+
+class AuditIntegrityError(NavicatError):
+    """The audit trail does not verify."""
+
+    CODE = ERR_AUDIT_INTEGRITY
+    MESSAGE_KEY = "security.auditIntegrity"
+    SOURCE = SOURCE_SECURITY
+    STAGE = STAGE_VERIFY
+
+
 class AIError(NavicatError):
     """The AI provider rejected the request (auth, unknown model, bad input)."""
 
@@ -505,6 +569,10 @@ __all__ = [
     "STAGE_REQUEST",
     "STAGE_RESOLVE",
     "ERR_POLICY_DENIED",
+    "ERR_POLICY_INVALID",
+    "ERR_APPROVAL_REQUIRED",
+    "ERR_APPROVAL_INVALID",
+    "ERR_AUDIT_INTEGRITY",
     "SOURCE_AI",
     "SOURCE_CONFIG",
     "SOURCE_CONNECTION",
@@ -539,6 +607,10 @@ __all__ = [
     "EngineNotSupportedError",
     "PluginError",
     "PolicyDeniedError",
+    "PolicyConfigError",
+    "ApprovalRequiredError",
+    "ApprovalError",
+    "AuditIntegrityError",
     "PasswordDecryptionError",
     "PasswordEncryptionError",
     "PasswordMigrationError",

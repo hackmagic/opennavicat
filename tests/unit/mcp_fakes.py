@@ -162,5 +162,29 @@ def inline(monkeypatch) -> Iterator[None]:
 
 
 @pytest.fixture()
-def wired(manager, metadata, engine, inline) -> tuple:
+def security_context(tmp_path) -> Iterator[Any]:
+    """Point the policy, approval queue and audit log at this test's temp dir.
+
+    Without this, a tool call would read the developer's real policy file and
+    append to their real audit trail, so a test would pass or fail depending on
+    the machine it ran on.
+    """
+    from open_navicat.security import context as security
+    from open_navicat.security.approvals import ApprovalStore
+    from open_navicat.security.audit import AuditLog
+    from open_navicat.security.policy import Policy
+
+    security.configure(
+        policy=Policy(),
+        approvals=ApprovalStore(tmp_path / "approvals.sqlite"),
+        audit=AuditLog(tmp_path / "audit.sqlite"),
+    )
+    try:
+        yield security
+    finally:
+        security.reset()
+
+
+@pytest.fixture()
+def wired(manager, metadata, engine, inline, security_context) -> tuple:
     return manager, metadata, engine

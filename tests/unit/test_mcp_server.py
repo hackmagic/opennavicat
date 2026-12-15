@@ -20,7 +20,7 @@ import pytest
 # Importing the fakes' fixtures is what makes them available to this module.
 # F811 is suppressed file-wide: those same names are test parameters, which
 # is how a test asks for a fixture.
-from mcp_fakes import engine, manager, metadata  # noqa: F401
+from mcp_fakes import engine, manager, metadata, security_context  # noqa: F401
 
 from open_navicat.errors import PolicyDeniedError
 from open_navicat.mcp import safety, tools
@@ -42,7 +42,7 @@ def _restore_policy() -> Iterator[None]:
 
 
 @pytest.fixture()
-def server(manager, metadata, engine) -> Any:
+def server(manager, metadata, engine, security_context) -> Any:  # noqa: F811
     """A server wired to the fakes, but on the real service thread."""
     return mcp_server.build_server(safety.TIER_SAFE_WRITE)
 
@@ -75,7 +75,7 @@ class TestSurface:
             "limit",
             "timeout",
             "dry_run",
-            "confirm",
+            "approval_id",
             "mask",
         }
         assert listed["execute_query"].input_schema["required"] == ["sql"]

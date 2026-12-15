@@ -32,10 +32,16 @@ INSTRUCTIONS = """OpenNavicat exposes live databases through a policy the caller
 - execute_query runs under the 'read' tier unless told otherwise, so statements
   that change data are refused there. Request tier='safe-write' or 'full' only
   after the human agreed, and pass dry_run=true first to see what a write hits.
-- dry_run never executes anything and works at every tier; confirm only matters
-  together with a tier that allows the change.
+- dry_run never executes anything and works at every tier.
+- A write the tier allows is still not executed on the first call: the response
+  carries error.code 'ONV-SEC-003' and an 'approval' object. The human approves
+  that id with 'opennavicat mcp approvals approve <id>'; you then repeat the
+  same statement and connection with approval_id=<id>. Never invent, reuse or
+  ask for an approval id you were not given.
 - The server caps the tier a client may request. A refusal names the tier that
   is actually in force; re-read it instead of retrying.
+- Use search_schema, describe_relationships, explain_query and
+  server_diagnostics to understand the database before writing SQL.
 - Every response carries the connection, engine and database it came from.
   Quote that provenance back before acting on the rows.
 """
