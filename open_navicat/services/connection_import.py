@@ -443,24 +443,27 @@ def _load_registry_tree() -> RegistryTree:
         raise ValueError("registry import needs Windows") from exc
     tree: RegistryTree = {}
     try:
-        with winreg.OpenKey(
-            winreg.HKEY_CURRENT_USER, r"Software\PremiumSoft\Navicat\Servers"
+        with winreg.OpenKey(  # type: ignore[attr-defined]  # Windows-only module
+            winreg.HKEY_CURRENT_USER,  # type: ignore[attr-defined]
+            r"Software\PremiumSoft\Navicat\Servers",
         ) as root:
             index = 0
             while True:
                 try:
-                    sub = winreg.EnumKey(root, index)
+                    sub = winreg.EnumKey(root, index)  # type: ignore[attr-defined]
                 except OSError:
                     break
                 index += 1
                 if sub.lower() in _REGISTRY_NOISE:
                     continue
                 values: dict[str, str] = {}
-                with winreg.OpenKey(root, sub) as handle:
+                with winreg.OpenKey(root, sub) as handle:  # type: ignore[attr-defined]
                     j = 0
                     while True:
                         try:
-                            name, value, _ = winreg.EnumValue(handle, j)
+                            name, value, _ = winreg.EnumValue(  # type: ignore[attr-defined]
+                                handle, j
+                            )
                         except OSError:
                             break
                         j += 1
