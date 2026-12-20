@@ -87,9 +87,7 @@ def _migrate_v1(conn: Any) -> None:
         )
         """
     )
-    conn.execute(
-        "CREATE INDEX IF NOT EXISTS approvals_status ON approvals(status, created_at)"
-    )
+    conn.execute("CREATE INDEX IF NOT EXISTS approvals_status ON approvals(status, created_at)")
 
 
 _MIGRATIONS: dict[int, Any] = {1: _migrate_v1}
@@ -311,9 +309,7 @@ class ApprovalStore:
     def pending_count(self) -> int:
         self.expire()
         return int(
-            self._db.scalar(
-                "SELECT COUNT(*) FROM approvals WHERE status = ?", (STATUS_PENDING,)
-            )
+            self._db.scalar("SELECT COUNT(*) FROM approvals WHERE status = ?", (STATUS_PENDING,))
             or 0
         )
 

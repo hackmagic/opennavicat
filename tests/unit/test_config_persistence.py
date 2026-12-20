@@ -90,9 +90,7 @@ class TestCorruptionRecovery:
         # The live file is rewritten as valid JSON.
         assert _read(isolated_config)["editor"]["font_size"] == 13
 
-    def test_second_corruption_does_not_overwrite_the_first_backup(
-        self, isolated_config
-    ) -> None:
+    def test_second_corruption_does_not_overwrite_the_first_backup(self, isolated_config) -> None:
         isolated_config.parent.mkdir(parents=True)
         isolated_config.write_text("[1, 2, 3]", encoding="utf-8")
         AppConfig()

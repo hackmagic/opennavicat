@@ -111,9 +111,7 @@ def _render_command(leaf: LeafCommand) -> list[str]:
     if help_text:
         # Keep paragraph breaks but drop trailing indentation from docstrings.
         paragraphs = [
-            " ".join(p.split())
-            for p in help_text.replace("\r\n", "\n").split("\n\n")
-            if p.strip()
+            " ".join(p.split()) for p in help_text.replace("\r\n", "\n").split("\n\n") if p.strip()
         ]
         out.extend(paragraphs)
         out.append("")
@@ -121,13 +119,22 @@ def _render_command(leaf: LeafCommand) -> list[str]:
     arguments = [p for p in params if getattr(p, "param_type_name", "") == "argument"]
     options = [p for p in params if getattr(p, "param_type_name", "") != "argument"]
     if arguments:
-        out.extend(["**Arguments**", "", "| Argument | Type | Required | Description |", "|---|---|---|---|"])
+        out.extend(
+            [
+                "**Arguments**",
+                "",
+                "| Argument | Type | Required | Description |",
+                "|---|---|---|---|",
+            ]
+        )
         for p in arguments:
             label, type_name, required, description = _describe_param(p)
             out.append(f"| {label} | {type_name} | {required} | {description} |")
         out.append("")
     if options:
-        out.extend(["**Options**", "", "| Option | Type | Required | Description |", "|---|---|---|---|"])
+        out.extend(
+            ["**Options**", "", "| Option | Type | Required | Description |", "|---|---|---|---|"]
+        )
         for p in options:
             label, type_name, required, description = _describe_param(p)
             out.append(f"| {label} | {type_name} | {required} | {description} |")
@@ -231,7 +238,9 @@ def main(argv: list[str] | None = None) -> int:
     output: Path = args.output
     if args.check:
         if not output.is_file():
-            print(f"{output} is missing; run: poetry run python scripts/gen_docs.py", file=sys.stderr)
+            print(
+                f"{output} is missing; run: poetry run python scripts/gen_docs.py", file=sys.stderr
+            )
             return 1
         existing = output.read_text(encoding="utf-8")
         if existing != document:

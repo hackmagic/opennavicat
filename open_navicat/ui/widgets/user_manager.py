@@ -167,13 +167,9 @@ class UserManagerWidget(QWidget):
             return
         try:
             if engine == "postgresql":
-                run_sync(
-                    connector.execute(f"CREATE ROLE \"{user}\" WITH LOGIN PASSWORD '{pwd}'")
-                )
+                run_sync(connector.execute(f"CREATE ROLE \"{user}\" WITH LOGIN PASSWORD '{pwd}'"))
             else:
-                run_sync(
-                    connector.execute(f"CREATE USER '{user}'@'{host}' IDENTIFIED BY '{pwd}'")
-                )
+                run_sync(connector.execute(f"CREATE USER '{user}'@'{host}' IDENTIFIED BY '{pwd}'"))
             QMessageBox.information(
                 self, t("common.success"), t("user_manager.msg.created", user=user, host=host)
             )

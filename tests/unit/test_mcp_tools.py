@@ -47,6 +47,7 @@ def _approve(out: dict, by: str = "alice") -> str:
     security.get_approvals().approve(approval["id"], by=by)
     return approval["id"]
 
+
 # ---- JSON coercion ---------------------------------------------------------
 
 
@@ -313,9 +314,7 @@ class TestExecuteQuery:
         assert engine.calls == []
 
     def test_an_approved_request_executes_once(self, wired, engine) -> None:
-        first = tools.execute_query(
-            "DELETE FROM users WHERE id = 5", tier=safety.TIER_SAFE_WRITE
-        )
+        first = tools.execute_query("DELETE FROM users WHERE id = 5", tier=safety.TIER_SAFE_WRITE)
         approval_id = _approve(first)
 
         out = tools.execute_query(
@@ -342,9 +341,7 @@ class TestExecuteQuery:
         assert "already used" in again["error"]["detail"]
 
     def test_an_approval_is_bound_to_its_statement(self, wired, engine) -> None:
-        first = tools.execute_query(
-            "DELETE FROM users WHERE id = 5", tier=safety.TIER_SAFE_WRITE
-        )
+        first = tools.execute_query("DELETE FROM users WHERE id = 5", tier=safety.TIER_SAFE_WRITE)
         approval_id = _approve(first)
         out = tools.execute_query(
             "DELETE FROM users WHERE id = 6",
@@ -356,9 +353,7 @@ class TestExecuteQuery:
         assert engine.calls == []
 
     def test_an_approval_is_bound_to_its_connection(self, wired, engine) -> None:
-        first = tools.execute_query(
-            "DELETE FROM users WHERE id = 5", tier=safety.TIER_SAFE_WRITE
-        )
+        first = tools.execute_query("DELETE FROM users WHERE id = 5", tier=safety.TIER_SAFE_WRITE)
         approval_id = _approve(first)
         wired[0].sessions["c2"] = FakeConnector("mysql", "app")
         out = tools.execute_query(
@@ -497,18 +492,14 @@ class TestPolicyEnforcement:
 
     def test_read_only_database_refuses_a_write(self, wired, engine) -> None:
         security.configure(policy=Policy(read_only_databases=("app",)))
-        out = tools.execute_query(
-            "DELETE FROM users WHERE id = 1", tier=safety.TIER_SAFE_WRITE
-        )
+        out = tools.execute_query("DELETE FROM users WHERE id = 1", tier=safety.TIER_SAFE_WRITE)
         assert out["ok"] is False
         assert "read-only" in out["error"]["detail"]
         assert engine.calls == []
 
     def test_policy_caps_the_tier(self, wired, engine) -> None:
         security.configure(policy=Policy(max_tier=safety.TIER_READ))
-        out = tools.execute_query(
-            "DELETE FROM users WHERE id = 1", tier=safety.TIER_SAFE_WRITE
-        )
+        out = tools.execute_query("DELETE FROM users WHERE id = 1", tier=safety.TIER_SAFE_WRITE)
         assert out["ok"] is False
         assert out["error"]["code"] == "ONV-SEC-001"
         assert engine.calls == []
@@ -527,9 +518,7 @@ class TestPolicyEnforcement:
 
     def test_policy_can_waive_approval(self, wired, engine) -> None:
         security.configure(policy=Policy(require_approval=()))
-        out = tools.execute_query(
-            "DELETE FROM users WHERE id = 1", tier=safety.TIER_SAFE_WRITE
-        )
+        out = tools.execute_query("DELETE FROM users WHERE id = 1", tier=safety.TIER_SAFE_WRITE)
         assert out["ok"] is True
         assert len(engine.calls) == 1
 
@@ -574,18 +563,14 @@ class TestAuditTrail:
         assert event.approval_id
 
     def test_the_approver_is_recorded(self, wired) -> None:
-        first = tools.execute_query(
-            "DELETE FROM users WHERE id = 1", tier=safety.TIER_SAFE_WRITE
-        )
+        first = tools.execute_query("DELETE FROM users WHERE id = 1", tier=safety.TIER_SAFE_WRITE)
         approval_id = _approve(first, by="alice")
         tools.execute_query(
             "DELETE FROM users WHERE id = 1",
             tier=safety.TIER_SAFE_WRITE,
             approval_id=approval_id,
         )
-        approved = [
-            e for e in security.get_audit().list_events() if e.decision == "approved"
-        ]
+        approved = [e for e in security.get_audit().list_events() if e.decision == "approved"]
         assert approved[0].approver == "alice"
         assert approved[0].approval_id == approval_id
 
@@ -602,9 +587,7 @@ class TestUnderstanding:
         )
         out = tools.search_schema("email")
         assert out["ok"] is True
-        assert any(
-            m["kind"] == "column" and m["name"] == "email" for m in out["matches"]
-        )
+        assert any(m["kind"] == "column" and m["name"] == "email" for m in out["matches"])
 
     def test_search_needs_a_needle(self, wired) -> None:
         out = tools.search_schema("   ")

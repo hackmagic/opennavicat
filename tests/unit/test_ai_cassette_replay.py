@@ -87,12 +87,16 @@ def _sdk_message(text: str, tool_calls: list[dict[str, Any]] | None = None) -> A
 
 
 def _sdk_response(text: str, tool_calls: list[dict[str, Any]] | None = None) -> Any:
-    return types.SimpleNamespace(choices=[types.SimpleNamespace(message=_sdk_message(text, tool_calls))])
+    return types.SimpleNamespace(
+        choices=[types.SimpleNamespace(message=_sdk_message(text, tool_calls))]
+    )
 
 
 def _sdk_chunks(pieces: list[str]) -> list[Any]:
     return [
-        types.SimpleNamespace(choices=[types.SimpleNamespace(delta=types.SimpleNamespace(content=p))])
+        types.SimpleNamespace(
+            choices=[types.SimpleNamespace(delta=types.SimpleNamespace(content=p))]
+        )
         for p in pieces
     ]
 
@@ -117,9 +121,7 @@ class TestOpenAIAdapterCassette:
             seen["client"] = client
             return _sdk_response(turn["text"], turn["tool_calls"])
 
-        adapter = OpenAICompatibleAdapter(
-            api_key="sk-test", base_url="", model="", timeout=5.0
-        )
+        adapter = OpenAICompatibleAdapter(api_key="sk-test", base_url="", model="", timeout=5.0)
         with patch.dict("sys.modules", {"openai": _openai_sdk_module(handler)}):
             response = adapter.complete(
                 [{"role": "user", "content": "list the tables"}],
@@ -156,10 +158,10 @@ class TestOpenAIAdapterCassette:
         adapter = OpenAICompatibleAdapter(
             api_key="sk-test", base_url="https://example.invalid/v1", model="m", timeout=5.0
         )
-        with patch.dict("sys.modules", {"openai": _openai_sdk_module(lambda kw, c: _sdk_chunks(pieces))}):
-            response = adapter.complete(
-                [{"role": "user", "content": "hello"}], stream=True
-            )
+        with patch.dict(
+            "sys.modules", {"openai": _openai_sdk_module(lambda kw, c: _sdk_chunks(pieces))}
+        ):
+            response = adapter.complete([{"role": "user", "content": "hello"}], stream=True)
         assert response.text == "".join(pieces)
         assert response.streamed is True
         assert response.tool_calls is None
@@ -171,9 +173,7 @@ class TestOpenAIAdapterCassette:
             seen.update(kw)
             return _sdk_response("ok")
 
-        adapter = OpenAICompatibleAdapter(
-            api_key="k", base_url="", model="", timeout=5.0
-        )
+        adapter = OpenAICompatibleAdapter(api_key="k", base_url="", model="", timeout=5.0)
         with patch.dict("sys.modules", {"openai": _openai_sdk_module(handler)}):
             adapter.complete([], tools=[{"type": "function"}], stream=True)
         # A tool-calling turn must be complete before the agent can act on it.
@@ -235,7 +235,9 @@ class TestHttpAdaptersCassette:
 
         monkeypatch.setattr(httpx, "post", fake_post)
         adapter = OllamaAdapter(base_url="http://gpu-box:11434", model="qwen2.5", timeout=5.0)
-        response = adapter.complete([{"role": "user", "content": "hi"}], tools=[{"type": "function"}])
+        response = adapter.complete(
+            [{"role": "user", "content": "hi"}], tools=[{"type": "function"}]
+        )
 
         assert posted["url"] == "http://gpu-box:11434/api/chat"
         assert posted["json"]["model"] == "qwen2.5"
@@ -272,7 +274,9 @@ class TestHttpAdaptersCassette:
         def fake_post(url: str, **kwargs: Any) -> httpx.Response:
             seen["url"] = url
             seen.update(kwargs)
-            return httpx.Response(200, json=cassette["response"], request=httpx.Request("POST", url))
+            return httpx.Response(
+                200, json=cassette["response"], request=httpx.Request("POST", url)
+            )
 
         monkeypatch.setattr(httpx, "post", fake_post)
         adapter = CustomChatAdapter(
@@ -365,7 +369,9 @@ class TestRetryAndClassification:
                 raise err
             return "ok"
 
-        retry_llm(call, RetryPolicy(attempts=2, base_delay=1.0, max_delay=30.0), sleep=sleeps.append)
+        retry_llm(
+            call, RetryPolicy(attempts=2, base_delay=1.0, max_delay=30.0), sleep=sleeps.append
+        )
         assert sleeps == [9.0]
 
     def test_cancel_token_stops_before_the_next_attempt(self) -> None:
@@ -519,7 +525,15 @@ class TestAgentReplay:
 
     def test_write_without_confirmation_never_reaches_the_database(self, service) -> None:
         turns = [
-            {"tool_calls": [{"id": "w1", "name": "execute_sql", "arguments": {"sql": "DELETE FROM users WHERE id = 1"}}]},
+            {
+                "tool_calls": [
+                    {
+                        "id": "w1",
+                        "name": "execute_sql",
+                        "arguments": {"sql": "DELETE FROM users WHERE id = 1"},
+                    }
+                ]
+            },
             {"text": "I did not delete anything."},
         ]
         with (
@@ -534,7 +548,15 @@ class TestAgentReplay:
 
     def test_confirmed_write_escalates_to_the_full_tier(self, service) -> None:
         turns = [
-            {"tool_calls": [{"id": "w1", "name": "execute_sql", "arguments": {"sql": "DELETE FROM users WHERE id = 1"}}]},
+            {
+                "tool_calls": [
+                    {
+                        "id": "w1",
+                        "name": "execute_sql",
+                        "arguments": {"sql": "DELETE FROM users WHERE id = 1"},
+                    }
+                ]
+            },
             {"text": "Deleted 1 row."},
         ]
         prompts: list[str] = []
@@ -559,20 +581,34 @@ class TestAgentReplay:
 
     def test_refused_confirmation_is_reported(self, service) -> None:
         turns = [
-            {"tool_calls": [{"id": "w1", "name": "execute_sql", "arguments": {"sql": "DROP TABLE users"}}]},
+            {
+                "tool_calls": [
+                    {"id": "w1", "name": "execute_sql", "arguments": {"sql": "DROP TABLE users"}}
+                ]
+            },
             {"text": "Cancelled."},
         ]
         with (
             patch.object(service, "_call_llm", side_effect=_replay(turns, [])),
             patch("open_navicat.mcp.tools.execute_query") as execute,
         ):
-            result = service.agent("drop users", connection_id="c1", confirm_callback=lambda _s: False)
+            result = service.agent(
+                "drop users", connection_id="c1", confirm_callback=lambda _s: False
+            )
         execute.assert_not_called()
         assert result.steps[0].observation == "Execution cancelled by user"
 
     def test_gated_error_is_shown_to_the_agent(self, service) -> None:
         turns = [
-            {"tool_calls": [{"id": "w1", "name": "execute_sql", "arguments": {"sql": "UPDATE users SET a = 1 WHERE id = 2"}}]},
+            {
+                "tool_calls": [
+                    {
+                        "id": "w1",
+                        "name": "execute_sql",
+                        "arguments": {"sql": "UPDATE users SET a = 1 WHERE id = 2"},
+                    }
+                ]
+            },
             {"text": "The write needs approval."},
         ]
         payload = {

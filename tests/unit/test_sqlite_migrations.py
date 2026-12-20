@@ -37,9 +37,7 @@ class TestSqliteStoreMigrate:
         assert version == 2
         assert store.user_version() == 2
         assert order == [1]
-        tables = {
-            r[0] for r in store.query("SELECT name FROM sqlite_master WHERE type='table'")
-        }
+        tables = {r[0] for r in store.query("SELECT name FROM sqlite_master WHERE type='table'")}
         assert {"a", "b"} <= tables
 
     def test_rerunning_is_a_noop(self, tmp_path) -> None:
@@ -79,7 +77,14 @@ class TestSqliteStoreMigrate:
 
     def test_newer_file_is_refused(self, tmp_path) -> None:
         store = SqliteStore(tmp_path / "m.sqlite")
-        store.migrate(3, {1: "CREATE TABLE t1 (id INTEGER)", 2: "CREATE TABLE t2 (id INTEGER)", 3: "CREATE TABLE t3 (id INTEGER)"})
+        store.migrate(
+            3,
+            {
+                1: "CREATE TABLE t1 (id INTEGER)",
+                2: "CREATE TABLE t2 (id INTEGER)",
+                3: "CREATE TABLE t3 (id INTEGER)",
+            },
+        )
         with pytest.raises(ConfigError, match="newer than this build"):
             store.migrate(1, {1: "CREATE TABLE t (id INTEGER)"})
 
@@ -217,9 +222,7 @@ class TestLocalConfigMigration:
         assert conn.name == "Legacy"
         assert conn.engine == "postgresql"
         assert db.get_setting("language") == "zh_CN"
-        cols = {
-            r[1] for r in db._connect().execute("PRAGMA table_info(connections)").fetchall()
-        }
+        cols = {r[1] for r in db._connect().execute("PRAGMA table_info(connections)").fetchall()}
         assert {"color", "conn_group", "engine"} <= cols
         indexes = {
             r[1] for r in db._connect().execute("PRAGMA index_list(query_history)").fetchall()
@@ -249,9 +252,7 @@ class TestLocalConfigMigration:
         with pytest.raises(ConfigError, match="newer than this build"):
             LocalConfigDB(path)
 
-    def test_failed_migration_rolls_back_partial_schema(
-        self, tmp_path, monkeypatch
-    ) -> None:
+    def test_failed_migration_rolls_back_partial_schema(self, tmp_path, monkeypatch) -> None:
         from open_navicat.dal import local_config
 
         path = tmp_path / "broken.sqlite"
@@ -270,9 +271,7 @@ class TestLocalConfigMigration:
         raw = sqlite3.connect(path)
         try:
             assert raw.execute("PRAGMA user_version").fetchone()[0] == 0
-            names = {
-                r[0] for r in raw.execute("SELECT name FROM sqlite_master WHERE type='table'")
-            }
+            names = {r[0] for r in raw.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             assert "connections" not in names
         finally:
             raw.close()

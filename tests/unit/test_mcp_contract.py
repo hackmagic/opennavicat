@@ -100,9 +100,7 @@ class TestAgentSurface:
     def test_ai_service_publishes_openai_schema_from_the_same_contract(self) -> None:
         expected = tool_contract_mod.openai_tools(agent_tools.AGENT_TOOLS)
         assert AIService()._agent_tools() == expected
-        sql_tool = next(
-            t for t in expected if t["function"]["name"] == "execute_sql"
-        )["function"]
+        sql_tool = next(t for t in expected if t["function"]["name"] == "execute_sql")["function"]
         params = sql_tool["parameters"]
         assert params["required"] == ["sql"]
         assert "approval_id" in params["properties"]

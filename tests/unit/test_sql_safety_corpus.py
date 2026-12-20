@@ -235,9 +235,7 @@ class TestGateMonotonicity:
     @pytest.mark.parametrize("sql", ["SELECT 1", "INSERT INTO t VALUES (1)", "DROP TABLE t"])
     def test_tier_widening_only_allows_more(self, sql: str) -> None:
         analysis = safety.analyze(sql)
-        allowed = [
-            safety.check(sql, tier=tier, confirm=True).allowed for tier in safety.TIERS
-        ]
+        allowed = [safety.check(sql, tier=tier, confirm=True).allowed for tier in safety.TIERS]
         assert allowed == sorted(allowed)
         if analysis.risk == safety.RISK_READ:
             assert allowed == [True, True, True]

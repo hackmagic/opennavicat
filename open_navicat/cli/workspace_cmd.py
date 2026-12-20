@@ -62,11 +62,7 @@ opennavicat audit verify                      # prove nothing was rewritten
 
 
 def _target(directory: str) -> Path:
-    return (
-        Path(directory).expanduser()
-        if directory
-        else policy_module.workspace_dir()
-    )
+    return Path(directory).expanduser() if directory else policy_module.workspace_dir()
 
 
 @workspace_app.command("init")

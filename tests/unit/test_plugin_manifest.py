@@ -246,6 +246,7 @@ class TestRequiresHost:
         assert m.requires_host("1.1.9") is False
         assert m.requires_host("2.0.0") is False
 
+
 class TestPluginApiVersion:
     """A plugin declares the API it was built against; a foreign major is refused."""
 

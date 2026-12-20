@@ -30,9 +30,7 @@ class TestEnvFlag:
         assert flags.env_flag("OPENNAVICAT_TEST_FLAG") is False
         assert flags.env_flag("OPENNAVICAT_TEST_FLAG", default=True) is True
 
-    def test_an_unrecognised_value_keeps_the_default_and_warns(
-        self, monkeypatch, caplog
-    ) -> None:
+    def test_an_unrecognised_value_keeps_the_default_and_warns(self, monkeypatch, caplog) -> None:
         monkeypatch.setenv("OPENNAVICAT_TEST_FLAG", "maybe")
         with caplog.at_level(logging.WARNING, logger="open_navicat.flags"):
             assert flags.env_flag("OPENNAVICAT_TEST_FLAG", default=True) is True

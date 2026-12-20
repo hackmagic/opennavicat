@@ -169,9 +169,7 @@ def validate_config(data: Any) -> tuple[dict[str, Any], list[str]]:
     min_size = merged["pool"].get("min_size")
     max_size = merged["pool"].get("max_size")
     if _is_int(min_size) and _is_int(max_size) and max_size < min_size:
-        problems.append(
-            f"pool.max_size: {max_size} < min_size {min_size}; raised to {min_size}"
-        )
+        problems.append(f"pool.max_size: {max_size} < min_size {min_size}; raised to {min_size}")
         merged["pool"]["max_size"] = min_size
     return merged, problems
 
@@ -315,9 +313,7 @@ class AppConfig:
                 or key.startswith(p.split(":")[0] + ".")
             ]
             if relevant:
-                raise ConfigError(
-                    f"invalid value for config key '{key}': {'; '.join(relevant)}"
-                )
+                raise ConfigError(f"invalid value for config key '{key}': {'; '.join(relevant)}")
             self._data = normalized
             self._save()
 

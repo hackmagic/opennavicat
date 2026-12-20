@@ -76,8 +76,7 @@ def normalize_tier(value: str | None, default: str = TIER_READ) -> str:
     tier = _TIER_ALIASES.get(key)
     if tier is None:
         raise PolicyDeniedError(
-            f"unknown access tier {value!r}; expected one of "
-            + ", ".join(f"'{t}'" for t in TIERS),
+            f"unknown access tier {value!r}; expected one of " + ", ".join(f"'{t}'" for t in TIERS),
             recoverable=True,
         )
     return tier

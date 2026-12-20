@@ -95,9 +95,7 @@ class TestDecisions:
         assert approved.status == a.STATUS_APPROVED
         assert approved.decided_by == "alice"
 
-        consumed = store.consume(
-            approval.id, connection_id="c1", sql_hash=a.sql_fingerprint(sql)
-        )
+        consumed = store.consume(approval.id, connection_id="c1", sql_hash=a.sql_fingerprint(sql))
         assert consumed.status == a.STATUS_CONSUMED
         assert consumed.consumed_at is not None
 

@@ -205,9 +205,7 @@ class ServerMonitorWidget(QWidget):
                 )
 
         # pg_settings for variables
-        result = run_sync(
-            connector.execute("SELECT name, setting FROM pg_settings ORDER BY name")
-        )
+        result = run_sync(connector.execute("SELECT name, setting FROM pg_settings ORDER BY name"))
         if result.rows:
             self._vars_table.setRowCount(len(result.rows))
             for i, row in enumerate(result.rows):

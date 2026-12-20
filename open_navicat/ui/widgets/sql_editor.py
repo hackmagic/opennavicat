@@ -1062,7 +1062,6 @@ class SQLEditorWidget(QWidget):
         from open_navicat.config import config as _cfg
         from open_navicat.ui.async_runner import run_sync
 
-
         if not _cfg.get("code_completion.enabled", True):
             return
 

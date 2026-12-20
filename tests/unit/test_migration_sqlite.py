@@ -98,7 +98,9 @@ class TestRealSqlite:
             store.sql_path(migration.id).write_text("DROP TABLE t", encoding="utf-8")
             with pytest.raises(ConfigError):
                 store.apply(migration.id, connection_id="sqlite", executor=SqliteRunner(connector))
-            result = asyncio.run(connector.execute("SELECT name FROM sqlite_master WHERE type='table'"))
+            result = asyncio.run(
+                connector.execute("SELECT name FROM sqlite_master WHERE type='table'")
+            )
             assert result.rows == []
         finally:
             asyncio.run(connector.disconnect())

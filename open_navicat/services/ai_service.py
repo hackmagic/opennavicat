@@ -747,9 +747,7 @@ class AIService:
         run_id = ""
         if events is not None:
             try:
-                run_id = events.create_run(
-                    request, connection_id=connection_id, database=database
-                )
+                run_id = events.create_run(request, connection_id=connection_id, database=database)
                 result.run_id = run_id
             except Exception:
                 logger.warning("could not journal agent run", exc_info=True)
@@ -864,9 +862,7 @@ class AIService:
                         if fn_name == "search_schema":
                             tbl = fn_args.get("table", "")
                             if connection_id and database and tbl:
-                                info = metadata_service.get_table_info(
-                                    connection_id, database, tbl
-                                )
+                                info = metadata_service.get_table_info(connection_id, database, tbl)
                                 if info:
                                     cols = ", ".join(
                                         f"{c.name} ({c.data_type})" for c in info.columns
@@ -940,9 +936,7 @@ class AIService:
                                         result.sql = sql
                                     else:
                                         err = payload.get("error") or {}
-                                        detail = (
-                                            err.get("detail") or err.get("message") or str(err)
-                                        )
+                                        detail = err.get("detail") or err.get("message") or str(err)
                                         step.observation = f"Error: {detail}"
                                         if payload.get("approval"):
                                             step.observation += (
@@ -1029,9 +1023,7 @@ class AIService:
 
         if events is not None and run_id:
             try:
-                events.finish_run(
-                    run_id, status=STATUS_COMPLETED, answer=result.answer
-                )
+                events.finish_run(run_id, status=STATUS_COMPLETED, answer=result.answer)
             except Exception:
                 logger.warning("could not journal finished run", exc_info=True)
 

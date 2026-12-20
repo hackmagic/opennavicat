@@ -45,8 +45,16 @@ class TestPlan:
     def test_plan_from_sql_writes_a_file(self, directory, tmp_path) -> None:
         result = runner.invoke(
             app,
-            ["migrate", "plan", "--sql", "CREATE TABLE t (id int)", "--name", "t",
-             "--dir", directory],
+            [
+                "migrate",
+                "plan",
+                "--sql",
+                "CREATE TABLE t (id int)",
+                "--name",
+                "t",
+                "--dir",
+                directory,
+            ],
         )
         assert result.exit_code == 0
         assert "planned" in result.output
@@ -142,9 +150,7 @@ class TestApply:
         migration = _plan(directory)
         store = MigrationStore(__import__("pathlib").Path(directory))
         store.sql_path(migration.id).write_text("DROP TABLE users", encoding="utf-8")
-        result = runner.invoke(
-            app, ["migrate", "apply", migration.id, "--dir", directory, "--yes"]
-        )
+        result = runner.invoke(app, ["migrate", "apply", migration.id, "--dir", directory, "--yes"])
         assert result.exit_code == 1
         assert "not what was reviewed" in " ".join(result.output.split())
 
@@ -173,8 +179,16 @@ class TestRollback:
         result = runner.invoke(
             app,
             [
-                "migrate", "plan", "--sql", "CREATE TABLE t (id int)", "--name", "t",
-                "--down-file", str(down), "--dir", directory,
+                "migrate",
+                "plan",
+                "--sql",
+                "CREATE TABLE t (id int)",
+                "--name",
+                "t",
+                "--down-file",
+                str(down),
+                "--dir",
+                directory,
             ],
         )
         assert result.exit_code == 0

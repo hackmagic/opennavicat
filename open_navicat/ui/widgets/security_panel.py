@@ -107,9 +107,7 @@ class _ApprovalsTab(QWidget):
         self._btn_approve = header.add_button(
             t("security.approvals.btn.approve"), "primary", self._approve
         )
-        self._btn_deny = header.add_button(
-            t("security.approvals.btn.deny"), "danger", self._deny
-        )
+        self._btn_deny = header.add_button(t("security.approvals.btn.deny"), "danger", self._deny)
         layout.addWidget(header)
 
         splitter = QSplitter(Qt.Orientation.Vertical, self)
@@ -128,9 +126,7 @@ class _ApprovalsTab(QWidget):
                 t("security.approvals.col.statement"),
             ]
         )
-        self._table.horizontalHeader().setSectionResizeMode(
-            6, QHeaderView.ResizeMode.Stretch
-        )
+        self._table.horizontalHeader().setSectionResizeMode(6, QHeaderView.ResizeMode.Stretch)
         self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._table.verticalHeader().setVisible(False)
         self._table.itemSelectionChanged.connect(self._show_selected)
@@ -253,7 +249,9 @@ class _ApprovalsTab(QWidget):
     def _confirm(question: str) -> bool:
         return (
             QMessageBox.question(
-                None, t("security.title"), question,
+                None,
+                t("security.title"),
+                question,
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
             )
@@ -311,9 +309,7 @@ class _PolicyTab(QWidget):
 
         path = find_policy()
         if path is None:
-            QMessageBox.information(
-                self, t("common.notice"), t("security.policy.missing")
-            )
+            QMessageBox.information(self, t("common.notice"), t("security.policy.missing"))
             return
         import subprocess
         import sys
@@ -342,9 +338,7 @@ class _AuditTab(QWidget):
         self._btn_verify = header.add_button(
             t("security.audit.btn.verify"), "primary", self._verify
         )
-        self._btn_export = header.add_button(
-            t("security.audit.btn.export"), "ghost", self._export
-        )
+        self._btn_export = header.add_button(t("security.audit.btn.export"), "ghost", self._export)
         self._btn_refresh = header.add_button(
             t("security.audit.btn.refresh"), "ghost", self._refresh
         )
@@ -366,9 +360,7 @@ class _AuditTab(QWidget):
                 t("security.audit.col.rows"),
             ]
         )
-        self._table.horizontalHeader().setSectionResizeMode(
-            2, QHeaderView.ResizeMode.Stretch
-        )
+        self._table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._table.verticalHeader().setVisible(False)
         layout.addWidget(self._table, 1)
@@ -473,9 +465,7 @@ class _MigrationsTab(QWidget):
                 t("security.migrations.col.created"),
             ]
         )
-        self._table.horizontalHeader().setSectionResizeMode(
-            0, QHeaderView.ResizeMode.Stretch
-        )
+        self._table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._table.verticalHeader().setVisible(False)
         self._table.itemSelectionChanged.connect(self._show_selected)
@@ -542,24 +532,32 @@ class _MigrationsTab(QWidget):
     def _apply(self) -> None:
         payload = self._selected()
         if payload is None:
-            QMessageBox.information(self, t("common.notice"), t("security.migrations.none_selected"))
+            QMessageBox.information(
+                self, t("common.notice"), t("security.migrations.none_selected")
+            )
             return
         if not self._confirm(t("security.migrations.confirm_apply")):
             return
         if not self._connection_id:
-            QMessageBox.information(self, t("common.notice"), t("security.migrations.need_connection"))
+            QMessageBox.information(
+                self, t("common.notice"), t("security.migrations.need_connection")
+            )
             return
         self._run("apply", payload["id"])
 
     def _rollback(self) -> None:
         payload = self._selected()
         if payload is None:
-            QMessageBox.information(self, t("common.notice"), t("security.migrations.none_selected"))
+            QMessageBox.information(
+                self, t("common.notice"), t("security.migrations.none_selected")
+            )
             return
         if not self._confirm(t("security.migrations.confirm_rollback")):
             return
         if not self._connection_id:
-            QMessageBox.information(self, t("common.notice"), t("security.migrations.need_connection"))
+            QMessageBox.information(
+                self, t("common.notice"), t("security.migrations.need_connection")
+            )
             return
         self._run("rollback", payload["id"])
 
@@ -568,9 +566,13 @@ class _MigrationsTab(QWidget):
             store = self._migrations()
             try:
                 if action == "apply":
-                    outcome = store.apply(migration_id, actor=_approver(), connection_id=self._connection_id)
+                    outcome = store.apply(
+                        migration_id, actor=_approver(), connection_id=self._connection_id
+                    )
                 else:
-                    outcome = store.rollback(migration_id, actor=_approver(), connection_id=self._connection_id)
+                    outcome = store.rollback(
+                        migration_id, actor=_approver(), connection_id=self._connection_id
+                    )
             except Exception as err:  # noqa: BLE001 - delivered to the UI
                 self.done.emit({"ok": False, "error": str(err), "action": action})
                 return
@@ -599,7 +601,9 @@ class _MigrationsTab(QWidget):
     def _confirm(question: str) -> bool:
         return (
             QMessageBox.question(
-                None, t("security.title"), question,
+                None,
+                t("security.title"),
+                question,
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
             )

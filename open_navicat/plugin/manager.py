@@ -110,9 +110,7 @@ class PluginManager:
         logger.warning(message)
         self._errors.append(message)
 
-    def _guarded(
-        self, label: str, fn: Callable[[], Any], timeout: float | None = None
-    ) -> Any:
+    def _guarded(self, label: str, fn: Callable[[], Any], timeout: float | None = None) -> Any:
         """Run plugin code with a timeout, recording a skip on expiry."""
         budget = HOOK_TIMEOUT_S if timeout is None else timeout
         finished, value = _run_with_timeout(fn, budget)
@@ -128,9 +126,7 @@ class PluginManager:
 
             for ep in met.entry_points(group="opennavicat.plugins"):
                 try:
-                    cls = self._guarded(
-                        f"entry point {ep.name}", ep.load, IMPORT_TIMEOUT_S
-                    )
+                    cls = self._guarded(f"entry point {ep.name}", ep.load, IMPORT_TIMEOUT_S)
                     if cls is TIMED_OUT:
                         continue
                     plugin = self._guarded(f"entry point {ep.name}", cls, IMPORT_TIMEOUT_S)
@@ -195,7 +191,8 @@ class PluginManager:
                 continue
             try:
                 cls = self._guarded(
-                    plugin_id, partial(loader.import_plugin_class, entry),
+                    plugin_id,
+                    partial(loader.import_plugin_class, entry),
                     IMPORT_TIMEOUT_S,
                 )
                 if cls is TIMED_OUT:

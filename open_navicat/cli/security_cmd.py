@@ -346,9 +346,7 @@ def audit_verify() -> None:
     if result.ok:
         console.print(f"[green]✓ audit chain intact[/green] ({result.checked} events)")
         return
-    console.print(
-        f"[red]✗ audit chain broken at seq {result.first_bad_seq}: {result.reason}[/red]"
-    )
+    console.print(f"[red]✗ audit chain broken at seq {result.first_bad_seq}: {result.reason}[/red]")
     raise typer.Exit(1)
 
 
@@ -360,9 +358,7 @@ def audit_export(
 ) -> None:
     """Write the audit trail to a file, without any result rows."""
     try:
-        written = security.get_audit().export(
-            path, fmt=fmt, limit=None if limit <= 0 else limit
-        )
+        written = security.get_audit().export(path, fmt=fmt, limit=None if limit <= 0 else limit)
     except (NavicatError, ValueError, OSError) as err:
         _fail(err)
         return

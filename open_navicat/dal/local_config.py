@@ -306,9 +306,7 @@ class LocalConfigDB:
                 for version in range(current + 1, SCHEMA_VERSION + 1):
                     step = _MIGRATIONS.get(version)
                     if step is None:
-                        raise ConfigError(
-                            f"no migration from schema v{version - 1} to v{version}"
-                        )
+                        raise ConfigError(f"no migration from schema v{version - 1} to v{version}")
                     step(conn)
                     conn.execute(f"PRAGMA user_version = {int(version)}")
                 conn.commit()
@@ -316,9 +314,7 @@ class LocalConfigDB:
                 conn.rollback()
                 if isinstance(exc, ConfigError):
                     raise
-                raise ConfigError(
-                    f"schema migration of {self._db_path} failed: {exc}"
-                ) from exc
+                raise ConfigError(f"schema migration of {self._db_path} failed: {exc}") from exc
         # Passwords written by older versions are still plaintext in the file;
         # rewrite them in the encrypted form before anything reads them.
         self._migrate_plaintext_passwords()

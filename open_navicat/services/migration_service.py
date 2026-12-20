@@ -232,7 +232,9 @@ class MigrationStore:
         suffix = 1
         while self.meta_path(migration_id).exists() or self.sql_path(migration_id).exists():
             suffix += 1
-            migration_id = f"{_migration_id(name or statements[0].verb.lower(), now=stamp)}-{suffix}"
+            migration_id = (
+                f"{_migration_id(name or statements[0].verb.lower(), now=stamp)}-{suffix}"
+            )
 
         digest = checksum(text)
         migration = Migration(
@@ -251,9 +253,7 @@ class MigrationStore:
         self.directory.mkdir(parents=True, exist_ok=True)
         self.sql_path(migration_id).write_text(migration.sql, encoding="utf-8")
         if down_sql.strip():
-            self.down_path(migration_id).write_text(
-                down_sql.strip() + "\n", encoding="utf-8"
-            )
+            self.down_path(migration_id).write_text(down_sql.strip() + "\n", encoding="utf-8")
         self._write_meta(migration)
         return migration
 
@@ -452,9 +452,7 @@ class MigrationStore:
             else:
                 # A partial apply is still history: the reviewer must be able to
                 # see exactly how far it got before it stopped.
-                migration = self._replace(
-                    migration, history=migration.history + (history_entry,)
-                )
+                migration = self._replace(migration, history=migration.history + (history_entry,))
         _record_audit(
             migration,
             action="migrate_apply",
@@ -472,7 +470,9 @@ class MigrationStore:
             "results": results,
             "executed": executed,
             "attempted": len(results),
-            "error": failure.to_dict() if failure is not None and hasattr(failure, "to_dict") else None,
+            "error": failure.to_dict()
+            if failure is not None and hasattr(failure, "to_dict")
+            else None,
         }
 
     def rollback(
@@ -521,7 +521,9 @@ class MigrationStore:
                 result = _run(target, change.sql, executor)
             except Exception as err:  # noqa: BLE001 - driver failure is data here
                 typed = err if isinstance(err, NavicatError) else SQLError(str(err))
-                results.append({"index": index, "sql": change.sql, "ok": False, "error": str(typed)})
+                results.append(
+                    {"index": index, "sql": change.sql, "ok": False, "error": str(typed)}
+                )
                 failure = typed
                 break
             results.append({"index": index, "sql": change.sql, "ok": bool(result.success)})
@@ -562,7 +564,9 @@ class MigrationStore:
             "dryRun": dry_run,
             "migration": migration.to_dict(),
             "results": results,
-            "error": failure.to_dict() if failure is not None and hasattr(failure, "to_dict") else None,
+            "error": failure.to_dict()
+            if failure is not None and hasattr(failure, "to_dict")
+            else None,
         }
 
     # ---- policy --------------------------------------------------------

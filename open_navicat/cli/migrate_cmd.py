@@ -120,8 +120,7 @@ def _print_migration(migration: Migration, store: MigrationStore) -> None:
         f"[bold]{migration.name}[/bold]",
         f"target: {migration.engine or '?'} / {migration.database or '-'}"
         f" on {migration.connection_id or '-'}",
-        f"status: {migration.status}   risk: {migration.risk}"
-        f"   {migration.summary_line()}",
+        f"status: {migration.status}   risk: {migration.risk}" f"   {migration.summary_line()}",
         f"checksum: {migration.checksum[:16]}"
         + ("" if not drift else "   [red]changed since review[/red]"),
     ]
@@ -194,8 +193,7 @@ def migrate_plan(
         return
     console.print(f"[green]✓ planned {target.id}[/green]")
     console.print(
-        f"  {target.summary_line()} · risk {target.risk} · "
-        f"checksum {target.checksum[:16]}"
+        f"  {target.summary_line()} · risk {target.risk} · " f"checksum {target.checksum[:16]}"
     )
     console.print(
         "[dim]Commit the file, have someone review it with "
@@ -385,8 +383,13 @@ def migrate_rollback(
         console.print(f"[red]unknown migration '{migration_id}'[/red]")
         raise typer.Exit(1)
     down = store.down_path(migration_id)
-    console.print(Panel(down.read_text(encoding="utf-8") if down.is_file() else "(none)",
-                        title=f"{migration_id} ↓", expand=False))
+    console.print(
+        Panel(
+            down.read_text(encoding="utf-8") if down.is_file() else "(none)",
+            title=f"{migration_id} ↓",
+            expand=False,
+        )
+    )
     if not dry_run and not yes and not typer.confirm("Run this rollback?", default=False):
         console.print("[dim]nothing ran[/dim]")
         raise typer.Exit(1)

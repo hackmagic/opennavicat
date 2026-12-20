@@ -97,9 +97,7 @@ class TestCatalogSymmetry:
 
 
 class TestCodeReferences:
-    def test_every_literal_t_key_exists_in_both_languages(
-        self, zh_cn, en_us
-    ) -> None:
+    def test_every_literal_t_key_exists_in_both_languages(self, zh_cn, en_us) -> None:
         missing: list[tuple[str, int, str]] = []
         for path, lineno, key in _literal_t_keys():
             if key not in zh_cn or key not in en_us:

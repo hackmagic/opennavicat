@@ -124,9 +124,7 @@ class TestSQLiteEngine:
             sqlite_db,
             "INSERT INTO users (id, name, email) VALUES (3, '\u5f20\u4e09', NULL)",
         ).success
-        rows = query_engine.execute(
-            sqlite_db, "SELECT name, email FROM users WHERE id = 3"
-        ).rows
+        rows = query_engine.execute(sqlite_db, "SELECT name, email FROM users WHERE id = 3").rows
         assert rows == [["\u5f20\u4e09", None]]
 
 
@@ -193,9 +191,7 @@ class TestMCPAgainstRealSQLite:
 
     def test_write_is_refused_at_the_read_tier(self, sqlite_db: str) -> None:
         _create_users(sqlite_db)
-        payload = mcp_tools.execute_query(
-            "DELETE FROM users WHERE id = 1", connection_id=sqlite_db
-        )
+        payload = mcp_tools.execute_query("DELETE FROM users WHERE id = 1", connection_id=sqlite_db)
         assert payload["ok"] is False
         assert payload["error"]["code"].startswith("ONV-SEC")
         assert "tier" in payload["policy"]
@@ -204,9 +200,7 @@ class TestMCPAgainstRealSQLite:
 
     def test_unscoped_delete_is_refused_even_at_the_full_tier(self, sqlite_db: str) -> None:
         _create_users(sqlite_db)
-        payload = mcp_tools.execute_query(
-            "DELETE FROM users", connection_id=sqlite_db, tier="full"
-        )
+        payload = mcp_tools.execute_query("DELETE FROM users", connection_id=sqlite_db, tier="full")
         assert payload["ok"] is False
         assert payload["policy"]["risk"] == "high-risk"
         assert query_engine.execute(sqlite_db, "SELECT count(*) FROM users").rows == [[2]]
@@ -272,7 +266,9 @@ class TestMCPAgainstRealSQLite:
         assert payload["ok"] is False
         assert payload["error"]["code"].startswith("ONV-SEC")
 
-    def test_read_only_database_refuses_writes_but_allows_reads(self, sqlite_db, security_context) -> None:
+    def test_read_only_database_refuses_writes_but_allows_reads(
+        self, sqlite_db, security_context
+    ) -> None:
         _create_users(sqlite_db)
         from open_navicat.security.policy import Policy
 

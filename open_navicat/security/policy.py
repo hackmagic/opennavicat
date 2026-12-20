@@ -157,9 +157,7 @@ class Policy:
         """
         bare = table.rsplit(".", 1)[-1]
         qualified = table if "." in table else f"{database}.{table}" if database else table
-        return any(
-            self._matches(pattern, table, bare, qualified) for pattern in self.denied_tables
-        )
+        return any(self._matches(pattern, table, bare, qualified) for pattern in self.denied_tables)
 
     # ---- enforcement -------------------------------------------------------
 
@@ -192,9 +190,7 @@ class Policy:
         denied = sorted({t for t in tables if t and self.table_is_denied(database, t)})
         if denied:
             raise PolicyDeniedError(
-                "the policy in force denies access to "
-                + ", ".join(denied)
-                + f" ({self.source})",
+                "the policy in force denies access to " + ", ".join(denied) + f" ({self.source})",
                 recoverable=True,
             )
 
@@ -323,9 +319,7 @@ def parse_policy(raw: Mapping[str, Any], *, source: str = "policy document") -> 
         version=POLICY_VERSION,
         default_tier=_tier(values.get("default_tier", TIER_READ), "defaultTier"),
         max_tier=_tier(values.get("max_tier", TIER_FULL), "maxTier"),
-        read_only_databases=_string_list(
-            values.get("read_only_databases"), "readOnlyDatabases"
-        ),
+        read_only_databases=_string_list(values.get("read_only_databases"), "readOnlyDatabases"),
         denied_tables=_string_list(values.get("denied_tables"), "deniedTables"),
         require_approval=risks,
         row_limit=_positive_int(row_limit, "limits.rowLimit")

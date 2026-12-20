@@ -150,6 +150,7 @@ def test_duplicate_plugin_class_is_not_registered_twice(isolated):
     assert [k for k in mgr.plugins if k.startswith("probe")] == ["probe"]
     mgr.unload_all()
 
+
 class TestTimeouts:
     """Plugin code runs on a budget: a hung hook must not hang the host."""
 

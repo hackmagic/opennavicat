@@ -413,9 +413,7 @@ class ImportWizard(QWizard):
             encoding=enc or "utf-8-sig",
         )
         try:
-            result = run_sync(
-                run_migration(connector, database, table, path, options=options)
-            )
+            result = run_sync(run_migration(connector, database, table, path, options=options))
         except ImportFileError as e:
             self._confirm_page.set_result(f"{t('import_export.msg.import_failed')}: {e}")
             return

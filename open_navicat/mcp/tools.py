@@ -741,9 +741,7 @@ def _dry_run(cid: str, text: str, decision: safety.Decision, limit: int) -> dict
             else "the preview query itself failed; the write was not attempted"
         )
     else:
-        payload["note"] = (
-            "this statement has no static preview; request an approval to execute it"
-        )
+        payload["note"] = "this statement has no static preview; request an approval to execute it"
     return payload
 
 
@@ -1234,8 +1232,7 @@ def explain_query(
         analysis = safety.analyze(sql)
         if analysis.risk != safety.RISK_READ:
             raise PolicyDeniedError(
-                f"explain_query only accepts read-only statements; this one is "
-                f"{analysis.risk}",
+                f"explain_query only accepts read-only statements; this one is " f"{analysis.risk}",
                 recoverable=True,
             )
         policy.check_tables(db, analysis.tables)

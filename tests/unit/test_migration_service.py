@@ -117,9 +117,7 @@ class TestPlan:
             store.plan("-- nothing but a comment")
 
     def test_a_down_script_is_stored(self, store) -> None:
-        migration = store.plan(
-            "CREATE TABLE t (id int)", name="t", down_sql="DROP TABLE t"
-        )
+        migration = store.plan("CREATE TABLE t (id int)", name="t", down_sql="DROP TABLE t")
         assert store.down_path(migration.id).read_text(encoding="utf-8").strip() == "DROP TABLE t"
 
     def test_risk_is_the_worst_statement(self, store) -> None:
@@ -309,11 +307,7 @@ class TestResults:
     def test_query_results_are_read_for_affected_rows(self, store) -> None:
         migration = store.plan("INSERT INTO t VALUES (1)", name="ins", database="app")
         executor = Recorder(
-            [
-                QueryResult(
-                    success=True, columns=[], rows=[], row_count=0, affected_rows=7
-                )
-            ]
+            [QueryResult(success=True, columns=[], rows=[], row_count=0, affected_rows=7)]
         )
         outcome = store.apply(migration.id, connection_id="c1", executor=executor)
         assert outcome["results"][0]["affectedRows"] == 7

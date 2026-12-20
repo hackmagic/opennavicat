@@ -118,8 +118,7 @@ class PluginManifest:
         api = _PLUGIN_API_RE.match(self.plugin_api_version or "")
         if api is None:
             raise PluginManifestError(
-                f"invalid plugin_api_version {self.plugin_api_version!r} "
-                "(expected major.minor)"
+                f"invalid plugin_api_version {self.plugin_api_version!r} " "(expected major.minor)"
             )
         if int(api.group(1)) != PLUGIN_API_MAJOR:
             raise PluginManifestError(

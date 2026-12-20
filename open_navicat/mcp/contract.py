@@ -178,7 +178,10 @@ def tool_contract(
         if param.default is not inspect.Parameter.empty:
             if param.default is None:
                 nullable = True
-            if isinstance(param.default, (str, int, float, bool, list, dict)) or param.default is None:
+            if (
+                isinstance(param.default, (str, int, float, bool, list, dict))
+                or param.default is None
+            ):
                 schema["default"] = param.default
         properties[param_name] = schema
         if param.default is inspect.Parameter.empty and not nullable:

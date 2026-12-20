@@ -307,9 +307,7 @@ class FilterPanel(QWidget):
 
         engine = self._engine()
         try:
-            info = run_sync(
-                connector.get_table_info(self._database, self._table)
-            )
+            info = run_sync(connector.get_table_info(self._database, self._table))
         except Exception as exc:
             self._status_msg.setText(t("table_viewer.add_row_failed", error=exc))
             return
@@ -771,9 +769,7 @@ class TableViewerWidget(QWidget):
         if connector is None or not self._table:
             return
         try:
-            info = run_sync(
-                connector.get_table_info(self._database, self._table)
-            )
+            info = run_sync(connector.get_table_info(self._database, self._table))
         except Exception as exc:  # noqa: BLE001 - metadata is best effort
             _log.debug("could not read primary key for %s.%s: %s", self._database, self._table, exc)
             return
@@ -984,9 +980,7 @@ class TableViewerWidget(QWidget):
         if not connector:
             return {}
         try:
-            info = run_sync(
-                connector.get_table_info(self._database, self._table)
-            )
+            info = run_sync(connector.get_table_info(self._database, self._table))
         except Exception:  # noqa: BLE001 - type icons are cosmetic
             return {}
         return {column.name: (column.data_type or "").lower() for column in (info.columns or [])}
@@ -1415,9 +1409,7 @@ class TableViewerWidget(QWidget):
 
         engine = self._engine()
         try:
-            info = run_sync(
-                connector.get_table_info(self._database, self._table)
-            )
+            info = run_sync(connector.get_table_info(self._database, self._table))
         except Exception as exc:  # noqa: BLE001 - surface the engine's own message
             self._status_msg.setText(t("table_viewer.add_row_failed", error=exc))
             return
@@ -1492,9 +1484,7 @@ class TableViewerWidget(QWidget):
         failures = 0
         for preview in previews:
             try:
-                result = run_sync(
-                    connector.execute(preview.sql, preview.params or None)
-                )
+                result = run_sync(connector.execute(preview.sql, preview.params or None))
                 deleted += result.affected_rows
             except Exception as exc:
                 failures += 1
@@ -1670,9 +1660,7 @@ class TableViewerWidget(QWidget):
             total = 0
             for i in range(0, len(rows), batch_size):
                 batch = rows[i : i + batch_size]
-                inserted = run_sync(
-                    connector.batch_insert(self._database, self._table, batch)
-                )
+                inserted = run_sync(connector.batch_insert(self._database, self._table, batch))
                 total += inserted
 
             self._status_msg.setText(t("table_viewer.import_success", count=total))
@@ -1702,9 +1690,7 @@ class TableViewerWidget(QWidget):
             # PostgreSQL it returned nothing and the generator saw no columns.
             from open_navicat.models.table_schema import TableInfo
 
-            table_info = run_sync(
-                connector.get_table_info(self._database, self._table)
-            )
+            table_info = run_sync(connector.get_table_info(self._database, self._table))
             if not isinstance(table_info, TableInfo) or not table_info.columns:
                 self._status_msg.setText(
                     t("table_viewer.generate_error", error="no column metadata")
@@ -1721,9 +1707,7 @@ class TableViewerWidget(QWidget):
                 return
 
             # Insert
-            total = run_sync(
-                connector.batch_insert(self._database, self._table, generated)
-            )
+            total = run_sync(connector.batch_insert(self._database, self._table, generated))
             self._status_msg.setText(t("table_viewer.generate_insert_success", count=total))
             self._load_page()
         except Exception as e:
@@ -1744,9 +1728,7 @@ class TableViewerWidget(QWidget):
         if not connector:
             return
         try:
-            info = run_sync(
-                connector.get_table_info(self._database, self._table)
-            )
+            info = run_sync(connector.get_table_info(self._database, self._table))
             if info is None:
                 QMessageBox.information(
                     self, t("table_viewer.table_info"), t("table_viewer.table_info_unavailable")
@@ -2176,9 +2158,7 @@ class TableViewerWidget(QWidget):
             # (and the numeric detectors below with them).
             col_types: dict[str, str] = {}
             try:
-                table_info = run_sync(
-                    connector.get_table_info(self._database, self._table)
-                )
+                table_info = run_sync(connector.get_table_info(self._database, self._table))
                 for column in table_info.columns or []:
                     col_types[column.name] = (column.data_type or "text").lower()
             except Exception as exc:  # noqa: BLE001 - analysis is best effort

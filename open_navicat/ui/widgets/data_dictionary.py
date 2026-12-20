@@ -143,9 +143,7 @@ class DataDictionaryWidget(QWidget):
         if not connector:
             return
         try:
-            info = run_sync(
-                connector.get_table_info(self._database, table_name)
-            )
+            info = run_sync(connector.get_table_info(self._database, table_name))
             # Fill columns
             self._col_table.setRowCount(len(info.columns))
             for row_idx, col_info in enumerate(info.columns):
@@ -214,9 +212,7 @@ class DataDictionaryWidget(QWidget):
 
             try:
                 connector = connection_pool.get(self._connection_id)
-                table_info = run_sync(
-                    connector.get_table_info(self._database, info["name"])
-                )
+                table_info = run_sync(connector.get_table_info(self._database, info["name"]))
                 for col in table_info.columns:
                     lines.append(
                         f"<tr><td>{col.name}</td><td>{col.data_type}</td>"
@@ -273,9 +269,7 @@ class DataDictionaryWidget(QWidget):
             html_lines.append(f"<table><tr><th>{ths}</th></tr>")
             try:
                 connector = connection_pool.get(self._connection_id)
-                table_info = run_sync(
-                    connector.get_table_info(self._database, info["name"])
-                )
+                table_info = run_sync(connector.get_table_info(self._database, info["name"]))
                 for col in table_info.columns:
                     html_lines.append(
                         f"<tr><td>{col.name}</td><td>{col.data_type}</td>"

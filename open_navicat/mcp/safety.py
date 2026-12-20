@@ -198,8 +198,7 @@ _GLOBAL_MUTATION = re.compile(r"\b(set\s+global|alter\s+system)\b", re.IGNORECAS
 _EXECUTABLE_COMMENT = re.compile(r"/\*!")
 #: A locking read is syntactically a SELECT but blocks other sessions.
 _LOCKING_READ = re.compile(
-    r"\bfor\s+(?:no\s+key\s+update|key\s+share|update|share)\b"
-    r"|\block\s+in\s+share\s+mode\b",
+    r"\bfor\s+(?:no\s+key\s+update|key\s+share|update|share)\b" r"|\block\s+in\s+share\s+mode\b",
     re.IGNORECASE,
 )
 _WHERE = re.compile(r"\bwhere\b", re.IGNORECASE)

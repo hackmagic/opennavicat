@@ -231,7 +231,12 @@ class TestPolicyProperties:
         tiers = list(safety.TIERS)
         risks = [safety.RISK_WRITE, safety.RISK_HIGH]
         read_only = tuple(
-            sorted({f"{_text(rng, string.ascii_lowercase + '_*', 2, 6)}" for _ in range(rng.randint(0, 3))})
+            sorted(
+                {
+                    f"{_text(rng, string.ascii_lowercase + '_*', 2, 6)}"
+                    for _ in range(rng.randint(0, 3))
+                }
+            )
         )
         denied = tuple(
             sorted(

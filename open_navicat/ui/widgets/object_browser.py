@@ -763,7 +763,6 @@ class ObjectBrowser(QTreeWidget):
 
         from open_navicat.ui.async_runner import run_sync
 
-
         mw = self.window()
         if not hasattr(mw, "_workspace"):
             return
@@ -835,7 +834,6 @@ class ObjectBrowser(QTreeWidget):
 
     def _reload_table_list(self, conn_id: str, db_name: str, table_widget: QTableWidget) -> None:
         from open_navicat.ui.async_runner import run_sync
-
 
         connector = connection_pool.get(conn_id)
         if not connector:
@@ -1018,9 +1016,7 @@ class ObjectBrowser(QTreeWidget):
         engine = self._engine_of(conn_id)
         old_ref = quote_qualified(old_name, engine, db_name)
         try:
-            run_sync(
-                connector.execute(_rename_table_sql(engine, old_ref, old_name, new, db_name))
-            )
+            run_sync(connector.execute(_rename_table_sql(engine, old_ref, old_name, new, db_name)))
             self._reload_table_list(conn_id, db_name, table_widget)
         except Exception as e:
             logger.warning("rename table failed: %s", e)
@@ -1085,7 +1081,6 @@ class ObjectBrowser(QTreeWidget):
 
         # 复用 connection_pool 的事件循环，否则 aiomysql 报 "attached to a different loop"
         from open_navicat.ui.async_runner import run_sync
-
 
         try:
             dbs = run_sync(connector.list_databases())
@@ -1156,9 +1151,7 @@ class ObjectBrowser(QTreeWidget):
                 self._populate_saved_queries(cat_item, conn_id, db_name)
                 continue
 
-            objects = self._list_category(
-                connector, cat_key, db_name, conn_id, conn_name, catalog
-            )
+            objects = self._list_category(connector, cat_key, db_name, conn_id, conn_name, catalog)
             if not objects:
                 # A category with nothing in it stays visible but plainly empty,
                 # so the user can tell "none exist" from "not loaded".
@@ -1292,7 +1285,6 @@ class ObjectBrowser(QTreeWidget):
         if connector is None:
             return
         from open_navicat.ui.async_runner import run_sync
-
 
         item.takeChildren()
         try:
@@ -1577,7 +1569,6 @@ class ObjectBrowser(QTreeWidget):
         if not content.strip():
             return
         from open_navicat.ui.async_runner import run_sync
-
 
         connector = connection_pool.get(conn_id)
         if not connector:
@@ -1885,9 +1876,7 @@ class ObjectBrowser(QTreeWidget):
         connector = connection_pool.get(data["connection_id"])
         if connector:
             try:
-                run_sync(
-                    connector.execute(f"DELETE FROM `{data['database']}`.`{data['name']}`")
-                )
+                run_sync(connector.execute(f"DELETE FROM `{data['database']}`.`{data['name']}`"))
                 QMessageBox.information(
                     self.window(),
                     t("common.success"),
@@ -1929,9 +1918,7 @@ class ObjectBrowser(QTreeWidget):
         connector = connection_pool.get(conn_id)
         if connector:
             try:
-                run_sync(
-                    connector.execute(f"DELETE FROM `{db_name}`.`{table_name}`")
-                )
+                run_sync(connector.execute(f"DELETE FROM `{db_name}`.`{table_name}`"))
                 QMessageBox.information(
                     self.window(), t("common.success"), t("browser.empty_success", name=table_name)
                 )
@@ -1983,9 +1970,7 @@ class ObjectBrowser(QTreeWidget):
         if connector:
             if fk_mode == 2:
                 run_sync(connector.execute("SET FOREIGN_KEY_CHECKS = 0"))
-            run_sync(
-                connector.execute(f"DROP TABLE `{data['database']}`.`{data['name']}`")
-            )
+            run_sync(connector.execute(f"DROP TABLE `{data['database']}`.`{data['name']}`"))
             if fk_mode == 2:
                 run_sync(connector.execute("SET FOREIGN_KEY_CHECKS = 1"))
             parent = item.parent()
@@ -2220,7 +2205,6 @@ class ObjectBrowser(QTreeWidget):
             if connector:
                 from open_navicat.ui.async_runner import run_sync
 
-
                 run_sync(connector.execute(f"CREATE DATABASE `{name.strip()}`"))
                 self._refresh_connection(item.parent() if item.parent() else item)
 
@@ -2238,7 +2222,6 @@ class ObjectBrowser(QTreeWidget):
             connector = connection_pool.get(data["connection_id"])
             if connector:
                 from open_navicat.ui.async_runner import run_sync
-
 
                 run_sync(connector.execute(f"DROP DATABASE `{data['name']}`"))
                 parent = item.parent()
@@ -2272,7 +2255,6 @@ class ObjectBrowser(QTreeWidget):
             if connector:
                 from open_navicat.ui.async_runner import run_sync
 
-
                 try:
                     run_sync(
                         connector.execute(
@@ -2293,7 +2275,6 @@ class ObjectBrowser(QTreeWidget):
             connector = connection_pool.get(data["connection_id"])
             if connector:
                 from open_navicat.ui.async_runner import run_sync
-
 
                 try:
                     engine = self._engine_of(data["connection_id"])
@@ -2348,7 +2329,6 @@ class ObjectBrowser(QTreeWidget):
 
         from open_navicat.ui.async_runner import run_sync
 
-
         dlg = QDialog(self.window())
         dlg.setWindowTitle(t("browser.permissions_title"))
         dlg.resize(600, 400)
@@ -2375,9 +2355,7 @@ class ObjectBrowser(QTreeWidget):
             if not connector:
                 return
             try:
-                result = run_sync(
-                    connector.execute("SHOW GRANTS FOR CURRENT_USER")
-                )
+                result = run_sync(connector.execute("SHOW GRANTS FOR CURRENT_USER"))
                 text_area.setText("\n".join(str(r[0]) for r in (result.rows or [])))
             except Exception as e:
                 text_area.setText(str(e))
@@ -2517,7 +2495,6 @@ class ObjectBrowser(QTreeWidget):
             connector = connection_pool.get(data["connection_id"])
             if connector:
                 from open_navicat.ui.async_runner import run_sync
-
 
                 run_sync(
                     connector.execute(f"DROP VIEW IF EXISTS `{data['database']}`.`{data['name']}`")

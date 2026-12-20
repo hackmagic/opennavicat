@@ -268,9 +268,7 @@ class AuditLog:
     ) -> AuditEvent:
         """Append one event, linking it to the previous hash."""
         now = self._clock()
-        previous = self._db.one(
-            "SELECT seq, hash FROM audit_events ORDER BY seq DESC LIMIT 1"
-        )
+        previous = self._db.one("SELECT seq, hash FROM audit_events ORDER BY seq DESC LIMIT 1")
         seq = int(previous["seq"]) + 1 if previous is not None else 1
         prev_hash = str(previous["hash"]) if previous is not None else GENESIS
         event_id = "evt_" + secrets.token_hex(8)

@@ -558,9 +558,7 @@ class CustomChatAdapter:
                     model=self._model,
                     streamed=True,
                 )
-            response = httpx.post(
-                self._url, json=payload, headers=headers, timeout=self._timeout
-            )
+            response = httpx.post(self._url, json=payload, headers=headers, timeout=self._timeout)
             response.raise_for_status()
             data = response.json()
             msg = data.get("choices", [{}])[0].get("message", {}) or {}
@@ -599,9 +597,7 @@ def make_adapter(
     if name == "ollama":
         return OllamaAdapter(base_url=api_base, model=model, timeout=timeout)
     if name == "custom":
-        return CustomChatAdapter(
-            url=api_base, api_key=api_key, model=model, timeout=timeout
-        )
+        return CustomChatAdapter(url=api_base, api_key=api_key, model=model, timeout=timeout)
     return OpenAICompatibleAdapter(
         api_key=api_key, base_url=api_base, model=model, timeout=timeout, provider="openai"
     )

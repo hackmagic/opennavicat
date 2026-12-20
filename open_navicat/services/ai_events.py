@@ -66,8 +66,7 @@ def _migrate_v1(conn: Any) -> None:
         """
     )
     conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_ai_agent_events_run "
-        "ON ai_agent_events(run_id, seq)"
+        "CREATE INDEX IF NOT EXISTS idx_ai_agent_events_run " "ON ai_agent_events(run_id, seq)"
     )
     conn.execute(
         """
@@ -188,17 +187,13 @@ class AgentEventStore:
 
     def append_event(self, run_id: str, kind: str, payload: dict[str, Any]) -> int:
         now = self._clock()
-        last = self._db.scalar(
-            "SELECT MAX(seq) FROM ai_agent_events WHERE run_id = ?", (run_id,)
-        )
+        last = self._db.scalar("SELECT MAX(seq) FROM ai_agent_events WHERE run_id = ?", (run_id,))
         seq = int(last or 0) + 1
         self._db.execute(
             "INSERT INTO ai_agent_events (run_id, seq, kind, payload, ts) VALUES (?, ?, ?, ?, ?)",
             (run_id, seq, kind, json.dumps(payload, ensure_ascii=False, default=str), now),
         )
-        self._db.execute(
-            "UPDATE ai_agent_runs SET updated_at = ? WHERE id = ?", (now, run_id)
-        )
+        self._db.execute("UPDATE ai_agent_runs SET updated_at = ? WHERE id = ?", (now, run_id))
         return seq
 
     def finish_run(

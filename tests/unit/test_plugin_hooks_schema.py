@@ -103,9 +103,7 @@ class TestDocumentationDrift:
 
     def test_the_doc_table_states_the_same_permissions(self) -> None:
         text = DOC.read_text(encoding="utf-8")
-        rows = {
-            m.group("hook"): m.group("perms").strip() for m in _ROW.finditer(text)
-        }
+        rows = {m.group("hook"): m.group("perms").strip() for m in _ROW.finditer(text)}
         for hook, cell in rows.items():
             documented = set(re.findall(r"`([a-z]+\.[a-z]+)`", cell))
             assert documented == set(HOOK_PERMISSIONS[hook]), (hook, cell)
