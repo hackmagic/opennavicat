@@ -28,3 +28,15 @@ repos:
         types: [python]
         args: [open_navicat/, --ignore-missing-imports]
         pass_filenames: false
+      - id: gen-docs
+        name: CLI reference matches Typer app
+        entry: python scripts/gen_docs.py --check
+        language: system
+        pass_filenames: false
+        files: '^(open_navicat/(cli/|__init__\.py)|docs/CLI_REFERENCE\.md|scripts/gen_docs\.py)'
+      - id: dependency-matrix
+        name: module dependency matrix
+        entry: python scripts/build_dependency_matrix.py --check
+        language: system
+        pass_filenames: false
+        files: '^(open_navicat/|scripts/build_dependency_matrix\.py|docs/module_dependency_matrix\.md)'

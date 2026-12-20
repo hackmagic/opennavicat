@@ -58,6 +58,9 @@ jobs:
       - name: Architecture guard (layering + matrix freshness)
         run: poetry run python scripts/build_dependency_matrix.py --check
 
+      - name: CLI reference drift gate (reflection + version/command count)
+        run: poetry run python scripts/gen_docs.py --check
+
       - name: Run tests
         run: poetry run pytest tests/unit/ -v --tb=short
 
