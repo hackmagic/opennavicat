@@ -26,13 +26,15 @@ OpenNavicat is a full-featured database management tool inspired by [Navicat Pre
 
 ### Highlights
 
-- **CLI-First** — Every operation has a CLI command. AI (LLM) can call CLI directly.
+- **CLI-First** — Every operation has a CLI command: 102 executable commands across 17 command groups, all listed in the [CLI reference](docs/CLI_REFERENCE.md). AI (LLM) can call CLI directly.
 - **AI-Native** — Natural language to SQL, query optimization, auto-fix broken SQL, intelligent data generation.
 - **Full GUI** — Navicat-like graphical interface with object browser, SQL editor, table designer, data viewer, BI dashboard, and more.
 - **Multi-Database** — MySQL/MariaDB + PostgreSQL + SQLite + DuckDB + SQL Server + ClickHouse + Oracle + MongoDB + Redis. New engines are one registry row plus one connector module.
 - **Streaming I/O** — batched import (CSV, TSV, JSON, JSONL, XLSX, Parquet) and export (CSV, TSV, JSON, Markdown, XLSX, SQL), so a large table never has to fit in memory.
 - **Privacy-First** — Data masking for AI requests. Full offline mode with Ollama. Encrypted credential storage.
 - **Open Source** — MIT License. Free for personal and commercial use.
+
+Current release: **v0.11.0**.
 
 ### Comparison
 
@@ -137,50 +139,52 @@ opennavicat gui
 ```
 opennavicat
 ├── init             Interactive setup wizard
-├── conn             Connection management
-│   ├── list / add / edit / remove / test / open / close
-│   ├── export / import / group
+├── conn             Connection management (14)
+│   ├── list / add / edit / remove / test / open / close / engines
+│   ├── export / import / import-from
+│   └── group        list / rename / delete
 │
-├── query            SQL queries
+├── query            SQL queries (6)
 │   ├── run / file / explain / nl / history / stream
 │
-├── plugin           Plugin install, trust & lifecycle
+├── plugin           Plugin install, trust & lifecycle (12)
 │   ├── list / info / verify / inspect / install / uninstall
 │   ├── enable / disable / keygen / key-list / key-add / key-remove
 │
-├── schema           Schema management
-│   ├── databases / list / show / create / diff / sync / design
+├── schema           Schema management (8)
+│   ├── databases / list / show / create / diff / sync / design / snapshot
 │
-├── data             Data operations
+├── data             Data operations (6)
 │   ├── browse / export / import / generate / sync / compare
 │
-├── backup           Backup & restore
+├── backup           Backup & restore (9)
 │   ├── create / restore / list / delete / history / schedule
 │   ├── jobs / job-remove / job-toggle
 │
-├── ai               AI assistant (alias: ask)
+├── ai               AI assistant (15; top-level alias: ask)
 │   ├── ask / optimize / explain / fix / chat / tables
-│   ├── agent / config / test / chat-history
+│   ├── agent / config / test / chat-history / schema / build
+│   ├── data-quality / anomaly / review
 │
 ├── snippet          Reusable SQL snippets (list / add / remove / show)
 ├── cloud            Cloud database discovery (discover)
 ├── sql              Dialect translation & optimization (translate / optimize)
 ├── template         Community templates (list / generate)
-├── mcp              Serve these databases to an AI client
+├── mcp              Serve these databases to an AI client (6)
 │   ├── serve
 │   └── approvals    list / show / approve / deny / watch
-├── policy           Access policy shared by CLI, GUI and MCP
+├── policy           Access policy shared by CLI, GUI and MCP (4)
 │   ├── show / explain / validate / init
 │
 ├── audit            Audit trail (list / show / verify / export)
 │
-├── migrate          Reviewable changes committed with the schema
+├── migrate          Reviewable changes committed with the schema (6)
 │   ├── plan / list / show / review / apply / rollback
 │
-├── workspace        The .opennavicat directory a repository commits
+├── workspace        The .opennavicat directory a repository commits (2)
 │   ├── init / status
 │
-└── gui              Launch GUI (optional)
+└── gui              Launch GUI (entry-point dispatch; not a Click subcommand)
 ```
 
 ### AI Agent Safety
@@ -244,7 +248,7 @@ which is exactly why the rollback script is written up front.
 
 | Document | For | Description |
 |----------|-----|-------------|
-| [CLI Reference](docs/CLI_REFERENCE.md) | All users | Complete CLI command reference |
+| [CLI Reference](docs/CLI_REFERENCE.md) | All users | Complete generated CLI command reference (102 commands) |
 | [AI Module](docs/AI_MODULE.md) | Developers | AI architecture, prompts, provider config |
 | [Architecture](docs/architecture.md) | Developers | System architecture, module design |
 | [Security](docs/SECURITY.md) | Ops/Security | Encryption, transport security |
@@ -270,9 +274,11 @@ We welcome contributions! Please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 OpenNavicat 是一款功能齐全的数据库管理工具，灵感来源于 [Navicat Premium](https://www.navicat.com/)。它提供 **CLI 优先** 的操作方式和可选的 **图形界面**（PySide6/Qt），内置 **AI 能力**，支持自然语言查询、SQL 优化和结构设计。
 
+当前版本：**v0.11.0**。
+
 ### 核心特性
 
-- **CLI 优先** — 每个操作都有对应的 CLI 命令，AI (LLM) 可直接调用。
+- **CLI 优先** — 每个操作都有对应的 CLI 命令：17 个命令组、102 条可执行命令（完整列表见 [CLI 参考手册](docs/CLI_REFERENCE.md)），AI (LLM) 可直接调用。
 - **AI 原生** — 自然语言转 SQL、查询优化、自动修复错误 SQL、智能数据生成。
 - **完整 GUI** — 类 Navicat 图形界面，包含对象浏览器、SQL 编辑器、表设计器、数据查看器、BI 看板等。
 - **多数据库** — MySQL/MariaDB + PostgreSQL + SQLite + DuckDB + SQL Server + ClickHouse + Oracle + MongoDB + Redis。
@@ -422,7 +428,7 @@ JSON；`apply` 先重算校验和，文件在 review 之后被改过就拒绝执
 
 | 文档 | 适合 | 内容 |
 |------|------|------|
-| [CLI 参考手册](docs/CLI_REFERENCE.md) | 所有用户 | 全部 CLI 命令参考 |
+| [CLI 参考手册](docs/CLI_REFERENCE.md) | 所有用户 | 完整的 CLI 命令参考（102 条命令，自动生成） |
 | [AI 模块设计](docs/AI_MODULE.md) | 开发者 | AI 架构、Prompt、提供商配置 |
 | [架构设计](docs/architecture.md) | 开发者 | 系统架构 |
 | [安全设计](docs/SECURITY.md) | 运维/安全 | 加密、传输安全 |

@@ -10,6 +10,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/) and this proj
 
 ### Added
 
+### Changed
+
+### Fixed
+
+## [0.11.0] - 2026-12-20
+
+### Added
+
+- **One tool contract for the MCP server and the AI agent.**
+  `open_navicat/mcp/contract.py` derives a JSON Schema from each tool function's
+  signature and docstring, so the protocol handshake, the OpenAI `tools` array
+  and the docs cannot describe the same tool differently; `contract_errors()`
+  fails the build when a tool is missing from one of them.
+
 - **Human approval for AI-initiated writes.** `execute_query` / `execute_command`
   no longer take a `confirm` flag. A write that the tier allows returns
   `ONV-SEC-003` with a pending request id instead of running; a person approves
@@ -59,13 +73,94 @@ The format follows [Keep a Changelog](https://keepachangelog.com/) and this proj
   policy in force, verify and export the audit chain, and apply or roll back a
   reviewed migration against the open connection.
 
+- **The AI agent runs SQL through the gate, not around it.** `execute_sql` is
+  executed by the same MCP tool layer an external client uses, so a statement
+  the agent writes is rated by the policy, needs a human approval when the risk
+  requires one, and lands in the audit trail. Reads run at the default tier; a
+  statement that needs confirmation escalates to `full` only after the caller
+  confirms, and a refusal comes back as data the model can react to.
+
+- **Journaled agent runs and chat history.** Agent runs, their tool calls,
+  results and answers are written to `ai_agent_runs` / `ai_agent_events`; a run
+  left `running` by a killed process is marked interrupted on the next start,
+  and chat history lives in the same database instead of the settings file.
+
+- **Provider-agnostic LLM transport.** `services/ai_llm.py` splits the
+  OpenAI-compatible SDK path, native Ollama `/api/chat` and an arbitrary
+  OpenAI-compatible URL into adapters that share error classification
+  (auth / rate limit / timeout / server), exponential backoff with
+  `Retry-After`, streaming and a cancellation token. DeepSeek falls back to its
+  own endpoint and `DEEPSEEK_API_KEY` when the settings still name OpenAI.
+
+- **Versioned local stores.** The approval queue, audit log, AI journal and
+  settings database now carry `PRAGMA user_version` and run migrations, so a
+  future schema change upgrades in place instead of failing on an old file; a
+  database written by a newer build is refused with a clear message.
+
+- **Atomic settings writes and corrupt-file recovery.** Settings are written to
+  a temporary file and renamed, the document is validated against a schema of
+  defaults, and an unreadable file is copied aside before defaults are restored
+  instead of being silently discarded.
+
+- **A versioned plugin API.** `plugin.json` declares `plugin_api_version`
+  (`"1.0"`); a plugin built for another major is refused at install time rather
+  than imported and left to fail inside a hook. Plugin imports, `on_load`, the
+  hooks and `on_ready` run on their own thread with a timeout, so a hung
+  third-party plugin is recorded in `load_errors` and skipped instead of
+  freezing start-up.
+
+- **A single GUI coroutine bridge.** `open_navicat/ui/async_runner.py` is now
+  the only place the GUI reaches the connection pool's loop (`run_sync`) or
+  moves work to a worker thread (`call_async` / `AsyncCall`, results delivered
+  by Qt signals). It replaces ~90 inline `_get_loop().run_until_complete(...)`
+  calls and the cross-thread `QTimer.singleShot` in the AI copilot.
+
+- **Feature flags in one place.** `open_navicat/flags.py` parses every
+  environment switch with one rule (unset → default, recognised word → on/off,
+  anything else → default plus a warning) and owns
+  `OPENNAVICAT_AI_DEBUG` and `OPENNAVICAT_LAZY_CLI`.
+
+- **Lazy CLI start-up.** `opennavicat <group> ...` now imports only the group it
+  runs: `--version` answers in 0.04 s and a group's help in ~0.25 s instead of
+  ~0.39 s. Unknown groups, root options and `gui` still go through the full
+  application, and `scripts/gen_docs.py` keeps reflecting `cli/app.py`.
+
 ### Changed
 
 - `opennavicat mcp serve` reads the policy and clamps `--access` to its
   `maxTier`; `session_status` reports the policy source, the effective ceiling
   and the pending approval count so a client can see why it was capped.
 
+- Plugin hooks are only invoked when a plugin actually overrides them. A plugin
+  that declares nothing is no longer told it lacks `notification.send` for a
+  no-op default it never wanted, and a hook returning something other than a
+  mapping is reported by name instead of as an `AttributeError`.
+
+- `docs/CLI_REFERENCE.md` is generated from the Typer app and checked in CI and
+  pre-commit, next to the module dependency matrix. New static gates reject a
+  `t("literal")` key missing from either catalog, a manifest field the plugin
+  host does not implement, and a documented hook the manager never wires.
+
 ### Fixed
+
+- **Locking reads and executable comments are no longer reads.**
+  `SELECT ... FOR UPDATE`, `FOR SHARE`, `FOR NO KEY UPDATE`, `FOR KEY SHARE` and
+  `LOCK IN SHARE MODE` are rated high-risk, because they block other sessions;
+  MySQL's `/*! ... */` comment, whose body the server executes but `sqlparse`
+  treats as a comment, now escalates the whole batch to high-risk.
+
+- **Result masking no longer treats booleans as integers.** `True` in a phone
+  column came back as `"xxxx"`; booleans pass through untouched while integer
+  identifiers keep their masked shape.
+
+- **`policy show --json` output validates again.** `source` is presentation
+  metadata, so `parse_policy()` ignores it instead of rejecting the document as
+  containing an unknown key.
+
+- **The MCP gate can see a live session's engine and database.** Connectors
+  expose `info`, so dialect-specific classification, the read-only database
+  list and the audit row's database name are no longer empty for a real
+  connection (only for a saved profile).
 
 ## [0.10.2] - 2026-12-15
 

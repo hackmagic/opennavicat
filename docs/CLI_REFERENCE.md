@@ -1,1129 +1,1611 @@
-# OpenNavicat CLI 参考手册
+# OpenNavicat CLI Reference
 
-> 版本: 0.9.0 | 命令总数: 79（13 个命令组 + `init` + `ask` 别名）
+> Auto-generated from `open_navicat/cli/app.py` by `scripts/gen_docs.py`. Do not edit by hand — run `poetry run python scripts/gen_docs.py`.
+> Version: 0.11.0 | Executable commands: 102 | Command groups: 17
 
-`opennavicat` 是 CLI-First 设计，所有功能通过命令行暴露。GUI 只是可选的可视化包装。
+Every executable subcommand exposed by the `opennavicat` CLI is listed below. Top-level aliases are documented once: `ask` is an alias for `ai`.
 
-## 使用方法
+## Top-level options
 
-```bash
-opennavicat [OPTIONS] COMMAND [ARGS]...
+| Option | Type | Description |
+|---|---|---|
+| `--version`, `-v` | bool | Show version and exit |
+| `--fun` | bool | Show a random database fact |
+| `--install-completion` | bool | Install completion for the current shell. |
+| `--show-completion` | bool | Show completion for the current shell, to copy it or customize the installation. |
 
-# 全局选项:
-#   --version, -v   显示版本
-#   --help          显示帮助
+## Command groups at a glance
 
-# GUI 模式:
-opennavicat gui
+| Group | Commands | Description |
+|---|---:|---|
+| `ai` | 15 | AI-powered database assistant |
+| `audit` | 4 | Read, verify and export the audit trail |
+| `backup` | 9 | Backup, restore & scheduling |
+| `cloud` | 1 | Cloud database discovery |
+| `conn` | 14 | Connection management |
+| `data` | 6 | Data browse, export, import & sync |
+| `init` | 1 | Interactive setup wizard |
+| `mcp` | 6 | Serve these databases to an AI client over MCP |
+| `migrate` | 6 | Reviewable changes: plan, review, apply, roll back |
+| `plugin` | 12 | Plugin install, trust & lifecycle |
+| `policy` | 4 | Show, validate and create the access policy |
+| `query` | 6 | SQL query execution & natural-language query |
+| `schema` | 8 | Database schema management & design |
+| `snippet` | 4 | Manage reusable SQL snippets |
+| `sql` | 2 | SQL dialect translation & optimization |
+| `template` | 2 | Community templates & starter projects |
+| `workspace` | 2 | The .opennavicat directory a repository commits: policy and migrations |
+| **Total** | **102** | 17 command groups |
 
-# CLI 模式 (默认):
-opennavicat conn list
-opennavicat query run "SELECT * FROM users"
-```
+## `opennavicat ai`
+
+AI-powered database assistant
+
+### `opennavicat ai agent`
+
+ReAct agent — reasons, generates SQL, executes, and iterates.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `request` | string | yes | Natural language request for the agent to execute |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--conn`, `-c` | string | no | Connection name |
+| `--db`, `-d` | string | no | Database name |
+| `--steps` | int | no | Max reasoning steps |
+
+### `opennavicat ai anomaly`
+
+Detect anomalies in table data.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `table` | string | yes | Table name |
+| `column` | string | yes | Column name |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--conn`, `-c` | string | no | Connection name |
+
+### `opennavicat ai ask`
+
+Ask AI questions about your database schema and data.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `question` | string | yes | Ask anything about your database |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--conn`, `-c` | string | no | Connection name (for context) |
+
+### `opennavicat ai build`
+
+Conversational query builder — describe what you need, iteratively refine the SQL.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `description` | string | no | Describe the query you want to build |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--conn`, `-c` | string | no | Connection name (for schema context) |
+| `--show-schema`, `-s` | bool | no | Show loaded schema context |
+
+### `opennavicat ai chat`
+
+Interactive AI chat — have a conversation about your database.
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--conn`, `-c` | string | no | Connection name for live context |
+| `--prompt`, `-p` | string | no | Optional initial prompt |
+| `--interactive`, `--once` | bool | no | Start interactive session |
+
+### `opennavicat ai chat-history`
+
+View or clear persisted chat history.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `action` | string | no | Action: show, clear |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--session`, `-s` | string | no | Session ID |
+
+### `opennavicat ai config`
+
+Configure AI provider settings.
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--provider`, `-p` | string | no | AI provider: openai\|deepseek\|ollama\|custom |
+| `--api-key`, `-k` | string | no | API key |
+| `--api-base`, `-b` | string | no | API base URL |
+| `--model`, `-m` | string | no | Model name |
+| `--show`, `-s` | bool | no | Show current config |
+
+### `opennavicat ai data-quality`
+
+Analyze data quality issues in a table.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `table` | string | yes | Table name |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--conn`, `-c` | string | no | Connection name |
+
+### `opennavicat ai explain`
+
+Explain what a SQL query does in plain language.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `sql` | string | yes | SQL query to explain |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--conn`, `-c` | string | no | Connection name |
+
+### `opennavicat ai fix`
+
+Fix a broken SQL query — provide the query and optional error message.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `sql` | string | yes | SQL query with error |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--error`, `-e` | string | no | Error message from the database |
+
+### `opennavicat ai optimize`
+
+Analyze a SQL query and suggest optimizations.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `sql` | string | yes | SQL query to optimize |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--conn`, `-c` | string | no | Connection name (for schema context) |
+| `--explain`, `--no-explain` | bool | no | Include EXPLAIN data |
+
+### `opennavicat ai review`
+
+Review SQL for security and performance issues.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `sql` | string | yes | SQL query to review |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--conn`, `-c` | string | no | Connection name (for schema context) |
+
+### `opennavicat ai schema`
+
+Interactive multi-round schema design — iteratively refine your database schema.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `description` | string | no | Initial description to design schema (or use --ddl) |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--ddl` | string | no | Start from existing DDL |
+| `--deploy`, `-d` | bool | no | Deploy final DDL to database |
+| `--conn`, `-c` | string | no | Connection name for deploy |
+
+### `opennavicat ai tables`
+
+AI schema design — describe your data model in plain language, get DDL.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `description` | string | yes | Describe what tables you need |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--conn`, `-c` | string | no | Connection name (optional for deploy) |
+| `--deploy`, `-d` | bool | no | Deploy DDL to database |
+
+### `opennavicat ai test`
+
+Test AI connection with current or provided config.
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--provider`, `-p` | string | no | Provider to test |
+| `--api-key`, `-k` | string | no | API key |
+| `--api-base`, `-b` | string | no | API base URL |
+| `--model`, `-m` | string | no | Model name |
 
 ---
 
-## 1. conn — 连接管理
+## `opennavicat audit`
 
-```bash
-opennavicat conn list            # 列出所有保存的连接
-opennavicat conn engines         # 列出支持的引擎及驱动是否就绪
-opennavicat conn add             # 新增连接
-opennavicat conn edit            # 编辑连接
-opennavicat conn remove          # 删除连接
-opennavicat conn test            # 测试连接
-opennavicat conn open            # 激活连接 (供后续命令使用)
-opennavicat conn close           # 关闭连接
-opennavicat conn export          # 导出连接到 JSON
-opennavicat conn import          # 从 JSON 导入连接
-opennavicat conn group list      # 列出连接组
-opennavicat conn group rename    # 重命名连接组
-opennavicat conn group delete    # 删除连接组
-```
+Read, verify and export the audit trail
 
-### 1.1 conn list
+### `opennavicat audit export`
 
-```bash
-opennavicat conn list [--format table|json|csv]
-```
+Write the audit trail to a file, without any result rows.
 
-列出所有已保存的连接配置。
+**Arguments**
 
-| 选项 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `--format`, `-f` | str | table | 输出格式 |
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `path` | string | yes | Destination file |
 
-### 1.2 conn add
+**Options**
 
-两种写法：**连接串（推荐）** 或逐个字段。
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--format`, `-f` | string | no | jsonl or json |
+| `--limit`, `-n` | int | no | 0 exports everything |
 
-```bash
-# 方式一：连接串
-opennavicat conn add --name "Production DB" --dsn "mysql://admin:pw@prod.example.com:3306/mydb"
-opennavicat conn add --name "Local DuckDB"  --dsn "duckdb:///data/warehouse.duckdb"
-opennavicat conn add --name "Local SQLite"  --dsn "sqlite:///tmp/app.db"
+### `opennavicat audit list`
 
-# 方式二：逐个字段
-opennavicat conn add \
-  --name "Production DB" \
-  --engine mysql \
-  --host prod.example.com \
-  --port 3306 \
-  --user admin \
-  --password \
-  --database mydb \
-  --charset utf8mb4 \
-  [--ssh-host bastion.example.com] \
-  [--ssh-port 22] \
-  [--ssh-user jump] \
-  [--ssh-password] \
-  [--ssh-key ~/.ssh/id_rsa] \
-  [--test]
-```
+List the most recent audited actions, newest first.
 
-| 选项 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `--name`, `-n` | str | **必填** | 连接名称 |
-| `--dsn` | str | '' | 连接串；给出后作为基准，其余显式选项覆盖它 |
-| `--engine`, `-e` | str | mysql | 引擎：mysql / postgresql / sqlite / duckdb / mongodb / redis / sqlserver / clickhouse / oracle |
-| `--host`, `-h` | str | 127.0.0.1 | 数据库主机（sqlite/duckdb 下可放文件路径） |
-| `--port`, `-p` | int | 0 | 端口，**0 = 用该引擎的默认端口**（mysql 3306 / postgresql 5432 / sqlserver 1433 …） |
-| `--user`, `-u` | str | '' | 用户名（mysql 默认 root，其余默认空） |
-| `--password`, `-P` | str | '' | 密码 (隐藏输入) |
-| `--database`, `-d` | str | '' | 默认数据库（sqlite/duckdb 下为文件路径） |
-| `--charset`, `-c` | str | utf8mb4 | 字符集 |
-| `--ssh-host` | str | '' | SSH 隧道主机 |
-| `--ssh-port` | int | 22 | SSH 隧道端口 |
-| `--ssh-user` | str | '' | SSH 用户 |
-| `--ssh-password` | str | '' | SSH 密码 |
-| `--ssh-key` | str | '' | SSH 私钥路径 |
-| `--test`, `-t` | bool | False | 保存前测试连接 |
+**Options**
 
-### 1.3 conn edit
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--action` | string | no | Filter by tool/command name |
+| `--decision` | string | no | Filter by decision |
+| `--outcome` | string | no | Filter by outcome |
+| `--limit`, `-n` | int | no | - |
+| `--json` | bool | no | - |
 
-```bash
-opennavicat conn edit "Production DB" --name "Prod DB" --host new-host.com
-```
+### `opennavicat audit show`
 
-| 参数 | 类型 | 说明 |
-|------|------|------|
-| `name` | str | **必填** 要编辑的连接名称 |
-| `--name`, `-n` | str | 新名称 |
-| `--host`, `-h` | str | 新主机 |
-| `--port`, `-p` | int | 新端口 |
-| `--user`, `-u` | str | 新用户名 |
-| `--password`, `-P` | str | 新密码 |
-| `--database`, `-d` | str | 新默认数据库 |
+Show one audit event in full.
 
-### 1.4 conn remove
+**Arguments**
 
-```bash
-opennavicat conn remove "Production DB" [--force]
-```
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `event_id` | string | yes | Event id, e.g. evt_1a2b3c |
 
-| 参数 | 类型 | 说明 |
-|------|------|------|
-| `name` | str | **必填** 连接名称 |
-| `--force`, `-f` | bool | False | 强制删除（不确认） |
+**Options**
 
-### 1.5 conn test
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--json` | bool | no | - |
 
-```bash
-opennavicat conn test "Production DB"                        # 已保存的连接
-opennavicat conn test "postgresql://pg@host:5432/app"        # 临时连接串，不保存
-```
+### `opennavicat audit verify`
 
-测试已保存连接的可用性，或直接测试一个连接串（不会写入配置）。
+Recompute the hash chain and report the first bad event.
 
-### 1.6 conn open
-
-```bash
-opennavicat conn open "Production DB"
-opennavicat conn open "sqlite:///tmp/app.db"   # 也可传连接串
-```
-
-激活连接。激活后后续的 query/schema/data 命令不需要再指定 `--conn`。
-
-### 1.7 conn close
-
-```bash
-opennavicat conn close          # 关闭当前激活连接
-opennavicat conn close "Prod"   # 关闭指定连接
-```
-
-关闭活跃连接。省略名称时关闭第一个激活的连接。
-
-### 1.8 conn export
-
-```bash
-opennavicat conn export "MyDB"              # 导出到 MyDB.json
-opennavicat conn export "MyDB" --output /path/to/config.json
-```
-
-将连接配置导出为 JSON 文件。导出的文件包含所有连接字段（含分组信息），可通过 `conn import` 恢复。
-
-### 1.9 conn import
-
-```bash
-opennavicat conn import /path/to/config.json           # 导入连接
-opennavicat conn import /path/to/config.json --test     # 导入前测试连接
-```
-
-从 JSON 文件导入连接配置。使用 `--test` 可以在保存前测试连接是否可用。
-
-### 1.10 conn group — 连接组管理
-
-```bash
-opennavicat conn group list                # 列出所有连接组及连接数
-opennavicat conn group rename "Old" "New"  # 重命名连接组
-opennavicat conn group delete "GroupName"  # 删除连接组（连接不丢失）
-```
-
-连接组用于在 GUI 对象浏览器中对连接进行分类管理。删除组时，组内的连接不会丢失，只是回到"未分组"状态。
-
-### 1.11 conn engines
-
-```bash
-opennavicat conn engines [--format table|json|csv]
-```
-
-列出本 build 支持的所有引擎，以及驱动是否就绪、缺失时怎么装。
-
-```
-| engine     | name                 | status         | install                 |
-|------------|----------------------|----------------|-------------------------|
-| mysql      | MySQL / MariaDB      | ready          | -                       |
-| sqlserver  | Microsoft SQL Server | ready          | pip install open-navicat|
-| ...
-```
-
-`status` 为 `driver missing` 时，用 `install` 列的命令补上对应 extra。
+_Takes no arguments or options._
 
 ---
 
-## 连接串（DSN）速查
+## `opennavicat backup`
 
-`conn add --dsn` / `conn test` / `conn open` 都接受连接串：
+Backup, restore & scheduling
 
-| 引擎 | 示例 |
-|------|------|
-| MySQL / MariaDB | `mysql://root:pw@host:3306/db?charset=utf8mb4` |
-| PostgreSQL | `postgresql://pg@host:5432/db?ssl=require&connect_timeout=5` |
-| SQL Server | `sqlserver://sa:pw@host:1433/master`（别名 `mssql`） |
-| ClickHouse | `clickhouse://default:pw@host:8123/db`（别名 `ch`；`?ssl=on` 走 HTTPS，缺省端口转 8443） |
-| Oracle | `oracle://hr:pw@host:1521/ORCLPDB1`（路径为 service name；留空则按 `host:port` 连） |
-| MongoDB | `mongodb://user:pw@host:27017/db` |
-| Redis | `redis://:pw@host:6379/0`（库号在路径里） |
-| SQLite | `sqlite:///abs/path.db`（绝对）、`sqlite:rel/path.db`（相对） |
-| DuckDB | `duckdb:///:memory:`、`duckdb:///data/wh.duckdb` |
+### `opennavicat backup create`
 
-- 凭据需百分号编码：`p@ss` 写成 `p%40ss`。
-- 支持的 query 参数：`charset`、`ssl`、`pool_min`、`pool_max`、`connect_timeout`。
-- 未知引擎会报 `ONV-DRV-001`，格式错误报 `ONV-CFG-001`。
-- 参数绑定形态按引擎不同：ClickHouse 只认命名绑定 `%(name)s`（传位置参数会被明确拒绝，不会静默丢弃）；Oracle 分页用命名绑定、DML 用位置绑定。
+Backup a database to SQL file.
 
----
+**Arguments**
 
-## 2. query — SQL 查询
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `database` | string | yes | Database name |
 
-```bash
-opennavicat query run         # 执行 SQL
-opennavicat query file        # 执行 SQL 文件
-opennavicat query explain     # 执行计划分析
-opennavicat query nl          # 自然语言→SQL→执行
-opennavicat query history     # 查看查询历史
-```
+**Options**
 
-### 2.1 query run
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--output`, `-o` | string | no | Output file (default: {db}_{date}.sql) |
+| `--conn`, `-c` | string | no | Connection name |
+| `--compress`, `-z`, `--no-compress`, `-Z` | bool | no | Gzip compress |
 
-```bash
-opennavicat query run "SELECT * FROM users WHERE status='active'" \
-  --conn "Production DB" \
-  --format json \
-  --limit 100 \
-  --show-sql
-```
+### `opennavicat backup delete`
 
-| 参数 | 类型 | 说明 |
-|------|------|------|
-| `sql` | str | **必填** SQL 语句 |
-| `--conn`, `-c` | str | '' | 连接名 (省略用已激活连接) |
-| `--format`, `-f` | str | table | 输出格式: table/json/csv |
-| `--limit`, `-l` | int | 0 | 限制行数 (0=不限制) |
-| `--show-sql`, `-s` | bool | False | 显示执行的 SQL |
+Delete a backup file.
 
-### 2.2 query file
+**Arguments**
 
-```bash
-opennavicat query file ./migrations/001_create_users.sql --conn "Production DB"
-```
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `file_path` | string | yes | Backup file path to delete |
 
-| 参数 | 类型 | 说明 |
-|------|------|------|
-| `path` | str | **必填** .sql 文件路径 |
-| `--conn`, `-c` | str | '' | 连接名 |
+### `opennavicat backup history`
 
-### 2.3 query explain
+Show backup history.
 
-```bash
-opennavicat query explain "SELECT * FROM users JOIN orders ON users.id=orders.user_id" \
-  --conn "Production DB" \
-  --format json
-```
+**Options**
 
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `sql` | str | **必填** | 分析 SQL |
-| `--conn`, `-c` | str | '' | 连接名 |
-| `--format`, `-f` | str | json | 解释格式: text/json |
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--limit`, `-n` | int | no | Number of records |
 
-### 2.4 query nl — 自然语言查询
+### `opennavicat backup job-remove`
 
-```bash
-opennavicat query nl "查询最近30天每个品类的销售额，按降序排列" \
-  --conn "Production DB" \
-  --format table \
-  --show-sql
-```
+Remove a scheduled job.
 
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `description` | str | **必填** | 自然语言描述 |
-| `--conn`, `-c` | str | '' | 连接名 |
-| `--format`, `-f` | str | table | 输出格式 |
-| `--show-sql` / `--hide-sql` | bool | True | 是否显示生成的 SQL |
+**Arguments**
 
-**工作流程**:
-1. 自动获取数据库 Schema 上下文（表名+列名）
-2. 发送给 LLM → 生成 SQL
-3. 自动执行 SQL → 返回结果
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `job_id` | string | yes | Job ID to remove |
 
-### 2.5 query history
+### `opennavicat backup job-toggle`
 
-```bash
-opennavicat query history --limit 20
-```
+Enable or disable a scheduled job.
 
-| 选项 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `--limit`, `-l` | int | 20 | 显示最近 N 条记录 |
+**Arguments**
 
----
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `job_id` | string | yes | Job ID to enable/disable |
 
-## 3. schema — 结构管理
+**Options**
 
-```bash
-opennavicat schema databases    # 列出所有数据库
-opennavicat schema list         # 列出数据库对象
-opennavicat schema show         # 查看表结构
-opennavicat schema create       # 创建表
-opennavicat schema diff         # 结构比较
-opennavicat schema sync         # 结构同步
-opennavicat schema design       # AI 设计表结构
-```
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--enable`, `--disable` | bool | no | Enable or disable |
 
-### 3.0 schema databases
+### `opennavicat backup jobs`
 
-```bash
-opennavicat schema databases --conn "Production DB" --format json
-```
+List all scheduled backup jobs.
 
-列出服务器上所有数据库。
+_Takes no arguments or options._
 
-| 选项 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `--conn`, `-c` | str | '' | 连接名 |
-| `--format`, `-f` | str | table | 输出格式 |
+### `opennavicat backup list`
 
-### 3.1 schema list
+List backup files.
 
-```bash
-opennavicat schema list mydb --conn "Production DB" --format json
-```
+**Options**
 
-| 参数 | 类型 | 说明 |
-|------|------|------|
-| `database` | str | **必填** 数据库名 |
-| `--conn`, `-c` | str | '' | 连接名 |
-| `--format`, `-f` | str | table | 输出格式 |
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--path`, `-p` | string | no | Directory to scan (default: ./backups) |
 
-### 3.2 schema show
+### `opennavicat backup restore`
 
-```bash
-opennavicat schema show mydb.users --conn "Production DB" --ddl
-```
+Restore a database from a backup file.
 
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `table` | str | **必填** | 表名 (格式: db.table) |
-| `--conn`, `-c` | str | '' | 连接名 |
-| `--ddl`, `-d` | bool | False | 显示 CREATE TABLE 语句 |
+**Arguments**
 
-### 3.3 schema create
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `database` | string | yes | Database name |
+| `input_file` | string | yes | Backup file to restore |
 
-```bash
-opennavicat schema create mydb.users \
-  --ddl "CREATE TABLE users (id INT PRIMARY KEY, name VARCHAR(255))" \
-  --conn "Production DB" \
-  --preview
-```
+**Options**
 
-```bash
-opennavicat schema create mydb.orders --file ./create_orders.sql --conn "Production DB"
-```
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--conn`, `-c` | string | no | Connection name |
+| `--create-db`, `--no-create-db` | bool | no | Create database if not exists |
 
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `name` | str | **必填** | 表名 (格式: db.table) |
-| `--ddl`, `-d` | str | '' | DDL 语句文本 |
-| `--file`, `-f` | str | '' | DDL 文件路径 |
-| `--conn`, `-c` | str | '' | 连接名 |
-| `--preview`, `-p` | bool | False | 仅预览不执行 |
+### `opennavicat backup schedule`
 
-### 3.4 schema diff
+Schedule periodic backups using cron expression.
 
-```bash
-opennavicat schema diff mydb mydb_staging --conn "Production DB"
-```
+**Arguments**
 
-比较两个数据库的结构差异。
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `database` | string | yes | Database name |
 
-| 参数 | 类型 | 说明 |
-|------|------|------|
-| `source` | str | **必填** 源数据库名 |
-| `target` | str | **必填** 目标数据库名 |
-| `--conn`, `-c` | str | '' | 连接名 |
-| `--target-conn` | str | '' | 目标连接名 (默认同源) |
+**Options**
 
-### 3.5 schema sync
-
-```bash
-opennavicat schema sync mydb mydb_staging --conn "Production DB" --preview
-opennavicat schema sync mydb mydb_staging --conn "Production DB" --apply
-```
-
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `source` | str | **必填** | 源数据库 |
-| `target` | str | **必填** | 目标数据库 |
-| `--conn`, `-c` | str | '' | 连接名 |
-| `--apply`, `-a` | bool | False | 应用变更到目标库 |
-| `--preview/--no-preview` | bool | True | 应用前预览 |
-
-### 3.6 schema design — AI 设计
-
-```bash
-opennavicat schema design "电商订单系统: 包含用户、商品、订单、支付四张表" \
-  --conn "Production DB" \
-  --deploy
-```
-
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `description` | str | **必填** | 自然语言描述业务需求 |
-| `--conn`, `-c` | str | '' | 连接名 (部署需要) |
-| `--deploy`, `-d` | bool | False | 部署到数据库 |
-| `--preview/--no-preview` | bool | True | 部署前预览 |
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--cron` | string | no | Cron expression (default: daily at 2am) |
+| `--conn`, `-c` | string | no | Connection name |
+| `--output-dir`, `-o` | string | no | Backup output directory |
+| `--compress`, `-z`, `--no-compress`, `-Z` | bool | no | Compress backup |
 
 ---
 
-## 4. data — 数据操作
+## `opennavicat cloud`
 
-```bash
-opennavicat data browse        # 浏览表数据
-opennavicat data export        # 导出数据到文件
-opennavicat data import        # 从文件导入数据
-opennavicat data generate      # AI 生成测试数据
-```
+Cloud database discovery
 
-### 4.1 data browse
+### `opennavicat cloud discover`
 
-```bash
-opennavicat data browse mydb.users \
-  --conn "Production DB" \
-  --limit 50 --offset 0 \
-  --where "status='active'" \
-  --order "created_at DESC" \
-  --format table
-```
+Discover database instances from cloud providers.
 
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `table` | str | **必填** | 表名 (格式: db.table) |
-| `--conn`, `-c` | str | '' | 连接名 |
-| `--limit`, `-l` | int | 100 | 最大行数 |
-| `--offset`, `-o` | int | 0 | 偏移量 |
-| `--where`, `-w` | str | '' | WHERE 条件 |
-| `--order` | str | '' | ORDER BY 子句 |
-| `--format`, `-f` | str | table | 输出格式 |
+**Options**
 
-### 4.2 data export
-
-```bash
-opennavicat data export mydb.users --output ./users.json --format json
-opennavicat data export mydb.orders --output ./orders.csv --where "status='paid'"
-opennavicat data export mydb.products --output ./products.xlsx --format excel
-```
-
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `table` | str | **必填** | 表名 |
-| `--output`, `-o` | str | auto | 输出文件路径 |
-| `--format`, `-f` | str | csv | 格式: csv/json/excel |
-| `--conn`, `-c` | str | '' | 连接名 |
-| `--where`, `-w` | str | '' | WHERE 条件 |
-| `--limit`, `-l` | int | 0 | 最大行数 |
-
-### 4.3 data import
-
-```bash
-opennavicat data import mydb.users ./users.csv --format csv --batch-size 500
-opennavicat data import mydb.users ./users.json
-opennavicat data import mydb.products ./products.xlsx --format excel
-```
-
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `table` | str | **必填** | 目标表 |
-| `file` | str | **必填** | 输入文件 |
-| `--format`, `-f` | str | auto | 文件格式: csv/json/excel/auto |
-| `--conn`, `-c` | str | '' | 连接名 |
-| `--batch-size`, `-b` | int | 500 | 每批插入行数 |
-
-### 4.4 data generate — AI 测试数据
-
-```bash
-opennavicat data generate mydb.users --count 1000 \
-  --prompt "中国用户真实姓名、手机号、邮箱" \
-  --conn "Production DB"
-```
-
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `table` | str | **必填** | 目标表 |
-| `--count`, `-n` | int | 100 | 生成行数 |
-| `--conn`, `-c` | str | '' | 连接名 |
-| `--prompt`, `-p` | str | '' | AI 提示词: 描述数据规则 |
-| `--preview/--yes` | bool | True | 插入前预览 |
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--provider`, `-p` | string | no | Cloud provider |
+| `--region`, `-r` | string | no | AWS region |
 
 ---
 
-## 5. backup — 备份恢复
+## `opennavicat conn`
 
-```bash
-opennavicat backup create        # 备份数据库
-opennavicat backup restore       # 恢复数据库
-opennavicat backup list          # 列出备份文件
-opennavicat backup delete        # 删除备份文件
-opennavicat backup history       # 查看备份历史
-opennavicat backup schedule      # 设置定时备份
-opennavicat backup jobs          # 列出定时任务
-opennavicat backup job-remove    # 删除定时任务
-opennavicat backup job-toggle    # 启用/禁用定时任务
-```
+Connection management
 
-### 5.1 backup create
+### `opennavicat conn add`
 
-```bash
-opennavicat backup create mydb --output ./backups/mydb_20260621.sql --compress
-```
+Add and save a new connection, from a DSN or from individual flags.
 
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `database` | str | **必填** | 数据库名 |
-| `--output`, `-o` | str | auto | 输出文件 |
-| `--conn`, `-c` | str | '' | 连接名 |
-| `--compress`, `-z` | bool | False | Gzip 压缩 |
+**Options**
 
-### 5.2 backup restore
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--name`, `-n` | string | yes | Connection name |
+| `--dsn` | string | no | Connection string, e.g. postgresql://user:pw@host:5432/db |
+| `--engine`, `-e` | string | no | Database engine: mysql\|postgresql\|sqlite\|duckdb\|mongodb\|redis\|sqlserver\|clickhouse\|oracle |
+| `--host`, `-h` | string | no | Host (file path for sqlite/duckdb) |
+| `--port`, `-p` | int | no | Port (0 = engine default) |
+| `--user`, `-u` | string | no | Database user |
+| `--password`, `-P` | string | no | Database password |
+| `--database`, `-d` | string | no | Default database (file path for sqlite/duckdb) |
+| `--charset`, `-c` | string | no | Connection charset |
+| `--ssh-host` | string | no | SSH tunnel host |
+| `--ssh-port` | int | no | SSH tunnel port |
+| `--ssh-user` | string | no | SSH tunnel user |
+| `--ssh-password` | string | no | SSH tunnel password |
+| `--ssh-key` | string | no | SSH private key file path |
+| `--test`, `-t` | bool | no | Test connection before saving |
 
-```bash
-opennavicat backup restore mydb ./backups/mydb_20260621.sql --conn "Production DB"
-```
+### `opennavicat conn close`
 
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `database` | str | **必填** | 数据库名 |
-| `input_file` | str | **必填** | SQL 备份文件 |
-| `--conn`, `-c` | str | '' | 连接名 |
-| `--create-db` | bool | False | 自动创建数据库 |
+Close an active connection.
 
-### 5.3 backup list
+**Arguments**
 
-```bash
-opennavicat backup list --path ./backups
-```
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | no | Connection name to close (default: active connection) |
 
-| 选项 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `--path`, `-p` | str | . | 备份目录 |
+### `opennavicat conn edit`
 
-### 5.4 backup schedule
+Edit an existing connection.
 
-```bash
-opennavicat backup schedule mydb --cron "0 2 * * *" --output-dir /data/backups --compress
-```
+**Arguments**
 
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `database` | str | **必填** | 数据库名 |
-| `--cron`, `-c` | str | "0 2 * * *" | Cron 表达式 |
-| `--conn` | str | '' | 连接名 |
-| `--output-dir`, `-o` | str | ./backups | 输出目录 |
-| `--compress`, `-z` | bool | True | 压缩 |
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | Connection name to edit |
 
-### 5.5 backup delete
+**Options**
 
-```bash
-opennavicat backup delete ./backups/mydb_20260621.sql.gz
-```
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--name`, `-n` | string | no | New connection name |
+| `--host`, `-h` | string | no | New host |
+| `--port`, `-p` | int | no | New port |
+| `--user`, `-u` | string | no | New user |
+| `--password`, `-P` | string | no | New password |
+| `--database`, `-d` | string | no | New default database |
 
-| 参数 | 类型 | 说明 |
-|------|------|------|
-| `file_path` | str | **必填** 备份文件路径 |
+### `opennavicat conn engines`
 
-### 5.6 backup history
+List supported database engines and whether their driver is installed.
 
-```bash
-opennavicat backup history --limit 20
-```
+**Options**
 
-| 选项 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `--limit`, `-n` | int | 20 | 显示最近 N 条 |
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--format`, `-f` | string | no | Output format: table\|json\|csv |
 
-### 5.7 backup jobs
+### `opennavicat conn export`
 
-```bash
-opennavicat backup jobs
-```
+Export a connection to JSON.
 
-列出所有定时备份任务。
+**Arguments**
 
-### 5.8 backup job-remove
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | Connection name to export |
 
-```bash
-opennavicat backup job-remove backup_mydb_abc12345
-```
+**Options**
 
-| 参数 | 类型 | 说明 |
-|------|------|------|
-| `job_id` | str | **必填** 任务 ID |
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--output`, `-o` | string | no | Output file path (default: {name}.json) |
 
-### 5.9 backup job-toggle
+### `opennavicat conn group delete`
 
-```bash
-opennavicat backup job-toggle backup_mydb_abc12345 --enable
-opennavicat backup job-toggle backup_mydb_abc12345 --disable
-```
+Delete a connection group (connections become ungrouped).
 
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `job_id` | str | **必填** | 任务 ID |
-| `--enable/--disable` | bool | True | 启用或禁用 |
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | Group name to delete |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--force`, `-f` | bool | no | Delete without confirmation |
+
+### `opennavicat conn group list`
+
+List all connection groups.
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--format`, `-f` | string | no | Output format: table\|json\|csv |
+
+### `opennavicat conn group rename`
+
+Rename a connection group.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | Current group name |
+| `new_name` | string | yes | New group name |
+
+### `opennavicat conn import`
+
+Import a connection from JSON.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `file` | string | yes | JSON file path to import |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--test`, `-t` | bool | no | Test connection before saving |
+
+### `opennavicat conn import-from`
+
+Import connections from another database tool's export.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `file` | string | no | DBX .dbx, Navicat .ncx, DBeaver data-sources.json, DataGrip dataSources.xml, RedisDesktopManager JSON or Another Redis Desktop Manager .ano export |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--format`, `-f` | string | no | Source format: auto\|dbx\|navicat\|dbeaver\|datagrip\|rdm\|another_rdm |
+| `--passphrase` | string | no | Passphrase for a passphrase-encrypted DBX export |
+| `--registry`, `-r` | bool | no | Read Navicat connections from the Windows registry |
+| `--dry-run`, `-n` | bool | no | Show what would be imported without saving |
+
+### `opennavicat conn list`
+
+List all saved connections.
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--format`, `-f` | string | no | Output format: table\|json\|csv |
+
+### `opennavicat conn open`
+
+Open (activate) a connection for use by other commands.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `target` | string | yes | Saved connection name, or a connection string |
+
+### `opennavicat conn remove`
+
+Remove a saved connection.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | Connection name to remove |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--force`, `-f` | bool | no | Force remove without confirmation |
+
+### `opennavicat conn test`
+
+Test a saved connection, or an ad-hoc DSN without saving it.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `target` | string | yes | Saved connection name, or a connection string |
 
 ---
 
-## 6. ai — AI 智能助手
+## `opennavicat data`
 
-```bash
-opennavicat ai ask              # 问答
-opennavicat ai optimize         # SQL 优化
-opennavicat ai explain          # SQL 解释
-opennavicat ai fix              # 修复 SQL
-opennavicat ai chat             # 交互式对话
-opennavicat ai tables           # AI 设计表结构
-opennavicat ai agent            # ReAct 智能代理
-opennavicat ai config           # 配置 AI 提供商
-opennavicat ai test             # 测试 AI 连接
-opennavicat ai chat-history     # 查看/清除聊天历史
-```
+Data browse, export, import & sync
 
-### 6.1 ai ask
+### `opennavicat data browse`
 
-```bash
-opennavicat ai ask "这个数据库里有哪些表？" --conn "Production DB"
-opennavicat ai ask "用户的平均下单频率是多少？" --conn "Production DB"
-```
+Browse table data with pagination and filtering.
 
-| 参数 | 类型 | 说明 |
-|------|------|------|
-| `question` | str | **必填** 问题 |
-| `--conn`, `-c` | str | '' | 连接名 (用于 Schema 上下文) |
+**Arguments**
 
-### 6.2 ai optimize
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `table` | string | yes | Table name (format: db.table) |
 
-```bash
-opennavicat ai optimize "SELECT * FROM orders WHERE YEAR(created_at)=2026" --conn "Production DB"
-```
+**Options**
 
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `sql` | str | **必填** | SQL 语句 |
-| `--conn`, `-c` | str | '' | 连接名 |
-| `--explain/--no-explain` | bool | True | 包含 EXPLAIN 数据 |
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--conn`, `-c` | string | no | Connection name |
+| `--limit`, `-l` | int | no | Maximum rows |
+| `--offset`, `-o` | int | no | Row offset |
+| `--where`, `-w` | string | no | WHERE clause (SQL) |
+| `--order` | string | no | ORDER BY clause |
+| `--format`, `-f` | string | no | Output format: table\|json\|csv |
 
-### 6.3 ai explain
+### `opennavicat data compare`
 
-```bash
-opennavicat ai explain "SELECT u.name, o.total FROM users u JOIN orders o ON u.id=o.user_id"
-```
+Compare row-level data between two tables (same or different connections).
 
-| 参数 | 类型 | 说明 |
-|------|------|------|
-| `sql` | str | **必填** | SQL 语句 |
-| `--conn`, `-c` | str | '' | 连接名 |
+**Arguments**
 
-### 6.4 ai fix
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `source` | string | yes | Source table (format: conn:db.table) |
+| `target` | string | yes | Target table (format: conn:db.table) |
 
-```bash
-opennavicat ai fix "SELECT * FORM users" --error "You have an error in your SQL syntax"
-```
+**Options**
 
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `sql` | str | **必填** | 有问题的 SQL |
-| `--error`, `-e` | str | '' | 数据库返回的错误信息 |
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--output`, `-o` | string | no | Save sync SQL to file |
 
-### 6.5 ai chat
+### `opennavicat data export`
 
-```bash
-# 一次性提问
-opennavicat ai chat --prompt "分析上个月的销售数据" --conn "Production DB" --once
+Export table data to a file, one page at a time.
 
-# 交互式对话
-opennavicat ai chat --conn "Production DB"
-```
+**Arguments**
 
-交互模式内命令:
-- `!sql <query>` — 执行原始 SQL 并显示结果
-- `/schema` — 显示已加载的 Schema 上下文
-- `/exit` / `/quit` — 退出
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `table` | string | yes | Table name (format: db.table) |
 
-| 选项 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `--conn`, `-c` | str | '' | 连接名 |
-| `--prompt`, `-p` | str | '' | 初始提示词 |
-| `--interactive/--once` | bool | True | 交互模式 |
+**Options**
 
-### 6.6 ai tables
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--output`, `-o` | string | no | Output file path |
+| `--format`, `-f` | string | no | Export format: csv\|tsv\|json\|markdown\|xlsx\|sql |
+| `--conn`, `-c` | string | no | Connection name |
+| `--where`, `-w` | string | no | WHERE clause (raw SQL) |
+| `--limit`, `-l` | int | no | Maximum rows (0 = all) |
+| `--batch-size`, `-b` | int | no | Rows per page |
 
-```bash
-opennavicat ai tables "电商系统: 用户、商品、订单、支付、物流" --conn "Production DB" --deploy
-```
+### `opennavicat data generate`
 
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `description` | str | **必填** | 业务描述 |
-| `--conn`, `-c` | str | '' | 连接名 |
-| `--deploy`, `-d` | bool | False | 部署到数据库 |
+Generate test data — pattern-based (no AI) or AI-powered.
 
-### 6.7 ai agent — ReAct 智能代理
+**Arguments**
 
-```bash
-opennavicat ai agent "查询所有活跃用户的最近订单" --conn "Production DB" --db mydb
-```
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `table` | string | yes | Target table (format: db.table) |
 
-多步推理代理：分析问题 → 搜索 Schema → 生成 SQL → 执行 → 根据结果迭代。
+**Options**
 
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `request` | str | **必填** | 自然语言请求 |
-| `--conn`, `-c` | str | '' | 连接名 |
-| `--db`, `-d` | str | '' | 数据库名 |
-| `--steps` | int | 5 | 最大推理步数 |
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--count`, `-n` | int | no | Number of rows to generate |
+| `--conn`, `-c` | string | no | Connection name |
+| `--prompt`, `-p` | string | no | AI prompt: describe realistic data rules (AI mode only) |
+| `--method`, `-m` | string | no | Generation method: auto\|ai\|pattern |
+| `--preview`, `--yes` | bool | no | Preview before inserting |
 
-### 6.8 ai config
+### `opennavicat data import`
 
-```bash
-opennavicat ai config --show                              # 查看当前配置
-opennavicat ai config --provider deepseek --api-key sk-xxx  # 修改配置
-```
+Import a file into a table: streamed, type-coerced, transactional.
 
-| 选项 | 类型 | 说明 |
-|------|------|------|
-| `--show`, `-s` | bool | 显示当前配置 |
-| `--provider`, `-p` | str | 提供商: openai/deepseek/ollama/custom |
-| `--api-key`, `-k` | str | API 密钥 |
-| `--api-base`, `-b` | str | API 基础 URL |
-| `--model`, `-m` | str | 模型名 |
+**Arguments**
 
-### 6.9 ai test
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `table` | string | yes | Target table (format: db.table) |
+| `file` | string | yes | Input file path |
 
-```bash
-opennavicat ai test                                    # 测试当前配置
-opennavicat ai test --provider openai --api-key sk-xxx  # 测试指定配置
-```
+**Options**
 
-测试 AI 连接是否正常。
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--conn`, `-c` | string | no | Connection name |
+| `--batch-size`, `-b` | int | no | Rows per batch insert |
+| `--no-header` | bool | no | The file has no header row |
+| `--columns` | string | no | Comma-separated names (implies --no-header) |
+| `--delimiter` | string | no | Force the CSV delimiter |
+| `--sheet` | string | no | Worksheet for workbooks |
+| `--encoding` | string | no | File encoding (default utf-8-sig) |
+| `--dry-run` | bool | no | Preview the mapping without writing |
 
-### 6.10 ai chat-history
+### `opennavicat data sync`
 
-```bash
-opennavicat ai chat-history show                     # 查看聊天历史
-opennavicat ai chat-history clear                    # 清除聊天历史
-opennavicat ai chat-history show --session "prod"    # 查看指定会话
-```
+Execute data sync: apply INSERT/UPDATE/DELETE to make target match source.
 
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `action` | str | show | 操作: show/clear |
-| `--session`, `-s` | str | default | 会话 ID |
+**Arguments**
 
-### 6.11 ai schema — 多轮 Schema 设计
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `source` | string | yes | Source table (format: conn:db.table) |
+| `target` | string | yes | Target table (format: conn:db.table) |
 
-```bash
-opennavicat ai schema "users table with email and name"    # 从描述开始
-opennavicat ai schema --ddl "CREATE TABLE ..."             # 从已有 DDL 开始
-opennavicat ai schema "orders" --deploy --conn "MyDB"      # 设计并部署
-```
+**Options**
 
-交互式命令:
-| 命令 | 说明 |
-|------|------|
-| `/show` | 显示当前 DDL |
-| `/deploy` | 部署到数据库 |
-| `/done` / `/exit` | 退出 |
-
-进入交互模式后，可以连续输入修改请求，如"加个索引"、"把 status 改为 ENUM"。
-
-### 6.12 ai build — 对话式查询构建器
-
-```bash
-opennavicat ai build "show me orders with user info"           # 开始构建查询
-opennavicat ai build "monthly sales by category" --conn "MyDB" # 带 Schema 上下文
-opennavicat ai build "active users" --execute                  # 构建后直接执行
-```
-
-交互式命令:
-| 命令 | 说明 |
-|------|------|
-| `/run` | 执行当前 SQL |
-| `/show` | 显示当前查询 |
-| `/exit` | 退出 |
-
-在对话中可以用自然语言逐步完善查询: "加个 status 过滤"、"按日期排序"。
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--dry-run`, `--execute` | bool | no | Preview only (default: dry-run) |
 
 ---
 
-## 7. snippet — 代码片段管理
+## `opennavicat init`
 
-```bash
-opennavicat snippet list                    # 列出所有片段
-opennavicat snippet add my_snip "SELECT *"  # 新增片段
-opennavicat snippet remove 1                # 删除片段
-opennavicat snippet show 1                  # 查看片段详情
-```
+Interactive setup wizard
 
-### 7.1 snippet list
+### `opennavicat init`
 
-```bash
-opennavicat snippet list [--format table|json|csv]
-```
+Interactive setup wizard
 
-列出所有已保存的 SQL 代码片段。
-
-### 7.2 snippet add
-
-```bash
-opennavicat snippet add "get_users" "SELECT * FROM users WHERE active = 1" \
-  --desc "Fetch active users"
-```
-
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `name` | str | — | 片段名称 |
-| `sql` | str | — | SQL 代码 |
-| `--desc`, `-d` | str | '' | 描述 |
-| `--force`, `-f` | bool | false | 跳过确认 |
-
-### 7.3 snippet remove
-
-```bash
-opennavicat snippet remove 1          # 删除 ID 为 1 的片段
-opennavicat snippet remove 1 --force  # 跳过确认
-```
-
-### 7.4 snippet show
-
-```bash
-opennavicat snippet show 1            # 显示片段 #1 的完整内容
-```
+_Takes no arguments or options._
 
 ---
 
-## 8. init — 交互式初始化向导
+## `opennavicat mcp`
 
-无子命令，直接运行即进入向导，依次配置 AI 提供商、默认连接和汇总确认。
+Serve these databases to an AI client over MCP
 
-```bash
-opennavicat init
-```
+### `opennavicat mcp approvals approve`
 
-向导会引导你选择 AI 提供商（OpenAI / DeepSeek / Ollama / 自定义 API）、
-填写 API 地址与模型名、创建第一个连接，最后打印一份配置摘要。
-所有选择写入配置文件（`%APPDATA%/OpenNavicat` 或 `~/.config/OpenNavicat`）。
+Approve one pending request after reading its statement.
 
----
+**Arguments**
 
-## 9. plugin — 插件安装、信任与生命周期
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `approval_id` | string | yes | Approval id |
 
-```bash
-opennavicat plugin list                 # 列出已安装插件
-opennavicat plugin info <plugin_id>     # 查看清单、权限与信任记录
-opennavicat plugin verify <plugin_id>   # 按已签名清单校验已安装文件
-opennavicat plugin inspect <pkg>        # 只读查看包清单与权限，不建立信任
-opennavicat plugin install <pkg>        # 校验并安装已签名插件包
-opennavicat plugin uninstall <plugin_id>  # 卸载（被依赖时拒绝）
-opennavicat plugin enable <plugin_id>
-opennavicat plugin disable <plugin_id>
-opennavicat plugin keygen               # 生成用于签名的 Ed25519 密钥对
-opennavicat plugin key-list             # 列出受信任的签名公钥
-opennavicat plugin key-add <pubkey>     # 信任一个签名公钥
-opennavicat plugin key-remove <pubkey>  # 取消信任（已装插件不卸载）
-```
+**Options**
 
-### 9.1 plugin install
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--by` | string | no | Approver name (default: OS user) |
+| `--note` | string | no | Why this is safe |
+| `--yes`, `-y` | bool | no | Skip the confirmation prompt |
 
-```bash
-opennavicat plugin install my-plugin-1.0.0.onvpkg [--dry-run]
-```
+### `opennavicat mcp approvals deny`
 
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `package` | str | — | `.onvpkg` 文件路径 |
-| `--dry-run` | bool | false | 只校验不安装 |
+Refuse one pending request.
 
-校验顺序固定为 **布局 → 清单 → 摘要 → 签名 → 宿主版本**。签名覆盖规范化后的
-清单而不是 zip 本身（zip 中央目录不可复现）。插件权限为拒绝优先的 14 项权限
-目录，属于同意与审计机制，不是操作系统级沙箱。
+**Arguments**
 
-### 9.2 plugin keygen
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `approval_id` | string | yes | Approval id |
 
-```bash
-opennavicat plugin keygen --output ./keys
-```
+**Options**
 
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `--output`, `-o` | str | 当前目录 | 密钥输出目录 |
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--by` | string | no | Approver name (default: OS user) |
+| `--note` | string | no | Why it was refused |
 
----
+### `opennavicat mcp approvals list`
 
-## 10. sql — 方言翻译与优化
+List approval requests (the default is the pending queue).
 
-```bash
-opennavicat sql translate "SELECT * FROM users LIMIT 10" --from mysql --to postgresql
-opennavicat sql optimize "SELECT * FROM t WHERE 1=1" --dialect mysql
-```
+**Options**
 
-### 10.1 sql translate
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--status`, `-s` | string | no | one of pending, approved, denied, expired, consumed or 'all' |
+| `--limit`, `-n` | int | no | - |
+| `--json` | bool | no | Machine-readable output |
 
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `sql` | str | — | 待翻译的 SQL |
-| `--from`, `-f` | str | `mysql` | 源方言 |
-| `--to`, `-t` | str | `postgresql` | 目标方言 |
+### `opennavicat mcp approvals show`
 
-### 10.2 sql optimize
+Show one request in full.
 
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `sql` | str | — | 待优化的 SQL |
-| `--dialect`, `-d` | str | `mysql` | SQL 方言 |
+**Arguments**
 
-基于 sqlglot AST 做等价变换，不访问数据库，也不会执行语句。
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `approval_id` | string | yes | Approval id, e.g. apr_1a2b3c |
 
----
+**Options**
 
-## 11. template — 社区模板
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--json` | bool | no | - |
 
-```bash
-opennavicat template list                          # 列出可用模板
-opennavicat template generate <name> --output .    # 生成模板文件
-```
+### `opennavicat mcp approvals watch`
 
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `name` | str | — | 模板名（`template generate`） |
-| `--output`, `-o` | str | `.` | 输出目录 |
+Watch the queue and print new pending requests as they arrive.
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--interval` | <floatrange x>=0.5> | no | Poll every N seconds |
+
+### `opennavicat mcp serve`
+
+Serve the MCP tools over stdio until the client disconnects.
+The server holds no connections of its own: a client opens sessions with the ``open_session`` tool, and those sessions live for this process. Writes are not executed on the client's word — they create an approval request that a human decides with ``opennavicat mcp approvals``.
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--access` | string | no | Widest access a client may ask for: 'read' runs queries only, 'safe-write' adds row-scoped writes, 'full' adds destructive ones. A client cannot widen this, and neither can this flag: the policy's maxTier is applied on top. |
+| `--transport` | string | no | stdio (the only one in v1) |
+| `--policy` | string | no | Policy file to enforce (default: discover .opennavicat/policy.json upward from the current directory, then the user config directory) |
 
 ---
 
-## 12. cloud — 云数据库发现
+## `opennavicat migrate`
 
-```bash
-opennavicat cloud discover --provider aws --region ap-east-1
-```
+Reviewable changes: plan, review, apply, roll back
 
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `--provider`, `-p` | str | `aws` | 云厂商 |
-| `--region`, `-r` | str | — | 区域 |
+### `opennavicat migrate apply`
 
-发现的是本地已配置的凭据能看到的实例；命令本身不保存任何凭据。
+Run a reviewed migration, one statement at a time, stopping on failure.
 
----
+**Arguments**
 
-## 13. mcp — 把数据库作为工具暴露给 AI 客户端
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `migration_id` | string | yes | Migration id |
 
-```bash
-opennavicat mcp serve [--access read|safe-write|full] [--transport stdio] [--policy FILE]
-```
+**Options**
 
-| 参数 | 类型 | 默认值 | 说明 |
-|------|------|--------|------|
-| `--access` | str | `read` | 客户端可请求的最大权限：`read` 只读、`safe-write` 增加行级写入、`full` 增加破坏性操作。客户端**无法**自行提权，且会被策略的 `maxTier` 再收窄一次 |
-| `--transport` | str | `stdio` | v1 只支持 stdio |
-| `--policy` | str | 自动发现 | 指定策略文件；默认从当前目录向上找 `.opennavicat/policy.json`，再看 `$OPENNAVICAT_POLICY` |
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--conn`, `-c` | string | no | Connection to run against |
+| `--dir` | string | no | - |
+| `--dry-run` | bool | no | Show the plan, run nothing |
+| `--yes`, `-y` | bool | no | Skip the confirmation prompt |
+| `--by` | string | no | Who is applying (default: OS user) |
+| `--json` | bool | no | - |
 
-服务进程本身不持有连接：客户端通过 `open_session` 工具建立会话，会话存活于该进程内。
-需要安装可选依赖 `pip install open-navicat[mcp]`；缺少 SDK 时命令以退出码 1 结束并提示安装。
+### `opennavicat migrate list`
 
-> 权限上限是**静态词法**判定（去除注释后按语句动词分类），无法看到存储过程内部做了什么，
-> 因此它是叠加在最小权限数据库账号之上的额外一层，而不是替代品。
+List planned, applied and rolled-back migrations.
 
-### 13.1 mcp approvals — 人工审批队列
+**Options**
 
-写操作不会因为调用方传了 `confirm` 就执行：服务端返回 `ONV-SEC-003` 和一个待审批 id，
-由人在自己的终端决定。
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--status`, `-s` | string | no | one of planned, applied, rolled-back |
+| `--limit`, `-n` | int | no | - |
+| `--dir` | string | no | - |
+| `--json` | bool | no | - |
 
-```bash
-opennavicat mcp approvals list   [--status pending|approved|denied|expired|consumed|all] [-n 20] [--json]
-opennavicat mcp approvals show   <id> [--json]
-opennavicat mcp approvals approve <id> [--by NAME] [--note TEXT] [-y]
-opennavicat mcp approvals deny   <id> [--by NAME] [--note TEXT]
-opennavicat mcp approvals watch  [--interval 2.0]
-```
+### `opennavicat migrate plan`
 
-| 参数 | 说明 |
-|------|------|
-| `--status` | 默认只看 `pending`；`all` 显示全部历史 |
-| `--by` | 批准人；默认取 `$OPENNAVICAT_APPROVER`，再退回操作系统用户名 |
-| `--note` | 审批理由，写入审计 |
-| `-y` / `--yes` | 跳过交互确认（CI 或脚本中谨慎使用） |
-| `--interval` | `watch` 的轮询间隔，最小 0.5 秒 |
+Write a migration file plus the sidecar a reviewer will see.
 
-一条审批绑定**连接 + SQL 的 SHA-256 指纹 + 有效期**，并且只能使用一次：
-换连接、换语句、过期或重复使用都会返回 `ONV-SEC-004`。填错连接或语句不会作废审批
-（只有过期会），可以改正后重试。
+**Options**
 
----
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--file`, `-f` | string | no | SQL script to plan |
+| `--sql`, `-s` | string | no | SQL text to plan |
+| `--name`, `-n` | string | no | Short slug for the migration id |
+| `--conn`, `-c` | string | no | Connection this change targets |
+| `--database`, `-d` | string | no | Database this change targets |
+| `--down-file` | string | no | Rollback script to store alongside |
+| `--notes` | string | no | Why this change is being made |
+| `--dir` | string | no | Override the migrations directory |
+| `--by` | string | no | Author (default: OS user) |
 
-## 14. policy — 访问策略
+### `opennavicat migrate review`
 
-```bash
-opennavicat policy show     [--path FILE] [--json]
-opennavicat policy explain  [--path FILE]
-opennavicat policy validate [--path FILE]
-opennavicat policy init     [--path FILE] [--force]
-```
+Show the change statement by statement, and whether it still matches.
 
-| 命令 | 退出码 | 说明 |
-|------|--------|------|
-| `show` | 0 | 打印生效的策略 JSON，含来源文件 |
-| `explain` | 0 | 用自然语言说明允许什么、需要审批什么 |
-| `validate` | 解析失败为 1 | 可直接放进 CI：策略写错就让流水线红掉 |
-| `init` | 已存在且无 `--force` 为 1 | 生成带注释的起步策略（`.opennavicat/policy.json`） |
+**Arguments**
 
-策略字段、审批绑定规则与审计记录见 [SECURITY.md](SECURITY.md) 第 8 节。
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `migration_id` | string | yes | Migration id |
 
----
+**Options**
 
-## 15. audit — 审计日志
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--dir` | string | no | - |
 
-```bash
-opennavicat audit list   [--action NAME] [--decision D] [--outcome O] [-n 20] [--json]
-opennavicat audit show   <event_id> [--json]
-opennavicat audit verify
-opennavicat audit export <path> [--format jsonl|json] [--limit N]
-```
+### `opennavicat migrate rollback`
 
-`verify` 重算哈希链：完整时退出码 0，发现被改动的行时退出码 1 并指出第一个坏掉的 `seq`。
-`export` 只导出事件与计数，不含结果集。
+Run the down script that was written when the change was planned.
 
----
+**Arguments**
 
-## 16. migrate — 可审阅的数据库变更
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `migration_id` | string | yes | Migration id |
 
-把一次变更变成可以 review 的文件：`plan` 写文件，`review` 展示人批准的内容，
-`apply` 在文件被改动后拒绝执行。
+**Options**
 
-```bash
-opennavicat migrate plan   --file change.sql | --sql "ALTER TABLE ..." \
-                           [--name slug] [--conn NAME] [--database DB] \
-                           [--down-file rollback.sql] [--notes TEXT] [--dir DIR]
-opennavicat migrate list   [--status planned|applied|rolled-back] [-n 20] [--json]
-opennavicat migrate show   <id> [--json]
-opennavicat migrate review <id>
-opennavicat migrate apply  <id> [--conn NAME] [--dry-run] [--yes] [--by NAME]
-opennavicat migrate rollback <id> [--conn NAME] [--dry-run] [--yes]
-```
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--conn`, `-c` | string | no | - |
+| `--dir` | string | no | - |
+| `--dry-run` | bool | no | - |
+| `--yes`, `-y` | bool | no | - |
+| `--by` | string | no | - |
 
-产物在同目录成对出现，可直接提交到 Git：
+### `opennavicat migrate show`
 
-```
-.opennavicat/migrations/20261215-101500-widen-email.sql       # 变更本体
-.opennavicat/migrations/20261215-101500-widen-email.json      # 复核记录（校验和、逐条风险、目标）
-.opennavicat/migrations/20261215-101500-widen-email.down.sql  # 可选回滚脚本
-```
+Print one migration and its review record.
 
-| 行为 | 说明 |
-|------|------|
-| 校验和 | 对规范化后的 SQL 取 SHA-256（忽略换行符差异与行尾空格），与复核记录比对 |
-| 文件被改 | `apply` 与 `review` 都拒绝执行，并指出“review 过的不是现在要跑的” |
-| 重复执行 | 已 `applied` 的迁移再次 `apply` 直接拒绝，提示新写一条 |
-| 失败 | 逐条执行，遇到第一个失败就停；已执行的条数、失败的语句都写入复核记录的 `history` 与审计 |
-| 事务 | **不承诺原子性**：MySQL/Oracle 的部分 DDL 会隐式提交，所以失败后可能处于半应用状态，请同时写 `--down-file` |
-| 策略 | `apply` 与 MCP 走同一份策略：`maxTier`、`readOnlyDatabases`、`deniedTables` 都会在第一条语句之前生效 |
-| 审计 | 每次 `apply` / `rollback` 都写 `migrate_apply` / `migrate_rollback` 事件，可用 `opennavicat audit list` 查到 |
+**Arguments**
 
-`--dry-run` 不需要连接，只做策略校验与逐条清单输出，适合放进 CI 检查迁移是否可解析、
-是否会在当前策略下被拒绝。
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `migration_id` | string | yes | Migration id |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--dir` | string | no | - |
+| `--json` | bool | no | - |
 
 ---
 
-## 17. workspace — 仓库提交的数据库工作区
+## `opennavicat plugin`
 
-`opennavicat workspace init` 一次性搭好 `.opennavicat/`（`policy.json` + `migrations/` +
-说明 README），之后就可以把整个目录提交进 Git。`workspace status` 汇总策略、
-迁移数量、待审批数与审计链是否完好。
+Plugin install, trust & lifecycle
 
-```bash
-opennavicat workspace init [--dir PATH] [--force]
-opennavicat workspace status [--dir PATH]
-```
+### `opennavicat plugin disable`
 
-| 内容 | 是否提交 |
-|------|----------|
-| `.opennavicat/policy.json` | ✅ 提交（策略即代码） |
-| `.opennavicat/migrations/*` | ✅ 提交（可审阅变更） |
-| `approvals.sqlite` / `audit.sqlite` | ❌ 位于用户配置目录，审批与审计不写进仓库 |
+Disable a plugin without uninstalling it.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `plugin_id` | string | yes | Plugin id |
+
+### `opennavicat plugin enable`
+
+Enable a disabled plugin.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `plugin_id` | string | yes | Plugin id |
+
+### `opennavicat plugin info`
+
+Show manifest, permissions and trust record of an installed plugin.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `plugin_id` | string | yes | Plugin id, e.g. com.example.demo |
+
+### `opennavicat plugin inspect`
+
+Show a package's manifest and permissions WITHOUT trusting it.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `package` | string | yes | Path to a .onvpkg file |
+
+### `opennavicat plugin install`
+
+Verify and install a signed plugin package.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `package` | string | yes | Path to a .onvpkg file |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--dry-run` | bool | no | Verify only, write nothing |
+
+### `opennavicat plugin key-add`
+
+Trust a plugin-signing public key.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `public_key` | string | yes | Base64 Ed25519 public key |
+
+### `opennavicat plugin key-list`
+
+List trusted plugin-signing public keys.
+
+_Takes no arguments or options._
+
+### `opennavicat plugin key-remove`
+
+Stop trusting a public key (installed plugins stay installed).
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `fingerprint` | string | yes | Fingerprint to forget |
+
+### `opennavicat plugin keygen`
+
+Generate a new Ed25519 keypair for signing plugins.
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--output`, `-o` | string | no | Write the keypair here |
+
+### `opennavicat plugin list`
+
+List installed plugins.
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--format`, `-f` | string | no | Output format: table\|json\|csv |
+
+### `opennavicat plugin uninstall`
+
+Uninstall a plugin (refuses while other plugins depend on it).
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `plugin_id` | string | yes | Plugin id to remove |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--force` | bool | no | Also remove dependents |
+
+### `opennavicat plugin verify`
+
+Re-check installed files against the signed manifest digests.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `plugin_id` | string | yes | Plugin id to verify |
 
 ---
 
-## 18. 输出格式
+## `opennavicat policy`
 
-所有支持 `--format` 的命令可以使用以下输出格式:
+Show, validate and create the access policy
 
-| 格式 | 场景 | 示例 |
-|------|------|------|
-| `table` | 终端阅读 | Rich 表格渲染 |
-| `json` | 程序处理、jq 管道 | `opennavicat ... --format json \| jq '.data'` |
-| `csv` | 电子表格导入 | `opennavicat ... --format csv > output.csv` |
-| `markdown` | 文档嵌入 | `opennavicat ... --format markdown` |
+### `opennavicat policy explain`
+
+Explain what the policy allows, in plain language.
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--path` | string | no | Policy file (default: discovered) |
+
+### `opennavicat policy init`
+
+Write a commented starter policy for this repository.
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--path` | string | no | Where to write it (default: ./.opennavicat) |
+| `--force`, `-f` | bool | no | Overwrite an existing file |
+
+### `opennavicat policy show`
+
+Print the policy in force as JSON, including where it came from.
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--path` | string | no | Policy file (default: discovered) |
+
+### `opennavicat policy validate`
+
+Parse the policy and exit non-zero if it is unusable.
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--path` | string | no | Policy file (default: discovered) |
 
 ---
 
-## 19. 环境配置
+## `opennavicat query`
 
-```bash
-# AI 提供商配置
-export OPENNAVICAT_AI_PROVIDER=openai      # openai | deepseek | ollama | custom
-export OPENNAVICAT_AI_API_KEY=sk-xxx       # API 密钥
-export OPENNAVICAT_AI_API_BASE=https://api.openai.com/v1  # 自定义 API 地址
-export OPENNAVICAT_AI_MODEL=gpt-4o-mini    # 模型名
+SQL query execution & natural-language query
 
-# 强制 GUI 模式
-export OPENNAVICAT_MODE=gui
-```
+### `opennavicat query explain`
+
+Show EXPLAIN plan for a SQL query.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `sql` | string | yes | SQL to explain |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--conn`, `-c` | string | no | Connection name |
+| `--format`, `-f` | string | no | Explain format: text\|json |
+
+### `opennavicat query file`
+
+Execute a .sql file.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `path` | string | yes | Path to SQL file |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--conn`, `-c` | string | no | Connection name |
+
+### `opennavicat query history`
+
+Show recent query history.
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--limit`, `-l` | int | no | Number of recent queries |
+
+### `opennavicat query nl`
+
+Natural language → SQL → Execute — describe what you want in plain language.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `description` | string | yes | Describe what data you want in natural language |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--conn`, `-c` | string | no | Connection name |
+| `--format`, `-f` | string | no | Output format: table\|json\|csv |
+| `--show-sql`, `-s`, `--hide-sql`, `-S` | bool | no | Show generated SQL |
+
+### `opennavicat query run`
+
+Execute a SQL statement and display results.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `sql` | string | yes | SQL statement to execute |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--conn`, `-c` | string | no | Connection name (omit for active) |
+| `--format`, `-f` | string | no | Output format: table\|json\|csv |
+| `--limit`, `-l` | int | no | Limit result rows (0 = no limit) |
+| `--show-sql`, `-s` | bool | no | Show executed SQL |
+
+### `opennavicat query stream`
+
+Execute a query and display results page by page (streaming for large datasets).
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `sql` | string | yes | SQL statement to execute |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--conn`, `-c` | string | no | Connection name (omit for active) |
+| `--chunk-size`, `-n` | int | no | Rows per chunk |
+
+---
+
+## `opennavicat schema`
+
+Database schema management & design
+
+### `opennavicat schema create`
+
+Create a new table from DDL.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | Table name (format: db.table) |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--ddl`, `-d` | string | no | CREATE TABLE DDL statement (or use --file) |
+| `--file`, `-f` | string | no | SQL file containing DDL |
+| `--conn`, `-c` | string | no | Connection name |
+| `--preview`, `-p` | bool | no | Only preview, don't execute |
+
+### `opennavicat schema databases`
+
+List all databases on the server.
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--conn`, `-c` | string | no | Connection name |
+| `--format`, `-f` | string | no | Output format: table\|json\|csv |
+
+### `opennavicat schema design`
+
+AI-powered database schema design — describe requirements, get DDL.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `description` | string | yes | Describe your database requirements in plain language |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--conn`, `-c` | string | no | Connection name (optional, for deploy) |
+| `--deploy`, `-d` | bool | no | Deploy to database after design |
+| `--preview`, `--no-preview` | bool | no | Preview before deploy |
+
+### `opennavicat schema diff`
+
+Compare schema between two databases (full structural diff).
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `source` | string | yes | Source database (format: db.table or db) |
+| `target` | string | yes | Target database |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--conn`, `-c` | string | no | Connection name (for both source and target) |
+| `--target-conn` | string | no | Connection name for target (default: same as source) |
+| `--detail`, `-d` | bool | no | Show column/index/FK level details |
+
+### `opennavicat schema list`
+
+List all tables, views and routines in a database.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `database` | string | yes | Database name |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--conn`, `-c` | string | no | Connection name |
+| `--format`, `-f` | string | no | Output format: table\|json\|csv |
+
+### `opennavicat schema show`
+
+Show table/view schema details.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `table` | string | yes | Table name (format: db.table) |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--conn`, `-c` | string | no | Connection name |
+| `--ddl`, `-d` | bool | no | Show CREATE TABLE statement |
+
+### `opennavicat schema snapshot`
+
+Dump full schema DDL — useful for git versioning (Database as Code).
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `database` | string | yes | Database name |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--conn` | string | no | Connection name |
+| `--output` | string | no | Output file |
+
+### `opennavicat schema sync`
+
+Synchronize schema from source to target (full structural diff).
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `source` | string | yes | Source database (format: db.table or db) |
+| `target` | string | yes | Target database |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--conn`, `-c` | string | no | Connection name |
+| `--target-conn` | string | no | Connection name for target (default: same as source) |
+| `--apply`, `-a` | bool | no | Apply changes to target |
+| `--preview`, `--no-preview` | bool | no | Preview changes before applying |
+
+---
+
+## `opennavicat snippet`
+
+Manage reusable SQL snippets
+
+### `opennavicat snippet add`
+
+Add a new SQL snippet.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | Snippet name |
+| `sql` | string | yes | SQL text |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--desc`, `-d` | string | no | Optional description |
+
+### `opennavicat snippet list`
+
+List all saved SQL snippets.
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--format`, `-f` | string | no | Output format: table\|json\|csv |
+
+### `opennavicat snippet remove`
+
+Remove a SQL snippet by ID.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `snippet_id` | int | yes | Snippet ID to remove |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--force`, `-f` | bool | no | Remove without confirmation |
+
+### `opennavicat snippet show`
+
+Show full content of a snippet by ID.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `snippet_id` | int | yes | Snippet ID |
+
+---
+
+## `opennavicat sql`
+
+SQL dialect translation & optimization
+
+### `opennavicat sql optimize`
+
+Optimize SQL using AST-level transformations.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `sql` | string | yes | SQL statement to optimize |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--dialect`, `-d` | string | no | Database dialect |
+
+### `opennavicat sql translate`
+
+Translate SQL between MySQL and PostgreSQL dialects.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `sql` | string | yes | SQL statement to translate |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--from`, `-f` | string | no | Source dialect (mysql, postgresql) |
+| `--to`, `-t` | string | no | Target dialect (mysql, postgresql) |
+
+---
+
+## `opennavicat template`
+
+Community templates & starter projects
+
+### `opennavicat template generate`
+
+Generate a community template file.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | Template name (see 'template list') |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--output`, `-o` | string | no | Output directory |
+
+### `opennavicat template list`
+
+List available community templates.
+
+_Takes no arguments or options._
+
+---
+
+## `opennavicat workspace`
+
+The .opennavicat directory a repository commits: policy and migrations
+
+### `opennavicat workspace init`
+
+Scaffold the committable workspace: policy + migrations + this README.
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--dir` | string | no | Directory (default: nearest .opennavicat) |
+| `--force`, `-f` | bool | no | Overwrite an existing policy |
+
+### `opennavicat workspace status`
+
+Report what the workspace holds and whether the audit chain is intact.
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--dir` | string | no | Directory (default: nearest .opennavicat) |
+
+---
+
+_Generated by `scripts/gen_docs.py`; CI fails when this file is stale._
