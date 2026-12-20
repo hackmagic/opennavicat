@@ -1,0 +1,38 @@
+{
+  "provider": "custom",
+  "model": "house-model",
+  "note": "An OpenAI-compatible gateway: choices[0].message, arguments as a JSON string.",
+  "response": {
+    "id": "chatcmpl-cassette",
+    "object": "chat.completion",
+    "choices": [
+      {
+        "index": 0,
+        "finish_reason": "tool_calls",
+        "message": {
+          "role": "assistant",
+          "content": "Checking the row count.",
+          "tool_calls": [
+            {
+              "id": "call_1",
+              "type": "function",
+              "function": {
+                "name": "execute_sql",
+                "arguments": "{\"sql\": \"SELECT count(*) FROM users\"}"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected_tool_calls": [
+    {
+      "id": "call_1",
+      "name": "execute_sql",
+      "arguments": {
+        "sql": "SELECT count(*) FROM users"
+      }
+    }
+  ]
+}

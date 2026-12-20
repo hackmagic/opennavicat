@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import sys
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -97,12 +99,10 @@ def test_installed_plugin_hook_wired_with_permission(isolated):
     mgr.discover_and_load()
     assert mgr.granted_permissions("probe") == ["filesystem.write"]
     assert "probe_fmt" in mgr.get_export_formats()
-    # The probe only overrides get_export_formats, so the notification
-    # hook it inherits is still gated and reported.
-    assert mgr.load_errors == [
-        "probe: plugin probe may not register get_notification_backends:"
-        " missing permission(s) notification.send"
-    ]
+    # The probe only overrides get_export_formats.  The notification hook it
+    # inherits is a no-op default and is not called, so declaring only
+    # filesystem.write is not reported as a missing grant.
+    assert mgr.load_errors == []
     assert "probe" in mgr.plugins
     mgr.unload_all()
 
@@ -149,3 +149,57 @@ def test_duplicate_plugin_class_is_not_registered_twice(isolated):
     mgr.discover_and_load()
     assert [k for k in mgr.plugins if k.startswith("probe")] == ["probe"]
     mgr.unload_all()
+
+class TestTimeouts:
+    """Plugin code runs on a budget: a hung hook must not hang the host."""
+
+    def test_on_load_timeout_skips_the_plugin(self, monkeypatch) -> None:
+        from open_navicat.plugin import manager as manager_module
+
+        monkeypatch.setattr(manager_module, "HOOK_TIMEOUT_S", 0.05)
+        from open_navicat.plugin.base import BasePlugin
+
+        class Hanging(BasePlugin):
+            name = "hanging"
+
+            def on_load(self) -> None:
+                threading.Event().wait(5)
+
+        mgr = PluginManager()
+        started = time.monotonic()
+        mgr._register(Hanging(), _all_permissions=True)
+        assert time.monotonic() - started < 2.0
+        assert "hanging" not in mgr.plugins
+        assert any("timed out" in e and "on_load" in e for e in mgr.load_errors)
+
+    def test_hook_timeout_keeps_the_plugin_and_drops_the_hook(self, monkeypatch) -> None:
+        from open_navicat.plugin import manager as manager_module
+
+        monkeypatch.setattr(manager_module, "HOOK_TIMEOUT_S", 0.05)
+        from open_navicat.plugin.base import BasePlugin
+
+        class Hooking(BasePlugin):
+            name = "hooking"
+
+            def get_export_formats(self):
+                threading.Event().wait(5)
+
+        mgr = PluginManager()
+        mgr._register(Hooking(), _all_permissions=True)
+        assert "hooking" in mgr.plugins
+        assert mgr.get_export_formats() == {}
+        assert any("timed out" in e and "get_export_formats" in e for e in mgr.load_errors)
+
+    def test_a_healthy_plugin_is_unaffected(self) -> None:
+        from open_navicat.plugin.base import BasePlugin
+
+        class Fine(BasePlugin):
+            name = "fine"
+
+            def get_export_formats(self):
+                return {"fmt": lambda *a, **k: ""}
+
+        mgr = PluginManager()
+        mgr._register(Fine(), _all_permissions=True)
+        assert set(mgr.get_export_formats()) == {"fmt"}
+        assert mgr.load_errors == []

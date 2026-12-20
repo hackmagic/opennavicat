@@ -1,0 +1,35 @@
+{
+  "provider": "ollama",
+  "model": "qwen2.5",
+  "note": "Native /api/chat shape: tool calls live under message.tool_calls.",
+  "response": {
+    "model": "qwen2.5",
+    "created_at": "2026-12-20T10:00:00Z",
+    "message": {
+      "role": "assistant",
+      "content": "Two tables are visible.",
+      "tool_calls": [
+        {
+          "function": {
+            "name": "list_tables",
+            "arguments": {}
+          }
+        }
+      ]
+    },
+    "done": true
+  },
+  "expected_tool_calls": [
+    {
+      "id": "call_0",
+      "name": "list_tables",
+      "arguments": {}
+    }
+  ],
+  "stream": [
+    "Two ",
+    "tables ",
+    "are ",
+    "visible."
+  ]
+}

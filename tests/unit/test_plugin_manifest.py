@@ -9,6 +9,7 @@ import pytest
 
 from open_navicat.errors import PluginManifestError
 from open_navicat.plugin.manifest import (
+    PLUGIN_API_VERSION,
     PLUGIN_ID_RE,
     SEMVER_RE,
     PluginManifest,
@@ -244,3 +245,28 @@ class TestRequiresHost:
         assert m.requires_host("1.2.5") is True
         assert m.requires_host("1.1.9") is False
         assert m.requires_host("2.0.0") is False
+
+class TestPluginApiVersion:
+    """A plugin declares the API it was built against; a foreign major is refused."""
+
+    def test_defaults_to_the_host_version(self):
+        assert parse_manifest(_manifest()).plugin_api_version == PLUGIN_API_VERSION
+
+    def test_minor_versions_are_accepted(self):
+        m = parse_manifest(_manifest(plugin_api_version="1.7"))
+        assert m.plugin_api_version == "1.7"
+
+    def test_a_foreign_major_is_refused(self):
+        with pytest.raises(PluginManifestError, match="plugin API"):
+            parse_manifest(_manifest(plugin_api_version="2.0"))
+
+    @pytest.mark.parametrize("bad", ["1", "1.0.0", "abc", "v1.0", "1.x"])
+    def test_malformed_version_is_refused(self, bad):
+        with pytest.raises(PluginManifestError, match="plugin_api_version"):
+            parse_manifest(_manifest(plugin_api_version=bad))
+
+    def test_the_field_survives_a_dump_parse_roundtrip(self):
+        m = parse_manifest(_manifest(plugin_api_version="1.2"))
+        again = parse_manifest(dump_manifest(m))
+        assert again == m
+        assert again.plugin_api_version == "1.2"

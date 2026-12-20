@@ -23,6 +23,9 @@ def ai_service():
         from open_navicat.services.ai_service import AIService
 
         svc = AIService()
+        # Keep unit tests off the developer's real AI journal database.
+        svc._events_opened = True
+        svc._events = None
         return svc
 
 
@@ -352,31 +355,37 @@ class TestAIService:
             assert any("cancelled" in s.observation for s in result.steps)
 
     def test_agent_confirm_callback_allows(self, ai_service):
-        """Agent executes when confirm_callback returns True."""
+        """A confirmed write goes through the gated MCP tool layer, not query_engine."""
         callback = MagicMock(return_value=True)
         tool_calls = [{"name": "execute_sql", "arguments": {"sql": "DELETE FROM orders"}}]
-        target = "open_navicat.services.query_engine.query_engine"
+        ok_payload = {"ok": True, "rows": [], "rowCount": 5, "affectedRows": 5, "columns": []}
+        target = "open_navicat.mcp.tools.execute_query"
         with patch.object(ai_service, "_call_llm", return_value=("", tool_calls)):
-            with patch(target) as mock_qe:
-                mock_qe.execute.return_value = MagicMock(rows=None, row_count=5)
-                ai_service.agent(
+            with patch(target, return_value=ok_payload) as mock_exec:
+                result = ai_service.agent(
                     "delete orders",
                     connection_id="c1",
                     database="db1",
                     max_steps=1,
                     confirm_callback=callback,
                 )
-                callback.assert_called_once()
-                mock_qe.execute.assert_called_once_with("c1", "DELETE FROM orders")
+                callback.assert_called_once_with("DELETE FROM orders")
+                mock_exec.assert_called_once_with(
+                    "DELETE FROM orders",
+                    connection_id="c1",
+                    tier="full",
+                    approval_id="",
+                )
+                assert "Query OK, 5 rows affected" in result.steps[0].observation
 
     def test_agent_no_confirm_for_select(self, ai_service):
-        """SELECT doesn't trigger confirm_callback."""
+        """SELECT doesn't trigger confirm_callback; it still uses the gated tool."""
         callback = MagicMock()
         tool_calls = [{"name": "execute_sql", "arguments": {"sql": "SELECT * FROM users"}}]
-        target = "open_navicat.services.query_engine.query_engine"
+        target = "open_navicat.mcp.tools.execute_query"
+        ok_payload = {"ok": True, "rows": [], "rowCount": 0, "affectedRows": 0, "columns": []}
         with patch.object(ai_service, "_call_llm", return_value=("", tool_calls)):
-            with patch(target) as mock_qe:
-                mock_qe.execute.return_value = MagicMock(rows=[], row_count=0)
+            with patch(target, return_value=ok_payload) as mock_exec:
                 ai_service.agent(
                     "select",
                     connection_id="c1",
@@ -385,6 +394,9 @@ class TestAIService:
                     confirm_callback=callback,
                 )
                 callback.assert_not_called()
+                mock_exec.assert_called_once_with(
+                    "SELECT * FROM users", connection_id="c1", tier="", approval_id=""
+                )
 
     # ---- Multi-agent / tool tests ----
 

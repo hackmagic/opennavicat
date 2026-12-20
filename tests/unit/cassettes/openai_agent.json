@@ -1,0 +1,38 @@
+{
+  "provider": "openai",
+  "model": "gpt-4o-mini",
+  "note": "Two tool turns then a final answer, as an OpenAI-compatible provider returns them.",
+  "turns": [
+    {
+      "text": "",
+      "tool_calls": [
+        {
+          "id": "call_1",
+          "name": "list_tables",
+          "arguments": {}
+        }
+      ]
+    },
+    {
+      "text": "",
+      "tool_calls": [
+        {
+          "id": "call_2",
+          "name": "execute_sql",
+          "arguments": {
+            "sql": "SELECT count(*) FROM users"
+          }
+        }
+      ]
+    },
+    {
+      "text": "There are 3 users."
+    }
+  ],
+  "stream": [
+    "There ",
+    "are ",
+    "3 ",
+    "users."
+  ]
+}
