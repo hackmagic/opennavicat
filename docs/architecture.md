@@ -1,6 +1,6 @@
 # OpenNavicat 架构设计
 
-> 版本: 0.5.0 | 更新: 2026-07-02
+> 版本: 0.11.0 | 更新: 2026-12-20
 
 ## 1. 设计哲学
 
@@ -25,7 +25,7 @@ CLI-First + AI-Native + GUI-Optional
                                     │ 调用 CLI 命令
                          ┌──────────▼───────────────┐
                          │        CLI (Typer)        │
-                         │  核心交互接口，50+ 子命令   │
+                         │  核心交互接口，102 条子命令  │
                          └──────────┬───────────────┘
                                     │
               ┌─────────────────────┼─────────────────────┐
@@ -54,24 +54,30 @@ CLI-First + AI-Native + GUI-Optional
 
 ```
 main.py
-  ├─ cli/app.py          (Typer CLI 入口)
-  │   ├─ conn_cmd.py     ──→ services/connection_manager ──→ dal/connection_pool.py
-  │   ├─ query_cmd.py    ──→ services/query_engine       ──→ dal/mysql_connector.py
-  │   ├─ schema_cmd.py   ──→ services/metadata_service   ──→ dal/mysql_connector.py
-  │   ├─ data_cmd.py     ──→ services/query_engine       ──→ dal/mysql_connector.py
-  │   ├─ backup_cmd.py   ──→ services/backup_service      ──→ subprocess(mysqldump/pg_dump)
-  │   ├─ ai_cmd.py       ──→ services/ai_service          ──→ httpx/OpenAI
-  │   ├─ snippet_cmd.py  ──→ dal/local_config              (SQLite snippets table)
-  │   └─ cloud_cmd.py    ──→ services/cloud_discovery      (cloud provider APIs)
+  ├─ cli_main.py         (CLI 入口：--version/gui 在此短路)
+  │   ├─ cli/dispatch.py (只导入被调用的那个命令组，见 4.2.1)
+  │   └─ cli/app.py      (Typer CLI 入口，供反射/帮助/未知命令使用)
+  │       ├─ conn_cmd.py     ──→ services/connection_manager ──→ dal/connection_pool.py
+  │       ├─ query_cmd.py    ──→ services/query_engine       ──→ dal/mysql_connector.py
+  │       ├─ schema_cmd.py   ──→ services/metadata_service   ──→ dal/mysql_connector.py
+  │       ├─ data_cmd.py     ──→ services/query_engine       ──→ dal/mysql_connector.py
+  │       ├─ backup_cmd.py   ──→ services/backup_service      ──→ subprocess(mysqldump/pg_dump)
+  │       ├─ ai_cmd.py       ──→ services/ai_service          ──→ httpx/OpenAI
+  │       ├─ snippet_cmd.py  ──→ dal/local_config              (SQLite snippets table)
+  │       └─ cloud_cmd.py    ──→ services/cloud_discovery      (cloud provider APIs)
   │
   └─ app.py              (QApplication, GUI 入口)
       └─ ui/main_window.py
+          ├─ ui/async_runner.py            (GUI 线程 ↔ 协程/工作线程的唯一通道)
           ├─ ui/widgets/object_browser.py  ──→ services/metadata_service
           ├─ ui/widgets/sql_editor.py      ──→ services/query_engine
           ├─ ui/widgets/table_viewer.py    ──→ services/query_engine
           ├─ ui/dialogs/connection_dialog.py ──→ services/connection_manager
           └─ ui/dialogs/snippet_manager.py   ──→ dal/local_config
 ```
+
+`open_navicat/flags.py` 位于 L0：只读环境变量，任何层都可以引用，
+`OPENNAVICAT_AI_DEBUG`、`OPENNAVICAT_LAZY_CLI` 等开关的解析规则只写一次。
 
 ## 4. 分层职责
 
@@ -88,26 +94,49 @@ main.py
 | `BlobViewerDialog` | BLOB 图片/文本/十六进制查看 | — |
 | `QueryBuilderWidget` | 可视化拖拽 SQL 查询构建器 | `metadata_service` |
 | `QueryCompareDialog` | 并排 SQL 对比 | — |
+| `ui/async_runner.py` | GUI 线程 ↔ 协程/工作线程的唯一通道：`run_sync`（连接池协程）、`AsyncCall`（信号回主线程）、`call_async` | `dal.connection_pool` |
 
 ### 4.2 CLI 层 (open_navicat/cli/)
 
 | 命令组 | 入口文件 | 子命令数 | 说明 |
 |--------|----------|----------|------|
-| `conn` | `conn_cmd.py` | 12 | list/add/edit/remove/test/open/close/export/import + group list/rename/delete |
+| `init` | `init_cmd.py` | 1 | 交互式初始化向导（顶层命令） |
+| `conn` | `conn_cmd.py` | 14 | list/add/edit/remove/test/open/close/engines/export/import/import-from + group list/rename/delete |
 | `query` | `query_cmd.py` | 6 | run/file/explain/nl/history/stream |
-| `schema` | `schema_cmd.py` | 7 | list/show/create/diff/sync/design + databases |
-| `data` | `data_cmd.py` | 4 | browse/export/import/generate |
-| `backup` | `backup_cmd.py` | 9 | create/restore/list/schedule/delete/history/jobs/job-remove/job-toggle |
-| `ai` | `ai_cmd.py` | 15 | ask/optimize/explain/fix/chat/tables/agent/config/test/chat-history/schema/build/data-quality/anomaly/review |
+| `plugin` | `plugin_cmd.py` | 12 | list/info/verify/inspect/install/uninstall/enable/disable/keygen/key-list/key-add/key-remove |
+| `schema` | `schema_cmd.py` | 8 | databases/list/show/create/diff/sync/design/snapshot |
+| `data` | `data_cmd.py` | 6 | browse/export/import/generate/sync/compare |
+| `backup` | `backup_cmd.py` | 9 | create/restore/list/delete/history/schedule/jobs/job-remove/job-toggle |
+| `ai` | `ai_cmd.py` | 15 | ask/optimize/explain/fix/chat/tables/agent/config/test/chat-history/schema/build/data-quality/anomaly/review（另有顶层 `ask` 别名，不重复计数） |
 | `snippet` | `snippet_cmd.py` | 4 | list/add/remove/show |
 | `cloud` | `cloud_cmd.py` | 1 | discover |
 | `sql` | `sql_cmd.py` | 2 | translate/optimize |
 | `template` | `template_cmd.py` | 2 | list/generate |
-| `mcp` | `mcp_cmd.py` | 5 + serve | serve + approvals list/show/approve/deny/watch |
+| `mcp` | `mcp_cmd.py` | 6 | serve + approvals list/show/approve/deny/watch |
+| `migrate` | `migrate_cmd.py` | 6 | plan/list/show/review/apply/rollback |
 | `policy` | `security_cmd.py` | 4 | show/explain/validate/init |
 | `audit` | `security_cmd.py` | 4 | list/show/verify/export |
-| `migrate` | `migrate_cmd.py` | 6 | plan/list/show/review/apply/rollback |
 | `workspace` | `workspace_cmd.py` | 2 | init/status |
+
+共 17 个命令组、102 条可执行子命令；`docs/CLI_REFERENCE.md` 由
+`scripts/gen_docs.py` 从 Typer app 反射生成，CI 用 `--check` 阻止文档漂移。
+
+#### 4.2.1 单组导入（懒加载）
+
+`cli/app.py` 导入全部 17 个命令组，每个组又带着自己的服务层，于是每条命令都要为整个
+命令面买单。`cli/dispatch.py` 维护「组名 → 模块/属性」的映射，`cli_main.py` 在
+`OPENNAVICAT_LAZY_CLI`（默认开）下只导入被调用的那个组，再用一个只含该组的临时 Typer
+根重建同构的 click 命令树——因此用法、帮助与错误码和完整应用完全一致（`cloud` 这类只有
+一个子命令的组仍然显示帮助而不是直接执行）。
+
+未知组名、根级选项（`--version`/`--fun`）和 `gui` 仍然走完整应用，错误信息保持原样。
+`tests/unit/test_cli_dispatch.py` 直接比对注册表与真实 Typer app，防止两边漂移；
+同一测试用子进程断言单组执行后 `open_navicat.cli.app` 没有被导入。
+
+实测（`python -m open_navicat.cli_main ...`，取 3 次最优）：`--version` 0.04s；
+`sql/query/ai/conn --help` 约 0.25s；完整应用 `--help` 约 0.39s。各命令组模块自身仍会
+导入其服务层（`sql_dialect` 约 90ms、`ai_service` 约 60ms 已经移进函数体），进一步下沉
+属于后续优化。
 
 `policy`、`audit` 与 `mcp approvals` 共用 `open_navicat/security/` 的单例上下文
 （`context.get_policy/get_approvals/get_audit`），因此 MCP 进程与 CLI 进程看到的是同一份

@@ -10,9 +10,9 @@ poetry install                                    # install dependencies
 poetry install --extras postgresql                # with PostgreSQL support
 poetry install --extras "mongodb redis"           # with MongoDB + Redis support
 poetry install --extras "sqlserver clickhouse oracle"   # with SQL Server / ClickHouse / Oracle drivers
-poetry run opennavicat                            # CLI mode (79 commands)
+poetry run opennavicat                            # CLI mode (102 commands, 17 groups)
 poetry run opennavicat gui                        # GUI mode
-poetry run pytest tests/unit/ -v                  # unit tests (1456)
+poetry run pytest tests/unit/ -v                  # unit tests (2461)
 poetry run pytest tests/integration/ -v           # integration tests (16, needs Docker)
 ```
 
@@ -33,7 +33,8 @@ poetry build                                      # build sdist + wheel
   - `main()` — GUI via `Application.run()`
 - **CLI subcommand groups** (`open_navicat/cli/app.py`): `conn`, `query`, `plugin`, `schema`, `data`, `backup`, `ai`, `snippet`, `cloud`, `sql`, `template`, `mcp`, `migrate`, `policy`, `audit`, `workspace` (+ `init` leaf command, + `ask` alias for `ai`)
   - Each group is a `typer.Typer()` instance registered via `app.add_typer()`
-  - 96 commands total (conn 14, plugin 12, ai 15, backup 9, schema 8, query 6, data 6, mcp 6, migrate 6, snippet 4, policy 4, audit 4, template 2, cloud 1, workspace 2, init 1)
+  - 102 commands total (conn 14, ai 15, plugin 12, backup 9, schema 8, query 6, data 6, mcp 6, migrate 6, snippet 4, policy 4, audit 4, sql 2, template 2, workspace 2, cloud 1, init 1)
+  - `cli/dispatch.py` imports only the group being run; `cli/app.py` stays the reflection source for `scripts/gen_docs.py`
   - `ask` re-registers `ai_app`, so its 15 subcommands are aliases — count them once, not twice
 - **Service layer** (`open_navicat/services/`): singleton-per-module pattern
   - `ai_service` — LLM integration with ReAct agent, Schema RAG, chat persistence
@@ -87,7 +88,7 @@ AI features include:
 
 ## Testing
 
-- **1456 unit tests**: services, DAL, models, CLI, i18n, GUI, utils (all mock-based)
+- **2461 unit tests**: services, DAL, models, CLI, i18n, GUI, utils, plus adversarial SQL/Redis corpora, seeded property tests, LLM cassette replay, in-process SQLite/DuckDB runs and doc/i18n drift gates
 - **16 integration tests**: MySQL 8.0 + PostgreSQL 16 via testcontainers (requires Docker)
 - Run integration tests: `pytest tests/integration/ -v` (auto-skips if Docker unavailable)
 - Password encryption tests need `cryptography` — safe to mock

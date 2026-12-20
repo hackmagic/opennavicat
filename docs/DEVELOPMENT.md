@@ -1,6 +1,6 @@
 # 开发指南
 
-> 版本: 0.2.0 | 更新: 2026-06-24
+> 版本: 0.10.2 | 更新: 2026-12-20
 
 ## 1. 开发环境搭建
 
@@ -144,9 +144,9 @@ app.add_typer(example_app, name="example", help="Example commands")
 
 ### 3.3 添加新数据库支持
 
-1. 在 `dal/` 创建 `xxx_connector.py`，实现 `BaseConnector` 接口
-2. 在 `connection_pool.py` 中注册新的连接器工厂
-3. 更新 CLI 命令适应新数据库类型
+1. 在 `open_navicat/drivers/` 创建 `xxx_connector.py`，继承 `BaseConnector`
+2. 在 `open_navicat/drivers/registry.py` 的 `DRIVER_REGISTRY` 里加一行（引擎键、默认端口、模块名、类名、可选依赖），连接池、CLI 和 GUI 都会自动看到它
+3. 用 `poetry run python scripts/build_dependency_matrix.py` 重新生成依赖矩阵，确认没有分层违规
 
 ```python
 class PostgreSQLConnector(BaseConnector):
@@ -155,6 +155,23 @@ class PostgreSQLConnector(BaseConnector):
     async def list_databases(self) -> list[DatabaseInfo]: ...
     # ... 实现所有抽象方法
 ```
+
+### 3.4 添加插件钩子
+
+插件通过 `BasePlugin` 的 `get_*` 钩子向宿主注册扩展点。新增一个钩子要同时改四处，`tests/unit/test_plugin_hooks_schema.py` 会检查它们是否一致：
+
+1. `open_navicat/plugin/base.py`：给出默认实现（返回 `{}`，插件只覆写自己用到的钩子）
+2. `open_navicat/plugin/manager.py`：在 `WIRED_HOOKS` 里登记钩子名和收集结果的属性
+3. `open_navicat/plugin/permissions.py`：在 `HOOK_PERMISSIONS` 里写清所需权限（不需要权限就写空元组）
+4. 下表的对应行
+
+| 钩子 | 所需权限 | 结果去向 |
+| --- | --- | --- |
+| `get_export_formats` | `filesystem.write` | 导出格式列表 |
+| `get_mask_rules` | — | 结果脱敏规则 |
+| `get_notification_backends` | `notification.send` | 通知后端 |
+
+插件是第三方代码，因此 `plugin.json` 必须声明 `plugin_api_version`（如 `"1.0"`）；主版本与宿主 `PLUGIN_API_VERSION` 不一致时安装即拒绝，避免导入后挂在某个随机钩子上。`on_load`、各个钩子和 `on_ready` 都在独立线程里执行，超过 `HOOK_TIMEOUT_S`（导入为 `IMPORT_TIMEOUT_S`）就跳过并记入 `PluginManager.load_errors`，不会卡住启动或 GUI 线程。
 
 ## 4. 调试指南
 
