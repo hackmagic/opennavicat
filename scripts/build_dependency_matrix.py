@@ -30,6 +30,9 @@ OUT = ROOT / "docs" / "module_dependency_matrix.md"
 LAYERS: dict[str, int] = {
     "models": 0,
     "errors": 0,
+    # `flags` is the single place process-level switches are parsed; it imports
+    # nothing from this package, so everything else may read it.
+    "flags": 0,
     "drivers": 1,
     "dal": 1,
     "utils": 1,

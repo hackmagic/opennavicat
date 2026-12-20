@@ -34,9 +34,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from open_navicat.dal.connection_pool import _get_loop as _pool_loop_getter
-
-pool_loop = _pool_loop_getter()
 from open_navicat.dal.connection_pool import connection_pool
 from open_navicat.formats import (
     PANEL_KEY,
@@ -53,6 +50,7 @@ from open_navicat.sql.quoting import (
     quote_literal,
     quote_qualified,
 )
+from open_navicat.ui.async_runner import run_sync
 from open_navicat.ui.widgets.grid_editor import (
     MAX_PINNED_COLUMNS,
     ChangeKind,
@@ -309,7 +307,7 @@ class FilterPanel(QWidget):
 
         engine = self._engine()
         try:
-            info = pool_loop.run_until_complete(
+            info = run_sync(
                 connector.get_table_info(self._database, self._table)
             )
         except Exception as exc:
@@ -329,7 +327,7 @@ class FilterPanel(QWidget):
         sql = f"INSERT INTO {self._table_ref()} ({col_list}) VALUES ({literals})"
 
         try:
-            result = pool_loop.run_until_complete(connector.execute(sql))
+            result = run_sync(connector.execute(sql))
             if result.insert_id:
                 self._status_msg.setText(t("table_viewer.inserted_row", id=result.insert_id))
             self._current_page = 0
@@ -773,7 +771,7 @@ class TableViewerWidget(QWidget):
         if connector is None or not self._table:
             return
         try:
-            info = pool_loop.run_until_complete(
+            info = run_sync(
                 connector.get_table_info(self._database, self._table)
             )
         except Exception as exc:  # noqa: BLE001 - metadata is best effort
@@ -842,7 +840,7 @@ class TableViewerWidget(QWidget):
         try:
             table_ref = self._table_ref()
             count_sql = f"SELECT COUNT(*) FROM {table_ref} {where_clause}"
-            count_result = pool_loop.run_until_complete(connector.execute(count_sql))
+            count_result = run_sync(connector.execute(count_sql))
             self._total_rows = count_result.rows[0][0] if count_result.rows else 0
 
             # Fetch page
@@ -854,7 +852,7 @@ class TableViewerWidget(QWidget):
             )
             paging = limit_clause(self._page_size, offset, engine)
             page_sql = f"SELECT * FROM {table_ref} {where_clause} {order} {paging}".strip()
-            result = pool_loop.run_until_complete(connector.execute(page_sql))
+            result = run_sync(connector.execute(page_sql))
 
             self._render(result)
             self._update_pagination()
@@ -986,7 +984,7 @@ class TableViewerWidget(QWidget):
         if not connector:
             return {}
         try:
-            info = pool_loop.run_until_complete(
+            info = run_sync(
                 connector.get_table_info(self._database, self._table)
             )
         except Exception:  # noqa: BLE001 - type icons are cosmetic
@@ -1376,7 +1374,7 @@ class TableViewerWidget(QWidget):
         errors = 0
         for preview in previews:
             try:
-                pool_loop.run_until_complete(connector.execute(preview.sql, preview.params or None))
+                run_sync(connector.execute(preview.sql, preview.params or None))
                 applied += 1
             except Exception as exc:
                 errors += 1
@@ -1417,7 +1415,7 @@ class TableViewerWidget(QWidget):
 
         engine = self._engine()
         try:
-            info = pool_loop.run_until_complete(
+            info = run_sync(
                 connector.get_table_info(self._database, self._table)
             )
         except Exception as exc:  # noqa: BLE001 - surface the engine's own message
@@ -1434,7 +1432,7 @@ class TableViewerWidget(QWidget):
         sql = f"INSERT INTO {self._table_ref()} ({col_list}) VALUES ({literals})"
 
         try:
-            result = pool_loop.run_until_complete(connector.execute(sql))
+            result = run_sync(connector.execute(sql))
             if result.insert_id:
                 self._status_msg.setText(t("table_viewer.inserted_row", id=result.insert_id))
             self._current_page = 0
@@ -1494,7 +1492,7 @@ class TableViewerWidget(QWidget):
         failures = 0
         for preview in previews:
             try:
-                result = pool_loop.run_until_complete(
+                result = run_sync(
                     connector.execute(preview.sql, preview.params or None)
                 )
                 deleted += result.affected_rows
@@ -1542,7 +1540,7 @@ class TableViewerWidget(QWidget):
         while True:
             paging = limit_clause(chunk_rows, offset, engine)
             sql = f"SELECT * FROM {table_ref} {clause} {order} {paging}".strip()
-            result = pool_loop.run_until_complete(connector.execute(sql))
+            result = run_sync(connector.execute(sql))
             if not result.success or not result.rows:
                 break
             yield result.columns, result.rows
@@ -1612,7 +1610,7 @@ class TableViewerWidget(QWidget):
         where = build_filter_clause(self._export_filters(), engine)
         clause = f"WHERE {where}" if where else ""
         sql = (f"SELECT * FROM {self._table_ref()} {clause} {limit_clause(1, 0, engine)}").strip()
-        result = pool_loop.run_until_complete(connector.execute(sql))
+        result = run_sync(connector.execute(sql))
         return [c.name for c in result.columns] if result.success else []
 
     def _export_excel(self, path: str, result) -> None:
@@ -1672,7 +1670,7 @@ class TableViewerWidget(QWidget):
             total = 0
             for i in range(0, len(rows), batch_size):
                 batch = rows[i : i + batch_size]
-                inserted = pool_loop.run_until_complete(
+                inserted = run_sync(
                     connector.batch_insert(self._database, self._table, batch)
                 )
                 total += inserted
@@ -1704,7 +1702,7 @@ class TableViewerWidget(QWidget):
             # PostgreSQL it returned nothing and the generator saw no columns.
             from open_navicat.models.table_schema import TableInfo
 
-            table_info = pool_loop.run_until_complete(
+            table_info = run_sync(
                 connector.get_table_info(self._database, self._table)
             )
             if not isinstance(table_info, TableInfo) or not table_info.columns:
@@ -1723,7 +1721,7 @@ class TableViewerWidget(QWidget):
                 return
 
             # Insert
-            total = pool_loop.run_until_complete(
+            total = run_sync(
                 connector.batch_insert(self._database, self._table, generated)
             )
             self._status_msg.setText(t("table_viewer.generate_insert_success", count=total))
@@ -1746,7 +1744,7 @@ class TableViewerWidget(QWidget):
         if not connector:
             return
         try:
-            info = pool_loop.run_until_complete(
+            info = run_sync(
                 connector.get_table_info(self._database, self._table)
             )
             if info is None:
@@ -1886,7 +1884,7 @@ class TableViewerWidget(QWidget):
         connector = connection_pool.get(self._connection_id)
         if connector:
             try:
-                pool_loop.run_until_complete(connector.execute("COMMIT"))
+                run_sync(connector.execute("COMMIT"))
                 self._status_msg.setText(t("table_viewer.committed"))
             except Exception as e:
                 self._status_msg.setText(t("table_viewer.commit_failed", error=e))
@@ -1895,7 +1893,7 @@ class TableViewerWidget(QWidget):
         connector = connection_pool.get(self._connection_id)
         if connector:
             try:
-                pool_loop.run_until_complete(connector.execute("ROLLBACK"))
+                run_sync(connector.execute("ROLLBACK"))
                 self._status_msg.setText(t("table_viewer.rolled_back"))
             except Exception as e:
                 self._status_msg.setText(t("table_viewer.rollback_failed", error=e))
@@ -1907,7 +1905,7 @@ class TableViewerWidget(QWidget):
         if not connector:
             return
         try:
-            pool_loop.run_until_complete(connector.execute("BEGIN"))
+            run_sync(connector.execute("BEGIN"))
             self._status_msg.setText(t("table_viewer.tx_started"))
         except Exception as e:
             self._status_msg.setText(t("table_viewer.tx_begin_failed", error=e))
@@ -1917,7 +1915,7 @@ class TableViewerWidget(QWidget):
         if not connector:
             return
         try:
-            pool_loop.run_until_complete(connector.execute("COMMIT"))
+            run_sync(connector.execute("COMMIT"))
             self._status_msg.setText(t("table_viewer.committed"))
         except Exception as e:
             self._status_msg.setText(t("table_viewer.commit_failed", error=e))
@@ -1927,7 +1925,7 @@ class TableViewerWidget(QWidget):
         if not connector:
             return
         try:
-            pool_loop.run_until_complete(connector.execute("ROLLBACK"))
+            run_sync(connector.execute("ROLLBACK"))
             self._status_msg.setText(t("table_viewer.rolled_back"))
         except Exception as e:
             self._status_msg.setText(t("table_viewer.rollback_failed", error=e))
@@ -2169,7 +2167,7 @@ class TableViewerWidget(QWidget):
             tabs.addTab(overview, t("table_viewer.overview"))
 
             stats_sql = f"SELECT COUNT(*) as total FROM {db_table}"
-            pool_loop.run_until_complete(connector.execute(stats_sql))
+            run_sync(connector.execute(stats_sql))
 
             # Per-column types come from table metadata.  This used to query
             # information_schema with ``TABLE_SCHEMA = %s``, which is MySQL's
@@ -2178,7 +2176,7 @@ class TableViewerWidget(QWidget):
             # (and the numeric detectors below with them).
             col_types: dict[str, str] = {}
             try:
-                table_info = pool_loop.run_until_complete(
+                table_info = run_sync(
                     connector.get_table_info(self._database, self._table)
                 )
                 for column in table_info.columns or []:
@@ -2227,7 +2225,7 @@ class TableViewerWidget(QWidget):
                         f"SELECT COUNT(*), COUNT({quoted_col}), "
                         f"COUNT(DISTINCT {quoted_col}) FROM {db_table}"
                     )
-                    r = pool_loop.run_until_complete(connector.execute(q))
+                    r = run_sync(connector.execute(q))
                     if r.rows:
                         cnt, nonnull, distinct = r.rows[0]
                         null_cnt = (cnt or 0) - (nonnull or 0)
@@ -2245,7 +2243,7 @@ class TableViewerWidget(QWidget):
                                 f"SELECT MIN({quoted_col}), MAX({quoted_col}), "
                                 f"AVG({quoted_col}) FROM {db_table}"
                             )
-                            r2 = pool_loop.run_until_complete(connector.execute(q2))
+                            r2 = run_sync(connector.execute(q2))
                             if r2.rows and r2.rows[0][0] is not None:
                                 overview.setColumnCount(9)
                                 overview.setHorizontalHeaderLabels(
@@ -2291,7 +2289,7 @@ class TableViewerWidget(QWidget):
                         f"GROUP BY {quoted_col} ORDER BY cnt DESC "
                         f"{limit_clause(10, 0, engine)}"
                     ).strip()
-                    r = pool_loop.run_until_complete(connector.execute(q))
+                    r = run_sync(connector.execute(q))
                     if r.rows:
                         freq_parts.append(f"── {col_name} ──")
                         for row in r.rows:

@@ -19,11 +19,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from open_navicat.dal.connection_pool import _get_loop as _pool_loop_getter
-
-pool_loop = _pool_loop_getter()
 from open_navicat.dal.connection_pool import connection_pool
 from open_navicat.i18n import t
+from open_navicat.ui.async_runner import run_sync
 
 
 class UserManagerWidget(QWidget):
@@ -105,7 +103,7 @@ class UserManagerWidget(QWidget):
         engine = self._detect_engine()
         try:
             if engine == "postgresql":
-                result = pool_loop.run_until_complete(
+                result = run_sync(
                     connector.execute(
                         "SELECT rolname, rolsuper, rolcreatedb, rolcanlogin FROM pg_roles ORDER BY rolname"
                     )
@@ -124,7 +122,7 @@ class UserManagerWidget(QWidget):
                         privs.append("LOGIN")
                     self._table.setItem(i, 2, QTableWidgetItem(",".join(privs)))
             else:
-                result = pool_loop.run_until_complete(
+                result = run_sync(
                     connector.execute("SELECT User, Host, plugin FROM mysql.user ORDER BY User")
                 )
                 rows = result.rows if result and result.rows else []
@@ -169,11 +167,11 @@ class UserManagerWidget(QWidget):
             return
         try:
             if engine == "postgresql":
-                pool_loop.run_until_complete(
+                run_sync(
                     connector.execute(f"CREATE ROLE \"{user}\" WITH LOGIN PASSWORD '{pwd}'")
                 )
             else:
-                pool_loop.run_until_complete(
+                run_sync(
                     connector.execute(f"CREATE USER '{user}'@'{host}' IDENTIFIED BY '{pwd}'")
                 )
             QMessageBox.information(
@@ -205,9 +203,9 @@ class UserManagerWidget(QWidget):
         engine = self._detect_engine()
         try:
             if engine == "postgresql":
-                pool_loop.run_until_complete(connector.execute(f'DROP ROLE "{user}"'))
+                run_sync(connector.execute(f'DROP ROLE "{user}"'))
             else:
-                pool_loop.run_until_complete(connector.execute(f"DROP USER '{user}'@'{host}'"))
+                run_sync(connector.execute(f"DROP USER '{user}'@'{host}'"))
             self._load_users()
         except Exception as e:
             QMessageBox.warning(self, t("common.failed"), str(e))
@@ -253,13 +251,13 @@ class UserManagerWidget(QWidget):
             if engine == "postgresql":
                 # PostgreSQL: GRANT role TO user
                 priv_str = ", ".join(selected)
-                pool_loop.run_until_complete(connector.execute(f'GRANT {priv_str} TO "{user}"'))
+                run_sync(connector.execute(f'GRANT {priv_str} TO "{user}"'))
             else:
                 priv_str = ", ".join(selected)
-                pool_loop.run_until_complete(
+                run_sync(
                     connector.execute(f"GRANT {priv_str} ON {db_pattern} TO '{user}'@'{host}'")
                 )
-                pool_loop.run_until_complete(connector.execute("FLUSH PRIVILEGES"))
+                run_sync(connector.execute("FLUSH PRIVILEGES"))
             QMessageBox.information(
                 self, t("common.success"), t("user_manager.msg.privileges_updated")
             )

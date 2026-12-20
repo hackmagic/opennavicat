@@ -1033,18 +1033,16 @@ class SQLEditorWidget(QWidget):
 
     def _load_databases(self) -> None:
         """Populate the database selector dropdown with available databases."""
-        from open_navicat.dal.connection_pool import _get_loop as _pool_loop_getter
-
-        pool_loop = _pool_loop_getter()
         from open_navicat.dal.connection_pool import connection_pool
         from open_navicat.models import DatabaseInfo
+        from open_navicat.ui.async_runner import run_sync
 
         connector = connection_pool.get(self._connection_id)
         if not connector:
             return
 
         try:
-            dbs: list[DatabaseInfo] = pool_loop.run_until_complete(connector.list_databases())
+            dbs: list[DatabaseInfo] = run_sync(connector.list_databases())
             self._db_combo.clear()
             self._db_combo.addItem("(select database)", "")
             for db in dbs:
@@ -1062,9 +1060,8 @@ class SQLEditorWidget(QWidget):
         from PySide6.QtWidgets import QCompleter
 
         from open_navicat.config import config as _cfg
-        from open_navicat.dal.connection_pool import _get_loop as _pool_loop_getter
+        from open_navicat.ui.async_runner import run_sync
 
-        pool_loop = _pool_loop_getter()
 
         if not _cfg.get("code_completion.enabled", True):
             return
@@ -1163,13 +1160,13 @@ class SQLEditorWidget(QWidget):
         # Add table names and column names from connected databases
         for db in dbs:
             try:
-                tables = pool_loop.run_until_complete(connector.list_tables(db.name))
+                tables = run_sync(connector.list_tables(db.name))
                 for t in tables:
                     words.append(f"`{db.name}`.`{t}`")
                     words.append(t)
                     # Fetch column names for this table
                     try:
-                        info = pool_loop.run_until_complete(connector.get_table_info(db.name, t))
+                        info = run_sync(connector.get_table_info(db.name, t))
                         for col in info.columns:
                             words.append(col.name)
                             words.append(f"`{t}`.`{col.name}`")

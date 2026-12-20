@@ -11,6 +11,8 @@ from typing import Any, Callable
 
 logger = logging.getLogger("opennavicat.ai")
 
+from open_navicat.errors import AIError, AITransientError
+from open_navicat.flags import AI_DEBUG
 from open_navicat.models.table_schema import TableInfo
 
 #: Request timeout (seconds) applied to every LLM backend.  The OpenAI SDK
@@ -19,8 +21,9 @@ from open_navicat.models.table_schema import TableInfo
 _LLM_TIMEOUT_S = 120
 
 #: Environment variable that turns on the prompt dump (documented in
-#: AGENTS.md and docs/DEVELOPMENT.md).
-_DEBUG_ENV = "OPENNAVICAT_AI_DEBUG"
+#: AGENTS.md and docs/DEVELOPMENT.md).  Defined in :mod:`open_navicat.flags`
+#: so the name exists exactly once.
+_DEBUG_ENV = AI_DEBUG
 
 #: Upper bound for the dumped prompt: a schema dump can be huge and the
 #: point of the switch is to eyeball the request, not to archive it.
@@ -29,7 +32,9 @@ _DEBUG_PROMPT_LIMIT = 4000
 
 def _debug_enabled() -> bool:
     """True when ``OPENNAVICAT_AI_DEBUG`` asks for the prompt dump."""
-    return os.environ.get(_DEBUG_ENV, "").strip().lower() in ("1", "true", "yes", "on")
+    from open_navicat.flags import ai_debug_enabled
+
+    return ai_debug_enabled()
 
 
 def _log_debug_prompt(text: str) -> None:
@@ -43,14 +48,6 @@ def _log_debug_prompt(text: str) -> None:
     logger.info("LLM prompt:\n%s", text)
     if not logging.getLogger().handlers:
         print(f"[AI DEBUG] LLM prompt:\n{text}", file=sys.stderr)
-
-
-class AIError(Exception):
-    """Raised on non-transient AI API errors (auth, model not found, etc)."""
-
-
-class AITransientError(Exception):
-    """Raised on transient failures that may succeed on retry (timeout, rate limit)."""
 
 
 class AIService:
@@ -73,6 +70,10 @@ class AIService:
         self._schema_embedding_conn: tuple[str, str] | None = (
             None  # (connection_id, database) cache key
         )
+        #: Recoverable run/chat journal; opened lazily so importing this module
+        #: (which builds the singleton) touches no files.
+        self._events: Any = None
+        self._events_opened = False
 
     def update_config(self, cfg: dict, persist: bool = True) -> None:
         """Update AI configuration at runtime from a config dict.
@@ -137,84 +138,11 @@ class AIService:
     # ── Function definition templates ──────────────────────────────────
 
     def _agent_tools(self) -> list[dict]:
-        """Return tool definitions for the AI agent."""
-        return [
-            {
-                "type": "function",
-                "function": {
-                    "name": "search_schema",
-                    "description": "Get the schema (columns, types, indexes) of a table",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {"table": {"type": "string", "description": "Table name"}},
-                        "required": ["table"],
-                    },
-                },
-            },
-            {
-                "type": "function",
-                "function": {
-                    "name": "list_tables",
-                    "description": "List all tables in the current database",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {},
-                    },
-                },
-            },
-            {
-                "type": "function",
-                "function": {
-                    "name": "execute_sql",
-                    "description": "Execute a SQL query and return results",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {
-                            "sql": {"type": "string", "description": "SQL query to execute"},
-                        },
-                        "required": ["sql"],
-                    },
-                },
-            },
-            {
-                "type": "function",
-                "function": {
-                    "name": "ask_ai",
-                    "description": "Ask a general database knowledge question (syntax, best practices, etc.)",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {
-                            "question": {
-                                "type": "string",
-                                "description": "Question about databases or SQL",
-                            },
-                        },
-                        "required": ["question"],
-                    },
-                },
-            },
-            {
-                "type": "function",
-                "function": {
-                    "name": "generate_report",
-                    "description": "Generate a natural-language report from query results",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {
-                            "data": {
-                                "type": "string",
-                                "description": "Query results as JSON or formatted text",
-                            },
-                            "question": {
-                                "type": "string",
-                                "description": "The original question the data answers",
-                            },
-                        },
-                        "required": ["data", "question"],
-                    },
-                },
-            },
-        ]
+        """Return tool definitions for the AI agent from the shared contract."""
+        from open_navicat.mcp.contract import openai_tools
+        from open_navicat.services.agent_tools import AGENT_TOOLS
+
+        return openai_tools(AGENT_TOOLS)
 
     # ---- core LLM call ----
 
@@ -228,13 +156,18 @@ class AIService:
         messages: list[dict[str, Any]],
         temperature: float = 0.1,
         tools: list[dict] | None = None,
+        *,
+        cancel_token: Any = None,
+        stream: bool = False,
     ) -> tuple[str, list[dict] | None]:
         """Send messages to the configured LLM backend with retry.
 
         Returns (text_content, tool_calls) where tool_calls is a list of
         {"name": ..., "arguments": {...}} dicts, or None if no tools were used.
+        ``cancel_token`` aborts between attempts/chunks, and ``stream=True``
+        asks providers that support it to deliver the answer incrementally.
         """
-        import time
+        from open_navicat.services.ai_llm import RetryPolicy, retry_llm
 
         if _debug_enabled():
             _log_debug_prompt(self._debug_prompt(messages))
@@ -247,253 +180,108 @@ class AIService:
         }
         caller = provider_dispatch.get(self._provider, self._call_openai)
 
-        last_error: Exception | None = None
-        for attempt in range(3):
-            try:
-                return caller(messages, temperature, tools)
-            except AITransientError as e:
-                last_error = e
-                if attempt < 2:
-                    delay = 1.5**attempt
-                    logger.warning(
-                        "Transient AI error (attempt %d/3): %s — retrying in %.1fs",
-                        attempt + 1,
-                        e,
-                        delay,
-                    )
-                    time.sleep(delay)
-                else:
-                    logger.error("AI call failed after 3 attempts: %s", e)
-            except AIError as e:
-                raise e
+        def invoke() -> tuple[str, list[dict] | None]:
+            return caller(
+                messages,
+                temperature,
+                tools,
+                cancel_token=cancel_token,
+                stream=stream,
+            )
 
-        raise AIError(f"AI provider unavailable after 3 retries: {last_error}")
+        return retry_llm(
+            invoke,
+            RetryPolicy(attempts=3, base_delay=1.5),
+            cancel_token=cancel_token,
+            provider=self._provider,
+        )
+
+    # ---- provider adapters ------------------------------------------------
+
+    def _make_adapter(self, provider: str) -> Any:
+        """Build the transport adapter for ``provider`` from current settings."""
+        from open_navicat.services.ai_llm import make_adapter
+
+        api_base = self._api_base
+        model = self._model
+        if provider == "deepseek":
+            # Config defaults name OpenAI's endpoint/model; leaving them in
+            # place would send DeepSeek requests to OpenAI with an OpenAI model
+            # name.  Treat those defaults as "not configured".
+            if api_base == "https://api.openai.com/v1":
+                api_base = ""
+            if model in ("", "gpt-4o-mini"):
+                model = ""
+        return make_adapter(
+            provider,
+            api_key=self._api_key,
+            api_base=api_base,
+            model=model,
+            timeout=_LLM_TIMEOUT_S,
+        )
+
+    def _complete(
+        self,
+        provider: str,
+        messages: list[dict[str, Any]],
+        temperature: float,
+        tools: list[dict] | None,
+        cancel_token: Any,
+        stream: bool,
+    ) -> tuple[str, list[dict] | None]:
+        adapter = self._make_adapter(provider)
+        response = adapter.complete(
+            messages,
+            temperature=temperature,
+            tools=tools,
+            stream=stream,
+            cancel_token=cancel_token,
+        )
+        return response.text, response.tool_calls
 
     def _call_openai(
         self,
         messages: list[dict[str, Any]],
         temperature: float,
         tools: list[dict] | None = None,
+        *,
+        cancel_token: Any = None,
+        stream: bool = False,
     ) -> tuple[str, list[dict] | None]:
-        try:
-            from openai import APIConnectionError, APIError, APITimeoutError, OpenAI, RateLimitError
-
-            client = OpenAI(
-                api_key=self._api_key, base_url=self._api_base or None, timeout=_LLM_TIMEOUT_S
-            )
-            kwargs: dict[str, Any] = {
-                "model": self._model,
-                "messages": messages,
-                "temperature": temperature,
-            }
-            if tools:
-                kwargs["tools"] = tools
-            response = client.chat.completions.create(**kwargs)
-            msg = response.choices[0].message
-            text = msg.content or ""
-            tool_calls = None
-            if msg.tool_calls:
-                tool_calls = [
-                    {
-                        "id": tc.id,
-                        "name": tc.function.name,
-                        "arguments": json.loads(tc.function.arguments or "{}"),
-                    }
-                    for tc in msg.tool_calls
-                ]
-            return text, tool_calls
-        except RateLimitError as e:
-            raise AITransientError(f"Rate limited: {e}") from e
-        except APITimeoutError as e:
-            raise AITransientError(f"Request timed out: {e}") from e
-        except APIConnectionError as e:
-            raise AITransientError(f"Connection failed: {e}") from e
-        except APIError as e:
-            # Only APIStatusError carries ``status_code``; a bare APIError does not.
-            status = getattr(e, "status_code", None)
-            if status and 500 <= status < 600:
-                raise AITransientError(f"Server error ({status}): {e}") from e
-            raise AIError(f"API error ({status}): {e}") from e
-        except Exception as e:
-            logger.error("Unexpected OpenAI error: %s", e, exc_info=True)
-            raise AIError(str(e)) from e
+        return self._complete("openai", messages, temperature, tools, cancel_token, stream)
 
     def _call_deepseek(
         self,
         messages: list[dict[str, Any]],
         temperature: float,
         tools: list[dict] | None = None,
+        *,
+        cancel_token: Any = None,
+        stream: bool = False,
     ) -> tuple[str, list[dict] | None]:
-        try:
-            from openai import APIConnectionError, APIError, APITimeoutError, OpenAI, RateLimitError
-
-            client = OpenAI(
-                api_key=self._api_key or os.environ.get("DEEPSEEK_API_KEY", ""),
-                base_url=self._api_base or "https://api.deepseek.com/v1",
-                timeout=_LLM_TIMEOUT_S,
-            )
-            kwargs: dict[str, Any] = {
-                "model": self._model or "deepseek-chat",
-                "messages": messages,
-                "temperature": temperature,
-            }
-            if tools:
-                kwargs["tools"] = tools
-            response = client.chat.completions.create(**kwargs)
-            msg = response.choices[0].message
-            text = msg.content or ""
-            tool_calls = None
-            if msg.tool_calls:
-                tool_calls = [
-                    {
-                        "id": tc.id,
-                        "name": tc.function.name,
-                        "arguments": json.loads(tc.function.arguments or "{}"),
-                    }
-                    for tc in msg.tool_calls
-                ]
-            return text, tool_calls
-        except RateLimitError as e:
-            raise AITransientError(f"DeepSeek rate limited: {e}") from e
-        except APITimeoutError as e:
-            raise AITransientError(f"DeepSeek request timed out: {e}") from e
-        except APIConnectionError as e:
-            raise AITransientError(f"DeepSeek connection failed: {e}") from e
-        except APIError as e:
-            # Only APIStatusError carries ``status_code``; a bare APIError does not.
-            status = getattr(e, "status_code", None)
-            if status and 500 <= status < 600:
-                raise AITransientError(f"DeepSeek server error ({status})") from e
-            raise AIError(f"DeepSeek API error ({status}): {e}") from e
-        except Exception as e:
-            logger.error("Unexpected DeepSeek error: %s", e, exc_info=True)
-            raise AIError(str(e)) from e
+        return self._complete("deepseek", messages, temperature, tools, cancel_token, stream)
 
     def _call_ollama(
         self,
         messages: list[dict[str, Any]],
         temperature: float,
         tools: list[dict] | None = None,
+        *,
+        cancel_token: Any = None,
+        stream: bool = False,
     ) -> tuple[str, list[dict] | None]:
-        try:
-            import httpx
-
-            base = self._api_base or "http://localhost:11434"
-            model = self._model or "llama3"
-            payload = {
-                "model": model,
-                "messages": messages,
-                "stream": False,
-                "options": {"temperature": temperature},
-            }
-            if tools:
-                payload["tools"] = tools
-            response = httpx.post(
-                f"{base}/api/chat",
-                json=payload,
-                timeout=_LLM_TIMEOUT_S,
-            )
-            response.raise_for_status()
-            data = response.json()
-            msg = data.get("message", {})
-            text = msg.get("content", "")
-            tool_calls = None
-            raw_tools = msg.get("tool_calls")
-            if raw_tools:
-                tool_calls = []
-                for tc in raw_tools:
-                    fn = tc.get("function", {})
-                    args = fn.get("arguments", {})
-                    if isinstance(args, str):
-                        try:
-                            args = json.loads(args)
-                        except json.JSONDecodeError:
-                            args = {}
-                    tool_calls.append(
-                        {
-                            "id": tc.get("id", ""),
-                            "name": fn.get("name", ""),
-                            "arguments": args,
-                        }
-                    )
-            return text, tool_calls
-        except httpx.TimeoutException as e:
-            raise AITransientError(f"Ollama request timed out: {e}") from e
-        except httpx.HTTPStatusError as e:
-            if e.response.status_code == 429:
-                raise AITransientError("Ollama rate limited") from e
-            raise AIError(
-                f"Ollama error ({e.response.status_code}): {e.response.text[:200]}"
-            ) from e
-        except httpx.ConnectError as e:
-            raise AITransientError(f"Ollama connection refused (is ollama running?): {e}") from e
-        except Exception as e:
-            logger.error("Unexpected Ollama error: %s", e, exc_info=True)
-            raise AIError(str(e)) from e
+        return self._complete("ollama", messages, temperature, tools, cancel_token, stream)
 
     def _call_custom(
         self,
         messages: list[dict[str, Any]],
         temperature: float,
         tools: list[dict] | None = None,
+        *,
+        cancel_token: Any = None,
+        stream: bool = False,
     ) -> tuple[str, list[dict] | None]:
-        """Custom OpenAI-compatible API."""
-        try:
-            import httpx
-
-            headers = {"Content-Type": "application/json"}
-            if self._api_key:
-                headers["Authorization"] = f"Bearer {self._api_key}"
-            payload: dict[str, Any] = {
-                "model": self._model,
-                "messages": messages,
-                "temperature": temperature,
-            }
-            if tools:
-                payload["tools"] = tools
-            response = httpx.post(
-                self._api_base or "http://localhost:8000/v1/chat/completions",
-                json=payload,
-                headers=headers,
-                timeout=_LLM_TIMEOUT_S,
-            )
-            response.raise_for_status()
-            data = response.json()
-            msg = data.get("choices", [{}])[0].get("message", {})
-            text = msg.get("content", "")
-            tool_calls = None
-            raw_tools = msg.get("tool_calls")
-            if raw_tools:
-                tool_calls = []
-                for tc in raw_tools:
-                    fn = tc.get("function", {})
-                    args = fn.get("arguments", {})
-                    if isinstance(args, str):
-                        try:
-                            args = json.loads(args)
-                        except json.JSONDecodeError:
-                            args = {}
-                    tool_calls.append(
-                        {
-                            "id": tc.get("id", ""),
-                            "name": fn.get("name", ""),
-                            "arguments": args,
-                        }
-                    )
-            return text, tool_calls
-        except httpx.TimeoutException as e:
-            raise AITransientError(f"Custom API request timed out: {e}") from e
-        except httpx.HTTPStatusError as e:
-            if e.response.status_code == 429:
-                raise AITransientError("Custom API rate limited") from e
-            raise AIError(
-                f"Custom API error ({e.response.status_code}): {e.response.text[:200]}"
-            ) from e
-        except httpx.ConnectError as e:
-            raise AITransientError(f"Custom API connection refused: {e}") from e
-        except Exception as e:
-            logger.error("Unexpected Custom API error: %s", e, exc_info=True)
-            raise AIError(str(e)) from e
+        return self._complete("custom", messages, temperature, tools, cancel_token, stream)
 
     # ---- AI features ----
 
@@ -876,6 +664,7 @@ class AIService:
         answer: str = ""
         steps: list["AIService.AgentStep"] = field(default_factory=list)
         sql: str = ""
+        run_id: str = ""
 
     def _debug_prompt(self, messages: list[dict[str, Any]]) -> str:
         """Render the outgoing prompt for the debug log, without secrets.
@@ -908,6 +697,24 @@ class AIService:
 
         return requires_confirmation(sql)
 
+    def _event_store(self) -> Any:
+        """The lazily-opened AI journal, or ``None`` when it is unavailable."""
+        if not self._events_opened:
+            self._events_opened = True
+            try:
+                from open_navicat.services.ai_events import AgentEventStore
+
+                store = AgentEventStore()
+                try:
+                    store.recover_interrupted()
+                except Exception:
+                    logger.warning("could not recover interrupted AI runs", exc_info=True)
+                self._events = store
+            except Exception:
+                logger.warning("AI event journal unavailable", exc_info=True)
+                self._events = None
+        return self._events
+
     def agent(
         self,
         request: str,
@@ -915,16 +722,47 @@ class AIService:
         database: str = "",
         max_steps: int = 5,
         confirm_callback: Callable[[str], bool] | None = None,
+        cancel_token: Any = None,
     ) -> AgentResult:
         """Function Calling agent that reasons, calls tools, and answers.
 
         Uses native tool/function calling via the LLM API (OpenAI-compatible).
         Falls back to text-based ReAct if the response doesn't contain tool_calls.
+
+        Every SQL statement the agent runs goes through the same gated MCP tool
+        layer as an external MCP client (policy, approval, audit); the agent
+        never reaches the query engine directly.  Runs are journaled to the AI
+        event store so an interrupted conversation can be inspected or resumed.
         """
+        from open_navicat.services.ai_events import (
+            STATUS_CANCELLED,
+            STATUS_COMPLETED,
+            STATUS_FAILED,
+        )
+        from open_navicat.services.ai_llm import AICancelledError
         from open_navicat.services.metadata_service import metadata_service
-        from open_navicat.services.query_engine import query_engine
 
         result = self.AgentResult()
+        events = self._event_store()
+        run_id = ""
+        if events is not None:
+            try:
+                run_id = events.create_run(
+                    request, connection_id=connection_id, database=database
+                )
+                result.run_id = run_id
+            except Exception:
+                logger.warning("could not journal agent run", exc_info=True)
+                events = None
+
+        def record(kind: str, payload: dict[str, Any]) -> None:
+            if events is None or not run_id:
+                return
+            try:
+                events.append_event(run_id, kind, payload)
+            except Exception:
+                logger.warning("could not journal agent event %s", kind, exc_info=True)
+
         context_parts: list[str] = []
 
         if connection_id and database:
@@ -950,191 +788,277 @@ class AIService:
 
         tools = self._agent_tools()
 
-        for step_i in range(max_steps):
-            text, tool_calls = self._call_llm(history, temperature=0.1, tools=tools)
-            step = self.AgentStep()
+        try:
+            for step_i in range(max_steps):
+                if cancel_token is not None:
+                    text, tool_calls = self._call_llm(
+                        history, temperature=0.1, tools=tools, cancel_token=cancel_token
+                    )
+                else:
+                    text, tool_calls = self._call_llm(history, temperature=0.1, tools=tools)
+                step = self.AgentStep()
 
-            if not text and not tool_calls:
-                break
-
-            if tool_calls:
-                # The API requires the assistant turn that asked for the tools to be
-                # replayed with its ``tool_calls``, and every result to carry the
-                # matching ``tool_call_id``.  Without both, the next request is
-                # rejected with a 400 and the agent dies after its first tool call.
-                history.append(
-                    {
-                        "role": "assistant",
-                        "content": text or None,
-                        "tool_calls": [
-                            {
-                                "id": tc.get("id") or f"call_{step_i}_{i}",
-                                "type": "function",
-                                "function": {
-                                    "name": tc.get("name", ""),
-                                    "arguments": json.dumps(
-                                        tc.get("arguments", {}), ensure_ascii=False
-                                    ),
-                                },
-                            }
-                            for i, tc in enumerate(tool_calls)
-                        ],
-                    }
-                )
-            elif text:
-                # Handle text response (could be final answer or text-based ReAct fallback)
-                history.append({"role": "assistant", "content": text})
-                # Check if it looks like a final answer (no action JSON)
-                if not text.strip().startswith("{"):
-                    result.answer = text
-                    step.action = "answer"
-                    step.observation = text
-                    result.steps.append(step)
+                if not text and not tool_calls:
                     break
 
-            # Handle tool calls
-            if tool_calls:
-                for call_index, tc in enumerate(tool_calls):
-                    call_id = tc.get("id") or f"call_{step_i}_{call_index}"
-                    fn_name = tc.get("name", "")
-                    fn_args = tc.get("arguments", {})
-                    step = self.AgentStep()
-                    step.action = fn_name
-                    step.action_input = json.dumps(fn_args, ensure_ascii=False)
-
-                    if fn_name == "search_schema":
-                        tbl = fn_args.get("table", "")
-                        if connection_id and database and tbl:
-                            info = metadata_service.get_table_info(connection_id, database, tbl)
-                            if info:
-                                cols = ", ".join(f"{c.name} ({c.data_type})" for c in info.columns)
-                                step.observation = f"Table {tbl}: columns=[{cols}]"
-                            else:
-                                step.observation = f"Table '{tbl}' not found"
-                        else:
-                            step.observation = "No connection or table name provided"
-
-                    elif fn_name == "list_tables":
-                        if connection_id and database:
-                            from open_navicat.dal.connection_pool import _get_loop, connection_pool
-
-                            conn = connection_pool.get(connection_id)
-                            if conn:
-                                tables = _get_loop().run_until_complete(conn.list_tables(database))
-                                names = [getattr(t, "name", t) for t in tables]
-                                step.observation = f"Tables: {', '.join(names)}"
-                            else:
-                                step.observation = "No connection available"
-                        else:
-                            step.observation = "No connection or database specified"
-
-                    elif fn_name == "execute_sql":
-                        sql = fn_args.get("sql", "")
-                        if connection_id:
-                            if self._needs_confirmation(sql):
-                                # Fail closed: no callback means no confirmation.
-                                confirmed = False
-                                if confirm_callback:
-                                    confirmed = bool(confirm_callback(sql))
-                                if not confirmed:
-                                    step.observation = (
-                                        "Execution cancelled by user"
-                                        if confirm_callback
-                                        else "Execution denied: confirmation callback is required"
-                                    )
-                                    history.append(
-                                        {
-                                            "role": "tool",
-                                            "tool_call_id": call_id,
-                                            "content": step.observation,
-                                        }
-                                    )
-                                    result.steps.append(step)
-                                    continue
-                            try:
-                                qr = query_engine.execute(connection_id, sql)
-                                if qr.rows:
-                                    from open_navicat.utils.data_masker import mask_row
-
-                                    col_names = [c.name for c in (qr.columns or [])]
-                                    masked = [mask_row(r, col_names) for r in qr.rows[:10]]
-                                    rows_str = json.dumps(masked, default=str, ensure_ascii=False)
-                                    step.observation = f"Result ({len(qr.rows)} rows): {rows_str}"
-                                else:
-                                    step.observation = f"Query OK, {qr.row_count} rows affected"
-                                result.sql = sql
-                            except Exception as e:
-                                step.observation = f"Error: {e}"
-                        else:
-                            step.observation = "No active connection"
-
-                    elif fn_name == "ask_ai":
-                        question = fn_args.get("question", "")
-                        step.observation = self.ask(question)
-
-                    elif fn_name == "generate_report":
-                        data = fn_args.get("data", "")
-                        question = fn_args.get("question", "")
-                        prompt = (
-                            f"Based on this question: {question}\n\n"
-                            f"And the following query results:\n{data}\n\n"
-                            "Generate a concise natural-language report that answers "
-                            "the question. Include key numbers and findings."
-                        )
-                        step.observation = self._call_llm_text(
-                            [
-                                {
-                                    "role": "system",
-                                    "content": "You are a data analyst. Generate clear reports from data.",
-                                },
-                                {"role": "user", "content": prompt},
-                            ],
-                            temperature=0.1,
-                        )
-
-                    else:
-                        step.observation = f"Unknown function: {fn_name}"
-
-                    result.steps.append(step)
+                if tool_calls:
+                    # The API requires the assistant turn that asked for the tools to be
+                    # replayed with its ``tool_calls``, and every result to carry the
+                    # matching ``tool_call_id``.  Without both, the next request is
+                    # rejected with a 400 and the agent dies after its first tool call.
                     history.append(
                         {
-                            "role": "tool",
-                            "tool_call_id": call_id,
-                            "content": step.observation,
+                            "role": "assistant",
+                            "content": text or None,
+                            "tool_calls": [
+                                {
+                                    "id": tc.get("id") or f"call_{step_i}_{i}",
+                                    "type": "function",
+                                    "function": {
+                                        "name": tc.get("name", ""),
+                                        "arguments": json.dumps(
+                                            tc.get("arguments", {}), ensure_ascii=False
+                                        ),
+                                    },
+                                }
+                                for i, tc in enumerate(tool_calls)
+                            ],
                         }
                     )
+                    record(
+                        "tool_call",
+                        {
+                            "step": step_i,
+                            "calls": [
+                                {
+                                    "id": tc.get("id") or f"call_{step_i}_{i}",
+                                    "name": tc.get("name", ""),
+                                    "arguments": tc.get("arguments", {}),
+                                }
+                                for i, tc in enumerate(tool_calls)
+                            ],
+                        },
+                    )
+                elif text:
+                    # Handle text response (could be final answer or text-based ReAct fallback)
+                    history.append({"role": "assistant", "content": text})
+                    # Check if it looks like a final answer (no action JSON)
+                    if not text.strip().startswith("{"):
+                        result.answer = text
+                        step.action = "answer"
+                        step.observation = text
+                        result.steps.append(step)
+                        record("answer", {"text": text})
+                        break
 
-            # No tool_calls and no text → done
-            if not tool_calls and text:
-                break
+                # Handle tool calls
+                if tool_calls:
+                    for call_index, tc in enumerate(tool_calls):
+                        call_id = tc.get("id") or f"call_{step_i}_{call_index}"
+                        fn_name = tc.get("name", "")
+                        fn_args = tc.get("arguments", {})
+                        step = self.AgentStep()
+                        step.action = fn_name
+                        step.action_input = json.dumps(fn_args, ensure_ascii=False)
+
+                        if fn_name == "search_schema":
+                            tbl = fn_args.get("table", "")
+                            if connection_id and database and tbl:
+                                info = metadata_service.get_table_info(
+                                    connection_id, database, tbl
+                                )
+                                if info:
+                                    cols = ", ".join(
+                                        f"{c.name} ({c.data_type})" for c in info.columns
+                                    )
+                                    step.observation = f"Table {tbl}: columns=[{cols}]"
+                                else:
+                                    step.observation = f"Table '{tbl}' not found"
+                            else:
+                                step.observation = "No connection or table name provided"
+
+                        elif fn_name == "list_tables":
+                            if connection_id and database:
+                                from open_navicat.dal.connection_pool import (
+                                    _get_loop,
+                                    connection_pool,
+                                )
+
+                                conn = connection_pool.get(connection_id)
+                                if conn:
+                                    tables = _get_loop().run_until_complete(
+                                        conn.list_tables(database)
+                                    )
+                                    names = [getattr(t, "name", t) for t in tables]
+                                    step.observation = f"Tables: {', '.join(names)}"
+                                else:
+                                    step.observation = "No connection available"
+                            else:
+                                step.observation = "No connection or database specified"
+
+                        elif fn_name == "execute_sql":
+                            sql = fn_args.get("sql", "")
+                            approval_id = str(fn_args.get("approval_id", "") or "")
+                            if connection_id:
+                                needs_confirm = self._needs_confirmation(sql)
+                                confirmed = True
+                                if needs_confirm:
+                                    # Fail closed: no callback means no confirmation.
+                                    confirmed = False
+                                    if confirm_callback:
+                                        confirmed = bool(confirm_callback(sql))
+                                    if not confirmed:
+                                        step.observation = (
+                                            "Execution cancelled by user"
+                                            if confirm_callback
+                                            else "Execution denied: confirmation callback is required"
+                                        )
+                                if confirmed:
+                                    from open_navicat.mcp import tools as mcp_tools
+
+                                    payload = mcp_tools.execute_query(
+                                        sql,
+                                        connection_id=connection_id,
+                                        tier="full" if needs_confirm else "",
+                                        approval_id=approval_id,
+                                    )
+                                    if payload.get("ok"):
+                                        rows = payload.get("rows") or []
+                                        if rows:
+                                            rows_str = json.dumps(
+                                                rows[:10], default=str, ensure_ascii=False
+                                            )
+                                            step.observation = (
+                                                f"Result ({payload.get('rowCount', len(rows))} "
+                                                f"rows): {rows_str}"
+                                            )
+                                        else:
+                                            step.observation = (
+                                                f"Query OK, {payload.get('affectedRows', 0)} "
+                                                "rows affected"
+                                            )
+                                        result.sql = sql
+                                    else:
+                                        err = payload.get("error") or {}
+                                        detail = (
+                                            err.get("detail") or err.get("message") or str(err)
+                                        )
+                                        step.observation = f"Error: {detail}"
+                                        if payload.get("approval"):
+                                            step.observation += (
+                                                " — ask a human to approve this request, then "
+                                                "retry with approval_id"
+                                            )
+                            else:
+                                step.observation = "No active connection"
+
+                        elif fn_name == "ask_ai":
+                            question = fn_args.get("question", "")
+                            step.observation = self.ask(question)
+
+                        elif fn_name == "generate_report":
+                            data = fn_args.get("data", "")
+                            question = fn_args.get("question", "")
+                            prompt = (
+                                f"Based on this question: {question}\n\n"
+                                f"And the following query results:\n{data}\n\n"
+                                "Generate a concise natural-language report that answers "
+                                "the question. Include key numbers and findings."
+                            )
+                            step.observation = self._call_llm_text(
+                                [
+                                    {
+                                        "role": "system",
+                                        "content": "You are a data analyst. Generate clear reports from data.",
+                                    },
+                                    {"role": "user", "content": prompt},
+                                ],
+                                temperature=0.1,
+                            )
+
+                        else:
+                            step.observation = f"Unknown function: {fn_name}"
+
+                        result.steps.append(step)
+                        record(
+                            "tool_result",
+                            {
+                                "tool": fn_name,
+                                "callId": call_id,
+                                "observation": str(step.observation)[:4000],
+                            },
+                        )
+                        history.append(
+                            {
+                                "role": "tool",
+                                "tool_call_id": call_id,
+                                "content": step.observation,
+                            }
+                        )
+
+                # No tool_calls and no text → done
+                if not tool_calls and text:
+                    break
+        except AICancelledError:
+            if events is not None and run_id:
+                try:
+                    events.finish_run(
+                        run_id,
+                        status=STATUS_CANCELLED,
+                        answer=result.answer,
+                        error="cancelled",
+                    )
+                except Exception:
+                    logger.warning("could not journal cancelled run", exc_info=True)
+            raise
+        except Exception as exc:
+            if events is not None and run_id:
+                try:
+                    events.finish_run(
+                        run_id,
+                        status=STATUS_FAILED,
+                        answer=result.answer,
+                        error=str(exc),
+                    )
+                except Exception:
+                    logger.warning("could not journal failed run", exc_info=True)
+            raise
 
         if not result.answer and result.steps:
             result.answer = result.steps[-1].observation
+
+        if events is not None and run_id:
+            try:
+                events.finish_run(
+                    run_id, status=STATUS_COMPLETED, answer=result.answer
+                )
+            except Exception:
+                logger.warning("could not journal finished run", exc_info=True)
 
         return result
 
     # ---- Chat history persistence ----
 
     def save_chat_history(self, session_id: str = "default") -> None:
-        """Persist chat history to local SQLite config."""
-        from open_navicat.dal.local_config import local_db
-
-        local_db.set_setting(f"ai_chat_history_{session_id}", self._chat_history)
+        """Persist chat history to the AI journal database."""
+        store = self._event_store()
+        if store is not None:
+            store.save_chat(session_id, self._chat_history)
 
     def load_chat_history(self, session_id: str = "default") -> None:
-        """Load chat history from local SQLite config."""
-        from open_navicat.dal.local_config import local_db
-
-        history = local_db.get_setting(f"ai_chat_history_{session_id}", [])
-        if history:
-            self._chat_history = history
+        """Load chat history from the AI journal database."""
+        store = self._event_store()
+        if store is not None:
+            history = store.load_chat(session_id)
+            if history:
+                self._chat_history = history
 
     def clear_chat_history(self, session_id: str = "default") -> None:
         """Clear persisted chat history."""
-        from open_navicat.dal.local_config import local_db
-
         self._chat_history = []
-        local_db.set_setting(f"ai_chat_history_{session_id}", [])
+        store = self._event_store()
+        if store is not None:
+            store.clear_chat(session_id)
 
 
 # Module-level singleton

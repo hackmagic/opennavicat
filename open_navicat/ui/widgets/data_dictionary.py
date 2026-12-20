@@ -19,11 +19,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from open_navicat.dal.connection_pool import _get_loop as _pool_loop_getter
-
-pool_loop = _pool_loop_getter()
 from open_navicat.dal.connection_pool import connection_pool
 from open_navicat.i18n import t
+from open_navicat.ui.async_runner import run_sync
 
 _log = logging.getLogger(__name__)
 
@@ -123,7 +121,7 @@ class DataDictionaryWidget(QWidget):
         if not connector:
             return
         try:
-            tables = pool_loop.run_until_complete(connector.list_tables_with_info(self._database))
+            tables = run_sync(connector.list_tables_with_info(self._database))
             self._tables = tables
             self._table_list.setRowCount(len(tables))
             for i, info in enumerate(tables):
@@ -145,7 +143,7 @@ class DataDictionaryWidget(QWidget):
         if not connector:
             return
         try:
-            info = pool_loop.run_until_complete(
+            info = run_sync(
                 connector.get_table_info(self._database, table_name)
             )
             # Fill columns
@@ -216,7 +214,7 @@ class DataDictionaryWidget(QWidget):
 
             try:
                 connector = connection_pool.get(self._connection_id)
-                table_info = pool_loop.run_until_complete(
+                table_info = run_sync(
                     connector.get_table_info(self._database, info["name"])
                 )
                 for col in table_info.columns:
@@ -275,7 +273,7 @@ class DataDictionaryWidget(QWidget):
             html_lines.append(f"<table><tr><th>{ths}</th></tr>")
             try:
                 connector = connection_pool.get(self._connection_id)
-                table_info = pool_loop.run_until_complete(
+                table_info = run_sync(
                     connector.get_table_info(self._database, info["name"])
                 )
                 for col in table_info.columns:

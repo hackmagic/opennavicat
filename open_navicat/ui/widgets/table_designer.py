@@ -511,9 +511,8 @@ class TableDesignerWidget(QWidget):
 
     def _save(self) -> None:
         """Execute ALTER TABLE to save changes to the database."""
-        from open_navicat.dal.connection_pool import _get_loop as _pool_loop_getter
+        from open_navicat.ui.async_runner import run_sync
 
-        pool_loop = _pool_loop_getter()
         connector = connection_pool.get(self._connection_id)
         if not connector:
             QMessageBox.warning(
@@ -533,7 +532,7 @@ class TableDesignerWidget(QWidget):
                 # Generate ALTER TABLE from diff
                 sql = generate_alter_table(old_info, new_info)
                 if sql:
-                    result = pool_loop.run_until_complete(connector.execute(sql))
+                    result = run_sync(connector.execute(sql))
                     if result.success:
                         QMessageBox.information(
                             self,
@@ -553,7 +552,7 @@ class TableDesignerWidget(QWidget):
             else:
                 # New table - CREATE
                 sql = generate_create_table(new_info)
-                result = pool_loop.run_until_complete(connector.execute(sql))
+                result = run_sync(connector.execute(sql))
                 if result.success:
                     QMessageBox.information(
                         self,

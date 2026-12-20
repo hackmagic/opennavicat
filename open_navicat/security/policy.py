@@ -253,6 +253,9 @@ _KEY_ALIASES: dict[str, str] = {
     "mask_results": "mask_results",
     "approvalttlseconds": "approval_ttl_s",
     "approval_ttl_seconds": "approval_ttl_s",
+    # Presentation metadata: ``Policy.to_dict()`` includes it so ``policy show
+    # --json`` is self-describing; feeding that output back in is ignored.
+    "source": "source",
 }
 
 
@@ -276,6 +279,8 @@ def parse_policy(raw: Mapping[str, Any], *, source: str = "policy document") -> 
             raise PolicyConfigError(f"{source}: unknown key {key!r}; allowed keys: {allowed}")
         if canonical in values:
             raise PolicyConfigError(f"{source}: key {key!r} is set twice")
+        if canonical == "source":
+            continue
         values[canonical] = value
 
     version = values.get("version", POLICY_VERSION)

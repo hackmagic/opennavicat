@@ -25,7 +25,9 @@ def mask_row(row: list[Any], columns: list[str]) -> list[Any]:
         try:
             if isinstance(val, str):
                 val = _mask_string(val, col_lower, rules)
-            elif isinstance(val, int):
+            elif isinstance(val, int) and not isinstance(val, bool):
+                # Booleans are ints in Python but not numbers a masker should
+                # rewrite as digits (``True`` became "xxxx" in phone columns).
                 val = _mask_int(val, col_lower)
         except Exception:  # noqa: BLE001 - never let masking drop the row
             pass

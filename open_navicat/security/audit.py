@@ -185,6 +185,47 @@ def _row_to_event(row: Any) -> AuditEvent:
     )
 
 
+#: Schema version stored in ``PRAGMA user_version``.
+SCHEMA_VERSION = 1
+
+
+def _migrate_v1(conn: Any) -> None:
+    """Initial audit table (idempotent: legacy files start at v0)."""
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS audit_events (
+            seq           INTEGER PRIMARY KEY,
+            id            TEXT NOT NULL UNIQUE,
+            ts            REAL NOT NULL,
+            actor         TEXT NOT NULL DEFAULT '',
+            action        TEXT NOT NULL,
+            decision      TEXT NOT NULL DEFAULT '',
+            connection_id TEXT NOT NULL DEFAULT '',
+            engine        TEXT NOT NULL DEFAULT '',
+            database_name TEXT NOT NULL DEFAULT '',
+            sql_text      TEXT NOT NULL DEFAULT '',
+            sql_hash      TEXT NOT NULL DEFAULT '',
+            risk          TEXT NOT NULL DEFAULT '',
+            tier          TEXT NOT NULL DEFAULT '',
+            approval_id   TEXT NOT NULL DEFAULT '',
+            approver      TEXT NOT NULL DEFAULT '',
+            row_count     INTEGER,
+            affected_rows INTEGER,
+            duration_ms   REAL,
+            outcome       TEXT NOT NULL DEFAULT 'ok',
+            error_code    TEXT NOT NULL DEFAULT '',
+            detail        TEXT NOT NULL DEFAULT '',
+            prev_hash     TEXT NOT NULL,
+            hash          TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS audit_action ON audit_events(action, ts)")
+
+
+_MIGRATIONS: dict[int, Any] = {1: _migrate_v1}
+
+
 class AuditLog:
     """Append-only, hash-linked event log."""
 
@@ -196,36 +237,11 @@ class AuditLog:
     ) -> None:
         self._clock = clock
         self._db = SqliteStore(db_path)
-        self._db.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS audit_events (
-                seq           INTEGER PRIMARY KEY,
-                id            TEXT NOT NULL UNIQUE,
-                ts            REAL NOT NULL,
-                actor         TEXT NOT NULL DEFAULT '',
-                action        TEXT NOT NULL,
-                decision      TEXT NOT NULL DEFAULT '',
-                connection_id TEXT NOT NULL DEFAULT '',
-                engine        TEXT NOT NULL DEFAULT '',
-                database_name TEXT NOT NULL DEFAULT '',
-                sql_text      TEXT NOT NULL DEFAULT '',
-                sql_hash      TEXT NOT NULL DEFAULT '',
-                risk          TEXT NOT NULL DEFAULT '',
-                tier          TEXT NOT NULL DEFAULT '',
-                approval_id   TEXT NOT NULL DEFAULT '',
-                approver      TEXT NOT NULL DEFAULT '',
-                row_count     INTEGER,
-                affected_rows INTEGER,
-                duration_ms   REAL,
-                outcome       TEXT NOT NULL DEFAULT 'ok',
-                error_code    TEXT NOT NULL DEFAULT '',
-                detail        TEXT NOT NULL DEFAULT '',
-                prev_hash     TEXT NOT NULL,
-                hash          TEXT NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS audit_action ON audit_events(action, ts);
-            """
-        )
+        self._db.migrate(SCHEMA_VERSION, _MIGRATIONS)
+
+    @property
+    def schema_version(self) -> int:
+        return self._db.user_version()
 
     # ---- writing -----------------------------------------------------------
 

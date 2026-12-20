@@ -61,9 +61,19 @@ def main() -> None:
         print(f"OpenNavicat v{__version__}")
         return
 
-    from open_navicat.cli.app import cli_main
+    from open_navicat.flags import lazy_cli_enabled
 
     try:
+        if lazy_cli_enabled():
+            # Import only the group being run (~0.05 s) instead of the whole
+            # CLI surface (~0.35 s).  Unknown names fall through to the full
+            # app so its error message and root options stay authoritative.
+            from open_navicat.cli.dispatch import run_group
+
+            if run_group(sys.argv[1:]):
+                return
+        from open_navicat.cli.app import cli_main
+
         cli_main()
     finally:
         # Typer raises SystemExit on its own; run cleanup while the main

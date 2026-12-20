@@ -59,6 +59,10 @@ app.add_typer(
 # Also register as top-level aliases for common operations
 app.add_typer(ai_app, name="ask", help="Shortcut: AI ask (see 'ai' subcommand for full features)")
 
+#: Alias name -> canonical group name.  Used by ``scripts/gen_docs.py`` so the
+#: generated command reference counts each real command once.
+ALIASES: dict[str, str] = {"ask": "ai"}
+
 _FUN_FACTS = [
     "The first database management system, IMS, was created by IBM in 1966.",
     "MySQL was named after co-founder Monty Widenius's daughter, My.",

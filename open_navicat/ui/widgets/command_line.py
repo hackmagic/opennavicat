@@ -131,10 +131,9 @@ class CommandLineWidget(QWidget):
             return
 
         try:
-            from open_navicat.dal.connection_pool import _get_loop as _pool_loop_getter
+            from open_navicat.ui.async_runner import run_sync
 
-            pool_loop = _pool_loop_getter()
-            result = pool_loop.run_until_complete(connector.execute(cmd))
+            result = run_sync(connector.execute(cmd))
             if result.success:
                 if result.columns and result.rows:
                     # Format as table

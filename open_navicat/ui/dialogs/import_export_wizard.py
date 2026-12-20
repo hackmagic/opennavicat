@@ -22,8 +22,9 @@ from PySide6.QtWidgets import (
     QWizardPage,
 )
 
-from open_navicat.dal.connection_pool import _get_loop, connection_pool
+from open_navicat.dal.connection_pool import connection_pool
 from open_navicat.i18n import t
+from open_navicat.ui.async_runner import run_sync
 
 
 class FormatPage(QWizardPage):
@@ -122,7 +123,7 @@ class DatabaseTablePage(QWizardPage):
             self._set_error(t("import_export.msg.not_connected"))
             return
         try:
-            rows = _get_loop().run_until_complete(connector.list_databases())
+            rows = run_sync(connector.list_databases())
         except Exception as e:  # noqa: BLE001 - the page reports any failure
             self._set_error(t("import_export.msg.load_databases_failed", error=str(e)))
             return
@@ -191,7 +192,7 @@ class DatabaseTablePage(QWizardPage):
             self._set_error(t("import_export.msg.not_connected"))
             return
         try:
-            rows = _get_loop().run_until_complete(connector.list_tables(database))
+            rows = run_sync(connector.list_tables(database))
         except Exception as e:  # noqa: BLE001 - the page reports any failure
             self._set_error(t("import_export.msg.load_tables_failed", error=str(e)))
             return
@@ -412,7 +413,7 @@ class ImportWizard(QWizard):
             encoding=enc or "utf-8-sig",
         )
         try:
-            result = _get_loop().run_until_complete(
+            result = run_sync(
                 run_migration(connector, database, table, path, options=options)
             )
         except ImportFileError as e:
@@ -518,7 +519,7 @@ class ExportWizard(QWizard):
             """Yield one page at a time; peak memory is a single batch."""
             offset = 0
             while True:
-                result = _get_loop().run_until_complete(
+                result = run_sync(
                     connector.execute(
                         f"SELECT * FROM {ref} " + limit_clause(batch_size, offset, engine)
                     )

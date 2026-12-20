@@ -8,7 +8,7 @@ from rich.markdown import Markdown
 from rich.panel import Panel
 from rich.syntax import Syntax
 
-from open_navicat.services.ai_service import AIError, AITransientError
+from open_navicat.errors import AIError, AITransientError
 from open_navicat.services.connection_manager import connection_manager
 
 ai_app = typer.Typer(name="ai", help="AI-powered database assistant", no_args_is_help=True)

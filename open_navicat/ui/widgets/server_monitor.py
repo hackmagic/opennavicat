@@ -18,11 +18,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from open_navicat.dal.connection_pool import _get_loop as _pool_loop_getter
-
-pool_loop = _pool_loop_getter()
 from open_navicat.dal.connection_pool import connection_pool
 from open_navicat.i18n import t
+from open_navicat.ui.async_runner import run_sync
 
 _log = logging.getLogger(__name__)
 
@@ -125,7 +123,7 @@ class ServerMonitorWidget(QWidget):
             _log.warning("Server monitor refresh failed: %s", e)
 
     def _refresh_mysql(self, connector) -> None:
-        result = pool_loop.run_until_complete(connector.execute("SHOW STATUS"))
+        result = run_sync(connector.execute("SHOW STATUS"))
         if result.rows:
             self._status_table.setRowCount(len(result.rows))
             for i, row in enumerate(result.rows):
@@ -136,7 +134,7 @@ class ServerMonitorWidget(QWidget):
                     QTableWidgetItem(str(row[1]) if len(row) > 1 and row[1] is not None else ""),
                 )
 
-        result = pool_loop.run_until_complete(connector.execute("SHOW PROCESSLIST"))
+        result = run_sync(connector.execute("SHOW PROCESSLIST"))
         if result.rows:
             self._process_table.setRowCount(len(result.rows))
             for i, row in enumerate(result.rows):
@@ -144,7 +142,7 @@ class ServerMonitorWidget(QWidget):
                     val = str(row[j]) if row[j] is not None else ""
                     self._process_table.setItem(i, j, QTableWidgetItem(val))
 
-        result = pool_loop.run_until_complete(connector.execute("SHOW VARIABLES"))
+        result = run_sync(connector.execute("SHOW VARIABLES"))
         if result.rows:
             self._vars_table.setRowCount(len(result.rows))
             for i, row in enumerate(result.rows):
@@ -157,7 +155,7 @@ class ServerMonitorWidget(QWidget):
 
     def _refresh_postgresql(self, connector) -> None:
         # pg_stat_activity for processes
-        result = pool_loop.run_until_complete(
+        result = run_sync(
             connector.execute(
                 "SELECT pid, usename, client_addr, datname, state, "
                 "NOW() - query_start AS duration, query "
@@ -172,7 +170,7 @@ class ServerMonitorWidget(QWidget):
                     self._process_table.setItem(i, j, QTableWidgetItem(val))
 
         # pg_stat_database for status
-        result = pool_loop.run_until_complete(
+        result = run_sync(
             connector.execute(
                 "SELECT datname, numbackends, xact_commit, xact_rollback, "
                 "blks_read, blks_hit, tup_returned, tup_fetched "
@@ -207,7 +205,7 @@ class ServerMonitorWidget(QWidget):
                 )
 
         # pg_settings for variables
-        result = pool_loop.run_until_complete(
+        result = run_sync(
             connector.execute("SELECT name, setting FROM pg_settings ORDER BY name")
         )
         if result.rows:

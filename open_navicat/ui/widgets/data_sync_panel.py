@@ -339,10 +339,8 @@ class DataSyncPanel(QWidget):
         if not tgt_conn:
             return
 
-        from open_navicat.dal.connection_pool import _get_loop as _pool_loop_getter
-
-        pool_loop = _pool_loop_getter()
         from open_navicat.dal.connection_pool import connection_pool
+        from open_navicat.ui.async_runner import run_sync
 
         connector = connection_pool.get(tgt_conn)
         if not connector:
@@ -360,7 +358,7 @@ class DataSyncPanel(QWidget):
             if not stmt:
                 continue
             try:
-                applied = pool_loop.run_until_complete(connector.execute(stmt))
+                applied = run_sync(connector.execute(stmt))
                 # ``execute`` reports failures in the result, it does not raise.
                 if not getattr(applied, "success", True):
                     reason = getattr(applied, "error_message", "") or "unknown error"

@@ -193,6 +193,15 @@ _ESCAPE_HATCH = re.compile(
 
 _OUTFILE = re.compile(r"\binto\s+(outfile|dumpfile)\b", re.IGNORECASE)
 _GLOBAL_MUTATION = re.compile(r"\b(set\s+global|alter\s+system)\b", re.IGNORECASE)
+#: MySQL executes the body of ``/*! ... */`` comments, so a "comment" can be a
+#: second statement the classifier would otherwise strip.
+_EXECUTABLE_COMMENT = re.compile(r"/\*!")
+#: A locking read is syntactically a SELECT but blocks other sessions.
+_LOCKING_READ = re.compile(
+    r"\bfor\s+(?:no\s+key\s+update|key\s+share|update|share)\b"
+    r"|\block\s+in\s+share\s+mode\b",
+    re.IGNORECASE,
+)
 _WHERE = re.compile(r"\bwhere\b", re.IGNORECASE)
 _DML_IN_CTE = re.compile(r"\b(insert|update|delete|merge)\b", re.IGNORECASE)
 #: A statement that really starts a write, so a column merely *named* ``update``
@@ -417,6 +426,9 @@ def classify_statement(sql: str) -> Statement:
     if _GLOBAL_MUTATION.search(probe):
         risk = _escalate(risk, RISK_HIGH)
         reasons.append("statement changes server-wide configuration")
+    if _LOCKING_READ.search(probe):
+        risk = _escalate(risk, RISK_HIGH)
+        reasons.append("locking read blocks other sessions")
 
     return Statement(
         sql=body,
@@ -437,13 +449,27 @@ def analyze(sql: str) -> Analysis:
     """
     body = _strip_comments(sql)
     chunks = [c.strip() for c in sqlparse.split(body) if c and c.strip()]
+    executable_comment = bool(_EXECUTABLE_COMMENT.search(_mask_literals(sql)))
     if not chunks:
         stmt = classify_statement(sql)
-        return Analysis(risk=stmt.risk, statements=(stmt,), reasons=stmt.reasons)
+        stmt_reasons: tuple[str, ...] = (
+            (*stmt.reasons, "executable comment (/*! ... */) runs on MySQL")
+            if executable_comment
+            else stmt.reasons
+        )
+        risk = _escalate(stmt.risk, RISK_HIGH) if executable_comment else stmt.risk
+        return Analysis(risk=risk, statements=(stmt,), reasons=stmt_reasons)
 
     statements = tuple(classify_statement(chunk) for chunk in chunks)
     reasons = list(dict.fromkeys(r for s in statements for r in s.reasons))
     risk = _worst([s.risk for s in statements])
+    if executable_comment:
+        # sqlparse parses `/*! ... */` as a comment; MySQL executes its body.
+        risk = _escalate(risk, RISK_HIGH)
+        reasons.insert(
+            0,
+            "executable comment (/*! ... */) runs on MySQL but is invisible to sqlparse",
+        )
     if len(statements) > 1:
         reasons.insert(
             0,

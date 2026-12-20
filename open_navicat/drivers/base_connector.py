@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 from abc import ABC, abstractmethod
+from typing import Any
 
 from open_navicat.errors import QueryExecutionError
 from open_navicat.models import DatabaseInfo, QueryResult, TableInfo
@@ -48,6 +49,19 @@ class BaseConnector(ABC):
     def last_error(self) -> BaseException | None:
         """Original exception from the most recent failed operation, if any."""
         return self._last_error
+
+    @property
+    def info(self) -> Any:
+        """Connection profile this connector was opened with.
+
+        Every connector keeps its ``ConnectionInfo`` in ``_info``; exposing it
+        here lets the service layer answer "which engine/database is this
+        session on?" without knowing each connector's private attribute names
+        (the MCP gate needs it to pick the right SQL dialect and to check the
+        policy's read-only database list).  ``None`` for a connector that kept
+        no profile.
+        """
+        return getattr(self, "_info", None)
 
     # ---- connection lifecycle ----
 

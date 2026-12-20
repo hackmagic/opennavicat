@@ -46,15 +46,17 @@ PERMISSION_CATALOG: dict[str, str] = {
 #: hook name -> permissions it requires.  The manager consults this before
 #: wiring a hook, so a plugin that declares nothing cannot register a hook
 #: that talks to the database even if it returns one.
+#:
+#: This table is the single list of *implemented* hooks.  Adding one means
+#: three edits -- a default method on :class:`BasePlugin`, an entry in
+#: ``WIRED_HOOKS`` in :mod:`open_navicat.plugin.manager`, and a row here --
+#: and ``tests/unit/test_plugin_hooks_schema.py`` fails until all three (and
+#: the table in ``docs/DEVELOPMENT.md``) agree.  A hook listed here that the
+#: manager never wires would be a promise the host does not keep.
 HOOK_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "get_export_formats": ("filesystem.write",),
     "get_mask_rules": (),
     "get_notification_backends": ("notification.send",),
-    "get_connection_providers": ("database.query",),
-    "get_sql_dialects": ("database.query",),
-    "get_result_actions": ("ui.menu",),
-    "get_settings_pages": ("config.read", "ui.dialog"),
-    "get_commands": ("ui.menu",),
 }
 
 

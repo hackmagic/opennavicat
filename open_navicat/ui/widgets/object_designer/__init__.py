@@ -708,10 +708,8 @@ class _ViewDesignerTab(QWidget):
             QMessageBox.warning(self, t("common.error"), t("object_designer.select_database"))
             return
 
-        from open_navicat.dal.connection_pool import _get_loop as _pool_loop_getter
-
-        pool_loop = _pool_loop_getter()
         from open_navicat.dal.connection_pool import connection_pool
+        from open_navicat.ui.async_runner import run_sync
 
         connector = connection_pool.get(self._connection_id)
         if not connector:
@@ -721,7 +719,7 @@ class _ViewDesignerTab(QWidget):
         # Use database context — prefix tables if not qualified
         qualified_sql = sql
         try:
-            result = pool_loop.run_until_complete(connector.execute(qualified_sql))
+            result = run_sync(connector.execute(qualified_sql))
         except Exception as e:
             QMessageBox.warning(self, t("object_designer.query_failed"), str(e))
             return
@@ -1282,10 +1280,8 @@ class ObjectDesignerWidget(QWidget):
 
     def _execute_ddl(self, ddl: str, dialog: QDialog) -> None:
         """Execute DDL against the connected database."""
-        from open_navicat.dal.connection_pool import _get_loop as _pool_loop_getter
-
-        pool_loop = _pool_loop_getter()
         from open_navicat.dal.connection_pool import connection_pool
+        from open_navicat.ui.async_runner import run_sync
 
         connector = connection_pool.get(self._connection_id)
         if not connector:
@@ -1294,7 +1290,7 @@ class ObjectDesignerWidget(QWidget):
             )
             return
         try:
-            result = pool_loop.run_until_complete(connector.execute(ddl))
+            result = run_sync(connector.execute(ddl))
             if result.success:
                 QMessageBox.information(
                     self, t("object_designer.execute_success"), t("object_designer.ddl_executed")

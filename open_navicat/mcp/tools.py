@@ -37,6 +37,7 @@ from open_navicat.errors import (
     redact,
 )
 from open_navicat.mcp import safety
+from open_navicat.mcp.contract import ToolContract, tool_contracts
 from open_navicat.mcp.runner import service_runner
 from open_navicat.models.query_result import QueryResult
 from open_navicat.security import context as security
@@ -275,7 +276,9 @@ def _engine_of(connection_id: str) -> str:
     connector = _connector_of(connection_id)
     if connector is None:
         return ""
-    info = getattr(connector, "info", None)
+    # ``info`` is the public accessor on BaseConnector; ``_info`` keeps
+    # duck-typed connectors working.
+    info = getattr(connector, "info", None) or getattr(connector, "_info", None)
     return getattr(connector, "engine", "") or getattr(info, "engine", "") or ""
 
 
@@ -287,7 +290,9 @@ def _default_database(connection_id: str) -> str:
     know which database the rows came from.
     """
     connector = _connector_of(connection_id)
-    info = getattr(connector, "info", None) if connector is not None else None
+    info = None
+    if connector is not None:
+        info = getattr(connector, "info", None) or getattr(connector, "_info", None)
     if info is None:
         info = _manager().get_saved(connection_id)
     return getattr(info, "database", "") or ""
@@ -360,6 +365,11 @@ def open_session(connection_id: str = "", dsn: str = "", name: str = "") -> dict
     :func:`list_connections`) or ``dsn`` such as ``mysql://user:pass@host/db``.
     A DSN session is not saved, so a throwaway target cannot end up in the
     user's connection list.
+
+    Args:
+        connection_id: saved connection profile to open.
+        dsn: connection string for a throwaway session (not saved).
+        name: display name for a DSN session.
     """
     if not connection_id and not dsn:
         return failure(ConfigError("open_session needs connection_id or dsn", recoverable=True))
@@ -399,7 +409,11 @@ def open_session(connection_id: str = "", dsn: str = "", name: str = "") -> dict
 
 
 def close_session(connection_id: str) -> dict[str, Any]:
-    """Close a session previously opened."""
+    """Close a session previously opened.
+
+    Args:
+        connection_id: session id returned by :func:`open_session`.
+    """
 
     def call() -> dict[str, Any]:
         database = _default_database(connection_id)
@@ -469,7 +483,11 @@ def session_status() -> dict[str, Any]:
 
 
 def list_databases(connection_id: str = "") -> dict[str, Any]:
-    """List databases (or schemas) available on a session."""
+    """List databases (or schemas) available on a session.
+
+    Args:
+        connection_id: session to inspect; omit when exactly one is open.
+    """
 
     def call() -> dict[str, Any]:
         from open_navicat.services.metadata_service import metadata_service
@@ -494,7 +512,12 @@ def list_databases(connection_id: str = "") -> dict[str, Any]:
 
 
 def list_tables(database: str = "", connection_id: str = "") -> dict[str, Any]:
-    """List tables and views in a database."""
+    """List tables and views in a database.
+
+    Args:
+        database: database (or schema) to list.
+        connection_id: session to inspect; omit when exactly one is open.
+    """
 
     def call() -> dict[str, Any]:
         from open_navicat.services.metadata_service import metadata_service
@@ -528,6 +551,11 @@ def describe_table(table: str, database: str = "", connection_id: str = "") -> d
 
     This is the metadata a model needs to write SQL against a schema it has not
     seen, so it comes back as text it can quote back to the user.
+
+    Args:
+        table: table to describe.
+        database: database holding the table.
+        connection_id: session to inspect; omit when exactly one is open.
     """
 
     def call() -> dict[str, Any]:
@@ -905,6 +933,7 @@ def execute_query(
         approval_id: id of a request a **human** approved with
             ``opennavicat mcp approvals approve``.
         limit: maximum rows returned, capped at 1000 (default: the policy's).
+        timeout: statement timeout in seconds (default: the policy's).
         mask: blank columns that look like personal data (default: the policy's).
 
     There is no database argument: a statement runs in the database its session
@@ -948,6 +977,15 @@ def execute_command(
     Same policy as :func:`execute_query`, but always rated as a command: only a
     known read command passes tier ``read``, so anything else needs an approval
     a human granted rather than running silently.
+
+    Args:
+        command: key-value command such as ``GET user:1``.
+        connection_id: session to route the command to.
+        tier: ``read``, ``safe-write`` or ``full``; capped like ``execute_query``.
+        limit: maximum rows returned, capped at 1000.
+        timeout: command timeout in seconds (default: the policy's).
+        dry_run: report or preview the command without running it.
+        approval_id: id of a request a human approved in the approval queue.
     """
     return _run_gated(
         command,
@@ -986,6 +1024,12 @@ def search_schema(
     ``column``) and, for a column, its type and key flags.  Tables the policy
     denies are omitted before matching, so the result cannot reveal a name the
     caller is not allowed to read.
+
+    Args:
+        query: case-insensitive substring to look for in table/column names.
+        database: database to search.
+        connection_id: session to search; omit when exactly one is open.
+        limit: maximum matches to return (1-100).
     """
 
     def call() -> dict[str, Any]:
@@ -1064,6 +1108,11 @@ def describe_relationships(
     every other table's keys, which is why the scan is capped.  ``truncated``
     says the cap was reached, so a missing relationship is not read as "none
     exists".
+
+    Args:
+        table: table whose foreign keys to inspect.
+        database: database holding the table.
+        connection_id: session to inspect; omit when exactly one is open.
     """
 
     def call() -> dict[str, Any]:
@@ -1168,6 +1217,11 @@ def explain_query(
     Only a statement classified as ``read`` is accepted.  ``EXPLAIN ANALYZE``
     really executes the statement, so allowing a write here would be a way
     around the approval queue — the check happens before the engine sees it.
+
+    Args:
+        sql: read-only statement to explain.
+        connection_id: session to run the plan on.
+        analyze: execute the statement and report real timings.
     """
 
     def call() -> dict[str, Any]:
@@ -1259,6 +1313,9 @@ def server_diagnostics(connection_id: str = "") -> dict[str, Any]:
     Every section runs as its own read-only statement, and one failing section
     (a permission the account does not have, a view absent in this version)
     does not hide the others: the failure is reported next to its name.
+
+    Args:
+        connection_id: session to inspect; omit when exactly one is open.
     """
 
     def call() -> dict[str, Any]:
@@ -1318,8 +1375,14 @@ TOOLS: tuple[Callable[..., dict[str, Any]], ...] = (
     execute_command,
 )
 
+#: The public contract of each tool: name, description, JSON Schema derived
+#: from the signature and docstring.  Documentation generators and drift
+#: checks read this instead of duplicating the signatures by hand.
+CONTRACTS: tuple[ToolContract, ...] = tuple(tool_contracts(TOOLS))
+
 __all__ = [
     "COMMAND_ENGINES",
+    "CONTRACTS",
     "DEFAULT_ROW_LIMIT",
     "DEFAULT_TIMEOUT_S",
     "MAX_ROW_LIMIT",

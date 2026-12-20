@@ -58,6 +58,42 @@ DEFAULT_TTL_S = 900.0
 #: Statement text is a preview for the approver; it is redacted and trimmed.
 MAX_SQL_CHARS = 4000
 
+#: Schema version stored in ``PRAGMA user_version``.
+SCHEMA_VERSION = 1
+
+
+def _migrate_v1(conn: Any) -> None:
+    """Initial approvals table (idempotent: legacy files start at v0)."""
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS approvals (
+            id            TEXT PRIMARY KEY,
+            status        TEXT NOT NULL,
+            created_at    REAL NOT NULL,
+            expires_at    REAL NOT NULL,
+            connection_id TEXT NOT NULL DEFAULT '',
+            engine        TEXT NOT NULL DEFAULT '',
+            database_name TEXT NOT NULL DEFAULT '',
+            sql_text      TEXT NOT NULL DEFAULT '',
+            sql_hash      TEXT NOT NULL,
+            risk          TEXT NOT NULL DEFAULT '',
+            tier          TEXT NOT NULL DEFAULT '',
+            reasons       TEXT NOT NULL DEFAULT '[]',
+            requested_by  TEXT NOT NULL DEFAULT 'mcp',
+            decided_at    REAL,
+            decided_by    TEXT NOT NULL DEFAULT '',
+            note          TEXT NOT NULL DEFAULT '',
+            consumed_at   REAL
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS approvals_status ON approvals(status, created_at)"
+    )
+
+
+_MIGRATIONS: dict[int, Any] = {1: _migrate_v1}
+
 
 def sql_fingerprint(sql: str) -> str:
     """A stable hash of ``sql``, insensitive to whitespace and a trailing ``;``.
@@ -164,31 +200,11 @@ class ApprovalStore:
     ) -> None:
         self._clock = clock
         self._db = SqliteStore(db_path)
-        self._db.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS approvals (
-                id            TEXT PRIMARY KEY,
-                status        TEXT NOT NULL,
-                created_at    REAL NOT NULL,
-                expires_at    REAL NOT NULL,
-                connection_id TEXT NOT NULL DEFAULT '',
-                engine        TEXT NOT NULL DEFAULT '',
-                database_name TEXT NOT NULL DEFAULT '',
-                sql_text      TEXT NOT NULL DEFAULT '',
-                sql_hash      TEXT NOT NULL,
-                risk          TEXT NOT NULL DEFAULT '',
-                tier          TEXT NOT NULL DEFAULT '',
-                reasons       TEXT NOT NULL DEFAULT '[]',
-                requested_by  TEXT NOT NULL DEFAULT 'mcp',
-                decided_at    REAL,
-                decided_by    TEXT NOT NULL DEFAULT '',
-                note          TEXT NOT NULL DEFAULT '',
-                consumed_at   REAL
-            );
-            CREATE INDEX IF NOT EXISTS approvals_status
-                ON approvals(status, created_at);
-            """
-        )
+        self._db.migrate(SCHEMA_VERSION, _MIGRATIONS)
+
+    @property
+    def schema_version(self) -> int:
+        return self._db.user_version()
 
     # ---- internals ---------------------------------------------------------
 

@@ -21,6 +21,8 @@ from open_navicat.errors import PluginManifestError
 
 __all__ = [
     "MANIFEST_NAME",
+    "PLUGIN_API_MAJOR",
+    "PLUGIN_API_VERSION",
     "PLUGIN_ID_RE",
     "SEMVER_RE",
     "PluginManifest",
@@ -31,6 +33,16 @@ __all__ = [
 ]
 
 MANIFEST_NAME = "plugin.json"
+
+#: Host-side plugin API version.  A plugin states which API it was written
+#: against; the host refuses one that targets a different **major** instead of
+#: importing it and failing later at some arbitrary hook.  Bumping the major is
+#: therefore a deliberate breaking change, and it is visible in every manifest.
+PLUGIN_API_VERSION = "1.0"
+PLUGIN_API_MAJOR = 1
+
+#: ``major.minor`` for :data:`PLUGIN_API_VERSION`.
+_PLUGIN_API_RE = re.compile(r"^(\d+)\.(\d+)$")
 
 #: ``reverse-dns`` style id: lowercase dot-separated segments.  Restricting to
 #: this alphabet means an id is always a safe directory name on Windows, macOS
@@ -60,6 +72,7 @@ _KNOWN_FIELDS = frozenset(
         "min_host_version",
         "requires",
         "files",
+        "plugin_api_version",
     }
 )
 
@@ -74,6 +87,10 @@ class PluginManifest:
     description: str = ""
     author: str = ""
     homepage: str = ""
+    #: Plugin API this plugin was written against, e.g. ``"1.0"``.  Defaults to
+    #: the host's version so a manifest written before the field existed keeps
+    #: working; a different major is refused.
+    plugin_api_version: str = PLUGIN_API_VERSION
     #: Dotted module path holding the ``BasePlugin`` subclass, imported after
     #: the package is extracted (e.g. ``"my_plugin.plugin"``).
     entry_point: str = ""
@@ -98,6 +115,17 @@ class PluginManifest:
             )
         if not self.entry_point:
             raise PluginManifestError(f"plugin {self.id} has no entry_point")
+        api = _PLUGIN_API_RE.match(self.plugin_api_version or "")
+        if api is None:
+            raise PluginManifestError(
+                f"invalid plugin_api_version {self.plugin_api_version!r} "
+                "(expected major.minor)"
+            )
+        if int(api.group(1)) != PLUGIN_API_MAJOR:
+            raise PluginManifestError(
+                f"plugin {self.id} targets plugin API {self.plugin_api_version}, "
+                f"but this build speaks {PLUGIN_API_VERSION}"
+            )
 
     # ---- convenience ----
 
@@ -117,6 +145,7 @@ class PluginManifest:
             "id": self.id,
             "version": self.version,
             "entry_point": self.entry_point,
+            "plugin_api_version": self.plugin_api_version,
         }
         for key, value in (
             ("name", self.name),
@@ -203,6 +232,7 @@ def parse_manifest(raw: str | bytes | dict) -> PluginManifest:
         permissions=tuple(permissions),
         min_host_version=str(data.get("min_host_version") or data.get("requires") or ""),
         files=files,
+        plugin_api_version=str(data.get("plugin_api_version") or PLUGIN_API_VERSION),
     )
 
 

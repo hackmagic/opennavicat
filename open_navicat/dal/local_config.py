@@ -10,6 +10,7 @@ from typing import Any
 
 from open_navicat.config import CONNECTION_DB
 from open_navicat.errors import (
+    ConfigError,
     PasswordDecryptionError,
     PasswordEncryptionError,
     PasswordMigrationError,
@@ -115,6 +116,156 @@ class _SerializedConnection:
         return getattr(self._conn, name)
 
 
+#: Schema version stored in ``PRAGMA user_version``.  v1 is the original
+#: bundle of tables; v2 adds the connection columns older builds upgraded with
+#: blind ``ALTER TABLE`` retries plus a lookup index on query history.
+SCHEMA_VERSION = 2
+
+
+def _migrate_v1(conn: Any) -> None:
+    """Original tables, created idempotently for fresh and legacy files."""
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS connections (
+            id          TEXT PRIMARY KEY,
+            name        TEXT NOT NULL,
+            engine      TEXT NOT NULL DEFAULT 'mysql',
+            host        TEXT NOT NULL DEFAULT '127.0.0.1',
+            port        INTEGER NOT NULL DEFAULT 3306,
+            user        TEXT NOT NULL DEFAULT 'root',
+            password    TEXT DEFAULT '',
+            database    TEXT DEFAULT '',
+            charset     TEXT DEFAULT 'utf8mb4',
+            use_ssh     INTEGER DEFAULT 0,
+            ssh_host    TEXT DEFAULT '',
+            ssh_port    INTEGER DEFAULT 22,
+            ssh_user    TEXT DEFAULT '',
+            ssh_password TEXT DEFAULT '',
+            ssh_key_file TEXT DEFAULT '',
+            use_ssl     INTEGER DEFAULT 0,
+            ssl_ca      TEXT DEFAULT '',
+            ssl_cert    TEXT DEFAULT '',
+            ssl_key     TEXT DEFAULT '',
+            created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS settings (
+            key   TEXT PRIMARY KEY,
+            value TEXT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS snippets (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            name        TEXT NOT NULL,
+            sql_text    TEXT NOT NULL,
+            description TEXT DEFAULT '',
+            created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS saved_queries (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            connection_id TEXT NOT NULL,
+            database_name TEXT NOT NULL DEFAULT '',
+            name          TEXT NOT NULL,
+            sql_text      TEXT NOT NULL,
+            description   TEXT DEFAULT '',
+            created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS automation_jobs (
+            id           TEXT PRIMARY KEY,
+            name         TEXT NOT NULL,
+            job_type     TEXT NOT NULL,
+            connection_id TEXT NOT NULL,
+            config       TEXT NOT NULL DEFAULT '{}',
+            cron_expr    TEXT NOT NULL DEFAULT '0 2 * * *',
+            enabled      INTEGER DEFAULT 1,
+            notify_email TEXT DEFAULT '',
+            created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            last_run     TIMESTAMP,
+            last_status  TEXT DEFAULT ''
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS favorites (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            connection_id TEXT NOT NULL,
+            database_name TEXT DEFAULT '',
+            object_type   TEXT NOT NULL DEFAULT 'connection',
+            object_name   TEXT NOT NULL,
+            sort_order    INTEGER DEFAULT 0,
+            created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS query_history (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            connection_id TEXT NOT NULL,
+            database_name TEXT DEFAULT '',
+            sql_text      TEXT NOT NULL,
+            execution_time_ms INTEGER DEFAULT 0,
+            status        TEXT DEFAULT 'success',
+            created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS table_profiles (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            name          TEXT NOT NULL,
+            conn_id       TEXT NOT NULL,
+            database      TEXT NOT NULL,
+            table_name    TEXT NOT NULL,
+            columns       TEXT DEFAULT '[]',
+            sort_col      TEXT DEFAULT '[]',
+            filter_sql    TEXT DEFAULT ''
+        )
+        """
+    )
+
+
+def _migrate_v2(conn: Any) -> None:
+    """Connection columns added after the first release + history index."""
+    for col, ddl in (
+        ("color", "TEXT DEFAULT ''"),
+        ("conn_group", "TEXT DEFAULT ''"),
+        # Without this column every saved connection read back as the
+        # ConnectionInfo default ("mysql"), so postgres/mongo/redis/sqlite
+        # profiles silently turned into MySQL ones after a restart.
+        ("engine", "TEXT NOT NULL DEFAULT 'mysql'"),
+    ):
+        try:
+            conn.execute(f"ALTER TABLE connections ADD COLUMN {col} {ddl}")
+        except sqlite3.OperationalError:
+            pass  # column already present on a legacy file
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_query_history_conn "
+        "ON query_history(connection_id, created_at)"
+    )
+
+
+_MIGRATIONS: dict[int, Any] = {1: _migrate_v1, 2: _migrate_v2}
+
+
 class LocalConfigDB:
     """SQLite-backed persistence for connection profiles and user settings."""
 
@@ -142,118 +293,39 @@ class LocalConfigDB:
     def _init_db(self) -> None:
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
         conn = self._connect()
-        conn.executescript("""
-            CREATE TABLE IF NOT EXISTS connections (
-                id          TEXT PRIMARY KEY,
-                name        TEXT NOT NULL,
-                engine      TEXT NOT NULL DEFAULT 'mysql',
-                host        TEXT NOT NULL DEFAULT '127.0.0.1',
-                port        INTEGER NOT NULL DEFAULT 3306,
-                user        TEXT NOT NULL DEFAULT 'root',
-                password    TEXT DEFAULT '',
-                database    TEXT DEFAULT '',
-                charset     TEXT DEFAULT 'utf8mb4',
-                use_ssh     INTEGER DEFAULT 0,
-                ssh_host    TEXT DEFAULT '',
-                ssh_port    INTEGER DEFAULT 22,
-                ssh_user    TEXT DEFAULT '',
-                ssh_password TEXT DEFAULT '',
-                ssh_key_file TEXT DEFAULT '',
-                use_ssl     INTEGER DEFAULT 0,
-                ssl_ca      TEXT DEFAULT '',
-                ssl_cert    TEXT DEFAULT '',
-                ssl_key     TEXT DEFAULT '',
-                created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            );
-
-            CREATE TABLE IF NOT EXISTS settings (
-                key   TEXT PRIMARY KEY,
-                value TEXT
-            );
-
-            CREATE TABLE IF NOT EXISTS snippets (
-                id          INTEGER PRIMARY KEY AUTOINCREMENT,
-                name        TEXT NOT NULL,
-                sql_text    TEXT NOT NULL,
-                description TEXT DEFAULT '',
-                created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            );
-
-            CREATE TABLE IF NOT EXISTS saved_queries (
-                id            INTEGER PRIMARY KEY AUTOINCREMENT,
-                connection_id TEXT NOT NULL,
-                database_name TEXT NOT NULL DEFAULT '',
-                name          TEXT NOT NULL,
-                sql_text      TEXT NOT NULL,
-                description   TEXT DEFAULT '',
-                created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            );
-
-            CREATE TABLE IF NOT EXISTS automation_jobs (
-                id           TEXT PRIMARY KEY,
-                name         TEXT NOT NULL,
-                job_type     TEXT NOT NULL,
-                connection_id TEXT NOT NULL,
-                config       TEXT NOT NULL DEFAULT '{}',
-                cron_expr    TEXT NOT NULL DEFAULT '0 2 * * *',
-                enabled      INTEGER DEFAULT 1,
-                notify_email TEXT DEFAULT '',
-                created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                last_run     TIMESTAMP,
-                last_status  TEXT DEFAULT ''
-            );
-
-            CREATE TABLE IF NOT EXISTS favorites (
-                id            INTEGER PRIMARY KEY AUTOINCREMENT,
-                connection_id TEXT NOT NULL,
-                database_name TEXT DEFAULT '',
-                object_type   TEXT NOT NULL DEFAULT 'connection',
-                object_name   TEXT NOT NULL,
-                sort_order    INTEGER DEFAULT 0,
-                created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            );
-
-            CREATE TABLE IF NOT EXISTS query_history (
-                id            INTEGER PRIMARY KEY AUTOINCREMENT,
-                connection_id TEXT NOT NULL,
-                database_name TEXT DEFAULT '',
-                sql_text      TEXT NOT NULL,
-                execution_time_ms INTEGER DEFAULT 0,
-                status        TEXT DEFAULT 'success',
-                created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            );
-
-            CREATE TABLE IF NOT EXISTS table_profiles (
-                id            INTEGER PRIMARY KEY AUTOINCREMENT,
-                name          TEXT NOT NULL,
-                conn_id       TEXT NOT NULL,
-                database      TEXT NOT NULL,
-                table_name    TEXT NOT NULL,
-                columns       TEXT DEFAULT '[]',
-                sort_col      TEXT DEFAULT '[]',
-                filter_sql    TEXT DEFAULT ''
-            );
-        """)
-        # Schema migrations for upgrades from older versions.  Append-only and
-        # idempotent: a duplicate-column error just means we are already there.
-        for col, ddl in (
-            ("color", "TEXT DEFAULT ''"),
-            ("conn_group", "TEXT DEFAULT ''"),
-            # Without this column every saved connection read back as the
-            # ConnectionInfo default ("mysql"), so postgres/mongo/redis/sqlite
-            # profiles silently turned into MySQL ones after a restart.
-            ("engine", "TEXT NOT NULL DEFAULT 'mysql'"),
-        ):
+        current = int(conn.execute("PRAGMA user_version").fetchone()[0])
+        if current > SCHEMA_VERSION:
+            raise ConfigError(
+                f"{self._db_path} has schema v{current}, newer than this build "
+                f"supports (v{SCHEMA_VERSION}); upgrade OpenNavicat instead of "
+                "downgrading the file"
+            )
+        if current < SCHEMA_VERSION:
             try:
-                conn.execute(f"ALTER TABLE connections ADD COLUMN {col} {ddl}")
-            except sqlite3.OperationalError:
-                pass
-        conn.commit()
+                conn.execute("BEGIN IMMEDIATE")
+                for version in range(current + 1, SCHEMA_VERSION + 1):
+                    step = _MIGRATIONS.get(version)
+                    if step is None:
+                        raise ConfigError(
+                            f"no migration from schema v{version - 1} to v{version}"
+                        )
+                    step(conn)
+                    conn.execute(f"PRAGMA user_version = {int(version)}")
+                conn.commit()
+            except Exception as exc:
+                conn.rollback()
+                if isinstance(exc, ConfigError):
+                    raise
+                raise ConfigError(
+                    f"schema migration of {self._db_path} failed: {exc}"
+                ) from exc
         # Passwords written by older versions are still plaintext in the file;
         # rewrite them in the encrypted form before anything reads them.
         self._migrate_plaintext_passwords()
+
+    @property
+    def schema_version(self) -> int:
+        return int(self._connect().execute("PRAGMA user_version").fetchone()[0])
 
     # ---- password storage ----
 
