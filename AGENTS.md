@@ -12,7 +12,7 @@ poetry install --extras "mongodb redis"           # with MongoDB + Redis support
 poetry install --extras "sqlserver clickhouse oracle"   # with SQL Server / ClickHouse / Oracle drivers
 poetry run opennavicat                            # CLI mode (102 commands, 17 groups)
 poetry run opennavicat gui                        # GUI mode
-poetry run pytest tests/unit/ -v                  # unit tests (2462)
+poetry run pytest tests/unit/ -v                  # unit tests (2464)
 poetry run pytest tests/integration/ -v           # integration tests (16, needs Docker)
 ```
 
@@ -88,7 +88,7 @@ AI features include:
 
 ## Testing
 
-- **2462 unit tests**: services, DAL, models, CLI, i18n, GUI, utils, plus adversarial SQL/Redis corpora, seeded property tests, LLM cassette replay, in-process SQLite/DuckDB runs and doc/i18n drift gates
+- **2464 unit tests**: services, DAL, models, CLI, i18n, GUI, utils, plus adversarial SQL/Redis corpora, seeded property tests, LLM cassette replay, in-process SQLite/DuckDB runs and doc/i18n drift gates
 - **16 integration tests**: MySQL 8.0 + PostgreSQL 16 via testcontainers (requires Docker)
 - Run integration tests: `pytest tests/integration/ -v` (auto-skips if Docker unavailable)
 - Password encryption tests need `cryptography` — safe to mock

@@ -13,9 +13,18 @@ import asyncio
 import threading
 import time
 
+import conftest
 import pytest
 
 from open_navicat.ui.async_runner import AsyncCall, call_async, run_sync, ui_loop
+
+#: ``AsyncCall`` is a ``QObject`` and reports through Qt signals, so the module
+#: needs a real Qt.  With Qt mocked, even the non-``qtbot`` tests here would run
+#: against a ``MagicMock`` base class and fail for the wrong reason.
+pytestmark = pytest.mark.skipif(
+    not conftest.QT_IS_REAL,
+    reason="AsyncCall needs real PySide6 (QObject + signals)",
+)
 
 
 class TestBlockingHelper:
@@ -93,14 +102,20 @@ class TestAsyncCall:
         assert blocker.args == ["cancelled"]
 
     def test_a_second_start_while_running_is_refused(self) -> None:
+        started = threading.Event()
         release = threading.Event()
 
-        def slow():
+        def slow() -> None:
+            started.set()
             release.wait(10)
 
         call = AsyncCall()
         call.start(slow)
+        # Wait for the worker to actually be inside the call: checking before it
+        # starts would test the scheduler, not the guard.
+        assert started.wait(5), "the worker thread never started"
         try:
+            assert call.running is True
             with pytest.raises(RuntimeError, match="already running"):
                 call.start(slow)
         finally:

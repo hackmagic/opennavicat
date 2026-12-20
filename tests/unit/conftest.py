@@ -1,14 +1,26 @@
-"""Global conftest — mock PySide6 only when not installed (for CI without Qt)."""
+"""Global conftest — mock PySide6 only when not installed (for CI without Qt).
+
+When Qt is mocked, a widget can still be imported (the mock answers every
+attribute), but no ``QApplication`` exists: pytest-qt's ``qapp`` fixture then
+fails with ``isinstance(app, MagicMock)``.  GUI tests are therefore skipped on
+such an interpreter instead of erroring — the code under test is the Qt layer,
+and pretending it ran would be worse than saying it did not.
+"""
 
 from __future__ import annotations
 
 import sys
 from unittest.mock import MagicMock
 
+import pytest
+
+QT_IS_REAL = True
+
 # ── Only mock PySide6 when it's not actually installed ──────────────────
 try:
     import PySide6  # noqa: F401
 except ImportError:
+    QT_IS_REAL = False
 
     def _mock_module(name: str) -> MagicMock:
         m = MagicMock()
@@ -40,6 +52,19 @@ except ImportError:
     # Sub-packages that fail to import with mocked PySide6
     sys.modules.setdefault("open_navicat.ui.widgets.model_designer", MagicMock())
     sys.modules.setdefault("open_navicat.ui.widgets.object_designer", MagicMock())
-else:
-    # PySide6 is installed — skip all mocking, use real modules
-    pass
+
+#: Fixtures that need a real Qt: pytest-qt cannot build an application on top
+#: of a ``MagicMock``, so every test requesting one is skipped, not errored.
+_QT_FIXTURES = frozenset({"qtbot", "qapp", "qtmodeltester"})
+
+
+def pytest_collection_modifyitems(config, items) -> None:
+    if QT_IS_REAL:
+        return
+    skip = pytest.mark.skip(
+        reason="PySide6 is not installed for this interpreter, so Qt is mocked "
+        "and pytest-qt cannot create a QApplication"
+    )
+    for item in items:
+        if _QT_FIXTURES.intersection(getattr(item, "fixturenames", ())):
+            item.add_marker(skip)
