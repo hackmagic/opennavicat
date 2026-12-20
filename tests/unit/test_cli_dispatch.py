@@ -9,6 +9,7 @@ keep error messages and root options behaving exactly as before.
 from __future__ import annotations
 
 import importlib
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -19,6 +20,18 @@ import typer
 from open_navicat.cli import dispatch
 
 ROOT = Path(__file__).resolve().parents[2]
+
+_ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+def _plain(text: str) -> str:
+    """Strip ANSI colour codes from captured help output.
+
+    Rich colourises the usage line when the environment asks for colour (CI
+    does, a local pipe usually does not), and an escape sequence in the middle
+    of "Usage: opennavicat sql" would split the string being asserted on.
+    """
+    return _ANSI.sub("", text)
 
 
 class TestRegistryMatchesTheApp:
@@ -67,14 +80,14 @@ class TestRunsOneGroup:
         with pytest.raises(SystemExit) as exit_info:
             dispatch.run_group(["sql", "--help"])
         assert exit_info.value.code == 0
-        out = capsys.readouterr().out
+        out = _plain(capsys.readouterr().out)
         assert "Usage: opennavicat sql" in out
 
     def test_alias_runs_the_target_group(self, capsys) -> None:
         with pytest.raises(SystemExit) as exit_info:
             dispatch.run_group(["ask", "--help"])
         assert exit_info.value.code == 0
-        assert "Usage: opennavicat ask" in capsys.readouterr().out
+        assert "Usage: opennavicat ask" in _plain(capsys.readouterr().out)
 
     def test_an_unknown_subcommand_still_errors(self, capsys) -> None:
         with pytest.raises(SystemExit) as exit_info:
@@ -87,10 +100,10 @@ class TestRunsOneGroup:
 
         with pytest.raises(SystemExit) as lazy:
             dispatch.run_group(["cloud"])
-        lazy_out = capsys.readouterr().out
+        lazy_out = _plain(capsys.readouterr().out)
         with pytest.raises(SystemExit) as full:
             app_module.app(args=["cloud"])
-        full_out = capsys.readouterr().out
+        full_out = _plain(capsys.readouterr().out)
 
         assert lazy.value.code == full.value.code
         assert "cloud [OPTIONS] COMMAND" in lazy_out
@@ -120,3 +133,10 @@ def test_the_full_app_is_still_reachable() -> None:
     from open_navicat import cli_main as entry
 
     assert callable(entry.main)
+
+
+def test_plain_strips_colour_so_assertions_survive_a_colourised_ci() -> None:
+    """CI colourises help output; the assertion must not care."""
+    raw = "\x1b[1m \x1b[0m\x1b[1;33mUsage: \x1b[0m\x1b[1mopennavicat sql [OPTIONS]\x1b[0m\n"
+    assert "Usage: opennavicat sql" in _plain(raw)
+    assert "\x1b" not in _plain(raw)
