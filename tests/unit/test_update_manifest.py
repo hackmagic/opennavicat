@@ -17,9 +17,9 @@ def _seed() -> tuple[bytes, str]:
     key = Ed25519PrivateKey.generate()
     return (
         key.private_bytes_raw(),
-        base64.b64encode(
-            key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
-        ).decode("ascii"),
+        base64.b64encode(key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)).decode(
+            "ascii"
+        ),
     )
 
 

@@ -190,7 +190,13 @@ def test_ignore_and_config(monkeypatch: pytest.MonkeyPatch) -> None:
     assert store["update.ignored_version"] == ""
     result = runner.invoke(
         update_app,
-        ["config", "--auto-check", "--auto-download", "--manifest-url", "https://u.test/latest.json"],
+        [
+            "config",
+            "--auto-check",
+            "--auto-download",
+            "--manifest-url",
+            "https://u.test/latest.json",
+        ],
     )
     assert result.exit_code == 0, result.output
     assert store["general.auto_update"] is True

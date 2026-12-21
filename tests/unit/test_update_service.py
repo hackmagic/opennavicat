@@ -114,7 +114,9 @@ def _client(handler):
     return lambda: httpx.Client(transport=httpx.MockTransport(handler))
 
 
-def _service(tmp_path: Path, manifest: dict[str, Any], content: bytes, **kwargs: Any) -> UpdateService:
+def _service(
+    tmp_path: Path, manifest: dict[str, Any], content: bytes, **kwargs: Any
+) -> UpdateService:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith(".json"):
             return httpx.Response(200, json=manifest)
@@ -155,7 +157,9 @@ def test_version_ordering_and_prerelease() -> None:
 
 def test_current_target_variants() -> None:
     assert current_target(platform_name="win32", machine="AMD64", flavor="cli") == "windows-x64-cli"
-    assert current_target(platform_name="darwin", machine="arm64", flavor="gui") == "macos-arm64-gui"
+    assert (
+        current_target(platform_name="darwin", machine="arm64", flavor="gui") == "macos-arm64-gui"
+    )
     assert current_target(platform_name="linux", machine="x86_64", flavor="cli") == "linux-x64-cli"
 
 
@@ -189,9 +193,19 @@ def test_parse_manifest_normalizes_targets_and_version() -> None:
         {"version": "1.0.0", "platforms": {}},
         {"version": "1.0.0", "platforms": {"win": {"url": "http://x", "sha256": "a" * 64}}},
         {"version": "1.0.0", "platforms": {"win": {"url": "https://x", "sha256": "bad"}}},
-        {"version": "1.0.0", "platforms": {"win": {"url": "https://x", "sha256": "a" * 64, "size": -1}}},
-        {"version": "1.0.0", "platforms": {"win": {"url": "https://x", "sha256": "a" * 64, "signature": "***"}}},
-        {"version": "1.0.0", "channel": "nightly", "platforms": {"win": {"url": "https://x", "sha256": "a" * 64}}},
+        {
+            "version": "1.0.0",
+            "platforms": {"win": {"url": "https://x", "sha256": "a" * 64, "size": -1}},
+        },
+        {
+            "version": "1.0.0",
+            "platforms": {"win": {"url": "https://x", "sha256": "a" * 64, "signature": "***"}},
+        },
+        {
+            "version": "1.0.0",
+            "channel": "nightly",
+            "platforms": {"win": {"url": "https://x", "sha256": "a" * 64}},
+        },
     ],
 )
 def test_parse_manifest_rejects_malformed(payload: Any) -> None:
@@ -249,7 +263,9 @@ def test_check_available_and_records_state(tmp_path: Path) -> None:
 
 def test_check_up_to_date_prerelease_ignored_and_fallback(tmp_path: Path) -> None:
     manifest, content, public_key = _signed_manifest(version="0.11.0")
-    assert _service(tmp_path, manifest, content, public_key=public_key).check().reason == "up_to_date"
+    assert (
+        _service(tmp_path, manifest, content, public_key=public_key).check().reason == "up_to_date"
+    )
 
     beta, content, public_key = _signed_manifest(version="0.13.0-beta.1", channel="beta")
     service = _service(tmp_path / "beta", beta, content, public_key=public_key)
@@ -267,7 +283,11 @@ def test_check_up_to_date_prerelease_ignored_and_fallback(tmp_path: Path) -> Non
     generic = {
         "version": "0.12.0",
         "platforms": {
-            "windows-x64": {"url": "https://example.test/app.exe", "sha256": hashlib.sha256(content).hexdigest(), "size": len(content)}
+            "windows-x64": {
+                "url": "https://example.test/app.exe",
+                "sha256": hashlib.sha256(content).hexdigest(),
+                "size": len(content),
+            }
         },
     }
     service = _service(tmp_path / "generic", generic, content, public_key=public_key)
@@ -295,10 +315,18 @@ def test_check_unsupported_and_network_error(tmp_path: Path) -> None:
 
 def test_manifest_url_precedence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     cfg = FakeConfig({"update.manifest_url": "https://configured.test/latest.json"})
-    service = UpdateService(config_dir=tmp_path, config_obj=cfg, platform_name="win32", machine="AMD64", flavor="gui")
+    service = UpdateService(
+        config_dir=tmp_path, config_obj=cfg, platform_name="win32", machine="AMD64", flavor="gui"
+    )
     assert service.manifest_url == "https://configured.test/latest.json"
     monkeypatch.setenv("OPENNAVICAT_UPDATE_URL", "https://env.test/latest.json")
-    service = UpdateService(config_dir=tmp_path, config_obj=FakeConfig(), platform_name="win32", machine="AMD64", flavor="gui")
+    service = UpdateService(
+        config_dir=tmp_path,
+        config_obj=FakeConfig(),
+        platform_name="win32",
+        machine="AMD64",
+        flavor="gui",
+    )
     assert service.manifest_url == "https://env.test/latest.json"
     service = UpdateService(
         config_dir=tmp_path,
@@ -324,7 +352,9 @@ def test_download_verifies_and_caches(tmp_path: Path) -> None:
             return httpx.Response(200, json=manifest)
         return httpx.Response(200, content=content)
 
-    service = _service(tmp_path, manifest, content, public_key=public_key, client_factory=_client(handler))
+    service = _service(
+        tmp_path, manifest, content, public_key=public_key, client_factory=_client(handler)
+    )
     info = service.check().info
     progress: list[tuple[int, int]] = []
     path = service.download(info, progress=lambda done, total: progress.append((done, total)))
@@ -374,7 +404,9 @@ def test_download_rejects_tampered_signature_before_request(tmp_path: Path) -> N
 # ---- install ---------------------------------------------------------------
 
 
-def test_install_source_returns_instructions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_install_source_returns_instructions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     manifest, content, public_key = _signed_manifest(version="0.12.0")
     service = _service(tmp_path, manifest, content, public_key=public_key)
     info = service.check().info
@@ -393,7 +425,9 @@ def test_install_source_returns_instructions(tmp_path: Path, monkeypatch: pytest
     assert excinfo.value.code == ERR_UPDATE_INSTALL
 
 
-def test_install_posix_replaces_and_restarts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_install_posix_replaces_and_restarts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     manifest, content, public_key = _signed_manifest(version="0.12.0")
     service = _service(tmp_path / "cfg", manifest, content, public_key=public_key)
     info = service.check().info
@@ -459,6 +493,8 @@ def test_format_bytes_and_interval() -> None:
     assert format_bytes(1536) == "1.5 KB"
     assert format_bytes(2 * 1024 * 1024) == "2.0 MB"
     assert update_interval_elapsed("", 24)
-    assert update_interval_elapsed((datetime.now(timezone.utc) - timedelta(hours=25)).isoformat(), 24)
+    assert update_interval_elapsed(
+        (datetime.now(timezone.utc) - timedelta(hours=25)).isoformat(), 24
+    )
     assert not update_interval_elapsed(datetime.now(timezone.utc).isoformat(), 24)
     assert update_interval_elapsed("not-a-date", 24)

@@ -44,16 +44,12 @@ ARTIFACT_TARGETS: dict[str, str] = {
 
 
 def signature_payload(version: str, target: str, sha256: str, size: int, url: str) -> bytes:
-    return (
-        f"{SIGNATURE_PREFIX}\n{version}\n{target}\n{sha256}\n{size}\n{url}\n"
-    ).encode("utf-8")
+    return (f"{SIGNATURE_PREFIX}\n{version}\n{target}\n{sha256}\n{size}\n{url}\n").encode("utf-8")
 
 
 def is_prerelease(version: str) -> bool:
     lowered = version.strip().lower().lstrip("v").split("+", 1)[0]
-    return bool(
-        re.search(r"(?:alpha|beta|preview|dev|rc|pre|a|b|c)[._-]?\d*$", lowered)
-    )
+    return bool(re.search(r"(?:alpha|beta|preview|dev|rc|pre|a|b|c)[._-]?\d*$", lowered))
 
 
 def sha256_file(path: Path) -> str:
@@ -64,9 +60,7 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def sign_asset(
-    seed: bytes, version: str, target: str, sha256: str, size: int, url: str
-) -> str:
+def sign_asset(seed: bytes, version: str, target: str, sha256: str, size: int, url: str) -> str:
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
     key = Ed25519PrivateKey.from_private_bytes(seed)
@@ -108,8 +102,7 @@ def build_manifest(
     return {
         "version": version,
         "notes": notes,
-        "pub_date": pub_date
-        or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "pub_date": pub_date or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "channel": "beta" if is_prerelease(version) else "stable",
         "platforms": platforms,
     }
@@ -119,7 +112,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--artifacts-dir", default="artifacts")
     parser.add_argument("--version", required=True, help="Release version without leading v")
-    parser.add_argument("--tag", default="", help="Git tag used in download URLs (default: v<version>)")
+    parser.add_argument(
+        "--tag", default="", help="Git tag used in download URLs (default: v<version>)"
+    )
     parser.add_argument("--notes-file", default="", help="File with release notes")
     parser.add_argument("--notes", default="", help="Inline release notes")
     parser.add_argument(
