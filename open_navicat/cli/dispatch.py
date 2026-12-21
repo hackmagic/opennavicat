@@ -42,6 +42,7 @@ GROUPS: dict[str, tuple[str, str]] = {
     "snippet": ("open_navicat.cli.snippet_cmd", "snippet_app"),
     "sql": ("open_navicat.cli.sql_cmd", "sql_app"),
     "template": ("open_navicat.cli.template_cmd", "template_app"),
+    "update": ("open_navicat.cli.update_cmd", "update_app"),
     "workspace": ("open_navicat.cli.workspace_cmd", "workspace_app"),
 }
 

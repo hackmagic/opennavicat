@@ -10,7 +10,7 @@ poetry install                                    # install dependencies
 poetry install --extras postgresql                # with PostgreSQL support
 poetry install --extras "mongodb redis"           # with MongoDB + Redis support
 poetry install --extras "sqlserver clickhouse oracle"   # with SQL Server / ClickHouse / Oracle drivers
-poetry run opennavicat                            # CLI mode (102 commands, 17 groups)
+poetry run opennavicat                            # CLI mode (108 commands, 18 groups)
 poetry run opennavicat gui                        # GUI mode
 poetry run pytest tests/unit/ -v                  # unit tests (2464)
 poetry run pytest tests/integration/ -v           # integration tests (16, needs Docker)
@@ -31,9 +31,9 @@ poetry build                                      # build sdist + wheel
 - **Entry points** (`pyproject.toml` → `open_navicat.main`):
   - `cli_main()` — CLI (default; routes `gui` arg to GUI)
   - `main()` — GUI via `Application.run()`
-- **CLI subcommand groups** (`open_navicat/cli/app.py`): `conn`, `query`, `plugin`, `schema`, `data`, `backup`, `ai`, `snippet`, `cloud`, `sql`, `template`, `mcp`, `migrate`, `policy`, `audit`, `workspace` (+ `init` leaf command, + `ask` alias for `ai`)
+- **CLI subcommand groups** (`open_navicat/cli/app.py`): `conn`, `query`, `plugin`, `schema`, `data`, `backup`, `ai`, `snippet`, `cloud`, `sql`, `template`, `mcp`, `migrate`, `policy`, `audit`, `workspace`, `update` (+ `init` leaf command, + `ask` alias for `ai`)
   - Each group is a `typer.Typer()` instance registered via `app.add_typer()`
-  - 102 commands total (conn 14, ai 15, plugin 12, backup 9, schema 8, query 6, data 6, mcp 6, migrate 6, snippet 4, policy 4, audit 4, sql 2, template 2, workspace 2, cloud 1, init 1)
+  - 108 commands total (conn 14, ai 15, plugin 12, backup 9, schema 8, query 6, data 6, mcp 6, migrate 6, update 6, snippet 4, policy 4, audit 4, sql 2, template 2, workspace 2, cloud 1, init 1)
   - `cli/dispatch.py` imports only the group being run; `cli/app.py` stays the reflection source for `scripts/gen_docs.py`
   - `ask` re-registers `ai_app`, so its 15 subcommands are aliases — count them once, not twice
 - **Service layer** (`open_navicat/services/`): singleton-per-module pattern

@@ -1,7 +1,7 @@
 # OpenNavicat CLI Reference
 
 > Auto-generated from `open_navicat/cli/app.py` by `scripts/gen_docs.py`. Do not edit by hand — run `poetry run python scripts/gen_docs.py`.
-> Version: 0.11.0 | Executable commands: 102 | Command groups: 17
+> Version: 0.12.0 | Executable commands: 108 | Command groups: 18
 
 Every executable subcommand exposed by the `opennavicat` CLI is listed below. Top-level aliases are documented once: `ask` is an alias for `ai`.
 
@@ -34,8 +34,9 @@ Every executable subcommand exposed by the `opennavicat` CLI is listed below. To
 | `snippet` | 4 | Manage reusable SQL snippets |
 | `sql` | 2 | SQL dialect translation & optimization |
 | `template` | 2 | Community templates & starter projects |
+| `update` | 6 | Check for, download and install updates |
 | `workspace` | 2 | The .opennavicat directory a repository commits: policy and migrations |
-| **Total** | **102** | 17 command groups |
+| **Total** | **108** | 18 command groups |
 
 ## `opennavicat ai`
 
@@ -1578,6 +1579,80 @@ Generate a community template file.
 List available community templates.
 
 _Takes no arguments or options._
+
+---
+
+## `opennavicat update`
+
+Check for, download and install updates
+
+### `opennavicat update check`
+
+Check the release feed for a newer version.
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--json` | bool | no | Print machine-readable JSON |
+| `--allow-prerelease` | bool | no | Accept beta / release-candidate builds |
+| `--skip-ignored`, `--include-ignored` | bool | no | Honor the ignored version setting |
+
+### `opennavicat update config`
+
+Show or change program update preferences.
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--auto-check`, `--no-auto-check` | bool | no | Check for updates when the GUI starts |
+| `--auto-download`, `--no-auto-download` | bool | no | Download an available update in the background |
+| `--manifest-url` | string | no | Use a private HTTPS update feed (empty restores default) |
+
+### `opennavicat update download`
+
+Download and verify the update asset for this platform.
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--output`, `-o` | string | no | Directory for the downloaded file |
+| `--allow-prerelease` | bool | no | Accept beta / release-candidate builds |
+
+### `opennavicat update ignore`
+
+Skip a release in update checks until it is cleared.
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--version` | string | no | Version to ignore (default: newest on the release feed) |
+| `--clear` | bool | no | Stop ignoring any version |
+
+### `opennavicat update install`
+
+Download, verify and install the newest release.
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--yes`, `-y` | bool | no | Do not ask for confirmation |
+| `--restart` | bool | no | Relaunch OpenNavicat after replacing the executable |
+| `--allow-prerelease` | bool | no | Accept beta / release-candidate builds |
+
+### `opennavicat update status`
+
+Show update configuration, last check and cached download.
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--json` | bool | no | Print machine-readable JSON |
 
 ---
 

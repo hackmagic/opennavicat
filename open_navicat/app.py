@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import QApplication, QSplashScreen
 
@@ -71,6 +71,8 @@ class Application:
         self._main_window = MainWindow()
         self._main_window.show()
         self._hide_splash()
+        # Silent update check, shortly after the window is usable.
+        QTimer.singleShot(1500, self._start_update_check)
         try:
             return self._qt_app.exec()
         finally:
@@ -81,6 +83,14 @@ class Application:
             from open_navicat.dal.connection_pool import close_open_connections
 
             close_open_connections()
+
+    def _start_update_check(self) -> None:
+        """Run the startup update check when enabled and due."""
+        if self._main_window is None:
+            return
+        from open_navicat.ui.dialogs.update_dialog import check_for_updates_on_startup
+
+        check_for_updates_on_startup(self._main_window)
 
     # ---- internal helpers ----
 

@@ -26,7 +26,7 @@ OpenNavicat is a full-featured database management tool inspired by [Navicat Pre
 
 ### Highlights
 
-- **CLI-First** — Every operation has a CLI command: 102 executable commands across 17 command groups, all listed in the [CLI reference](docs/CLI_REFERENCE.md). AI (LLM) can call CLI directly.
+- **CLI-First** — Every operation has a CLI command: 108 executable commands across 18 command groups, all listed in the [CLI reference](docs/CLI_REFERENCE.md). AI (LLM) can call CLI directly.
 - **AI-Native** — Natural language to SQL, query optimization, auto-fix broken SQL, intelligent data generation.
 - **Full GUI** — Navicat-like graphical interface with object browser, SQL editor, table designer, data viewer, BI dashboard, and more.
 - **Multi-Database** — MySQL/MariaDB + PostgreSQL + SQLite + DuckDB + SQL Server + ClickHouse + Oracle + MongoDB + Redis. New engines are one registry row plus one connector module.
@@ -34,7 +34,7 @@ OpenNavicat is a full-featured database management tool inspired by [Navicat Pre
 - **Privacy-First** — Data masking for AI requests. Full offline mode with Ollama. Encrypted credential storage.
 - **Open Source** — MIT License. Free for personal and commercial use.
 
-Current release: **v0.11.0**.
+Current release: **v0.12.0**.
 
 ### Comparison
 
@@ -248,7 +248,7 @@ which is exactly why the rollback script is written up front.
 
 | Document | For | Description |
 |----------|-----|-------------|
-| [CLI Reference](docs/CLI_REFERENCE.md) | All users | Complete generated CLI command reference (102 commands) |
+| [CLI Reference](docs/CLI_REFERENCE.md) | All users | Complete generated CLI command reference (108 commands) |
 | [AI Module](docs/AI_MODULE.md) | Developers | AI architecture, prompts, provider config |
 | [Architecture](docs/architecture.md) | Developers | System architecture, module design |
 | [Security](docs/SECURITY.md) | Ops/Security | Encryption, transport security |
@@ -274,11 +274,11 @@ We welcome contributions! Please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 OpenNavicat 是一款功能齐全的数据库管理工具，灵感来源于 [Navicat Premium](https://www.navicat.com/)。它提供 **CLI 优先** 的操作方式和可选的 **图形界面**（PySide6/Qt），内置 **AI 能力**，支持自然语言查询、SQL 优化和结构设计。
 
-当前版本：**v0.11.0**。
+当前版本：**v0.12.0**。
 
 ### 核心特性
 
-- **CLI 优先** — 每个操作都有对应的 CLI 命令：17 个命令组、102 条可执行命令（完整列表见 [CLI 参考手册](docs/CLI_REFERENCE.md)），AI (LLM) 可直接调用。
+- **CLI 优先** — 每个操作都有对应的 CLI 命令：18 个命令组、108 条可执行命令（完整列表见 [CLI 参考手册](docs/CLI_REFERENCE.md)），AI (LLM) 可直接调用。
 - **AI 原生** — 自然语言转 SQL、查询优化、自动修复错误 SQL、智能数据生成。
 - **完整 GUI** — 类 Navicat 图形界面，包含对象浏览器、SQL 编辑器、表设计器、数据查看器、BI 看板等。
 - **多数据库** — MySQL/MariaDB + PostgreSQL + SQLite + DuckDB + SQL Server + ClickHouse + Oracle + MongoDB + Redis。
@@ -428,7 +428,7 @@ JSON；`apply` 先重算校验和，文件在 review 之后被改过就拒绝执
 
 | 文档 | 适合 | 内容 |
 |------|------|------|
-| [CLI 参考手册](docs/CLI_REFERENCE.md) | 所有用户 | 完整的 CLI 命令参考（102 条命令，自动生成） |
+| [CLI 参考手册](docs/CLI_REFERENCE.md) | 所有用户 | 完整的 CLI 命令参考（108 条命令，自动生成） |
 | [AI 模块设计](docs/AI_MODULE.md) | 开发者 | AI 架构、Prompt、提供商配置 |
 | [架构设计](docs/architecture.md) | 开发者 | 系统架构 |
 | [安全设计](docs/SECURITY.md) | 运维/安全 | 加密、传输安全 |

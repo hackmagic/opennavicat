@@ -178,6 +178,38 @@ jobs:
           echo "$CHANGES" >> $GITHUB_OUTPUT
           echo "EOF" >> $GITHUB_OUTPUT
 
+      - name: Set up Python for update manifest
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install manifest dependencies
+        run: pip install cryptography
+
+      - name: Build update manifest
+        env:
+          OPENNAVICAT_UPDATE_SIGNING_KEY: ${{ secrets.OPENNAVICAT_UPDATE_SIGNING_KEY }}
+          CHANGES: ${{ steps.changelog.outputs.changes }}
+        run: |
+          printf '%s\n' "$CHANGES" > changelog.txt
+          if [ -n "$OPENNAVICAT_UPDATE_SIGNING_KEY" ]; then
+            python scripts/build_update_manifest.py \
+              --artifacts-dir artifacts \
+              --version "${{ steps.tag.outputs.version }}" \
+              --tag "${{ steps.tag.outputs.tag }}" \
+              --notes-file changelog.txt \
+              --output artifacts/latest.json
+          else
+            echo "::warning::OPENNAVICAT_UPDATE_SIGNING_KEY is not configured; publishing an unsigned update manifest"
+            python scripts/build_update_manifest.py \
+              --artifacts-dir artifacts \
+              --version "${{ steps.tag.outputs.version }}" \
+              --tag "${{ steps.tag.outputs.tag }}" \
+              --notes-file changelog.txt \
+              --output artifacts/latest.json \
+              --allow-unsigned
+          fi
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:

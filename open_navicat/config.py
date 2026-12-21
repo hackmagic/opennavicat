@@ -79,6 +79,14 @@ def _defaults() -> dict[str, Any]:
             "height": 800,
             "maximized": False,
         },
+        "general": {
+            "auto_update": True,
+            "auto_download": False,
+        },
+        "update": {
+            "ignored_version": "",
+            "manifest_url": "",
+        },
     }
 
 
@@ -112,7 +120,7 @@ def validate_config(data: Any) -> tuple[dict[str, Any], list[str]]:
 
     defaults = _defaults()
     # Normalize container types first so leaf checks always write into dicts.
-    for section in ("editor", "data_viewer", "ai", "pool", "window"):
+    for section in ("editor", "data_viewer", "ai", "pool", "window", "general", "update"):
         if not isinstance(merged.get(section), dict):
             merged[section] = copy.deepcopy(defaults[section])
             problems.append(f"{section}: expected an object; reset to defaults")
@@ -132,6 +140,8 @@ def validate_config(data: Any) -> tuple[dict[str, Any], list[str]]:
         "ai.api_key",
         "ai.api_base",
         "ai.model",
+        "update.ignored_version",
+        "update.manifest_url",
     ):
         value = _get_path(merged, path)
         if not isinstance(value, str) or (
@@ -159,9 +169,24 @@ def validate_config(data: Any) -> tuple[dict[str, Any], list[str]]:
             problems.append(f"{path}: {value} out of range [{low}, {high}]; clamped to {clamped}")
             _set_path(merged, path, clamped)
 
-    for path in ("editor.auto_complete", "window.maximized"):
+    for path in (
+        "editor.auto_complete",
+        "window.maximized",
+        "general.auto_update",
+        "general.auto_download",
+    ):
         if not isinstance(_get_path(merged, path), bool):
             check(path, False, _get_path(defaults, path), "expected a boolean")
+
+    manifest_url = merged["update"].get("manifest_url", "")
+    if isinstance(manifest_url, str) and manifest_url.strip():
+        if not manifest_url.startswith("https://"):
+            check(
+                "update.manifest_url",
+                False,
+                "",
+                "expected an https:// URL; reset to the built-in release feed",
+            )
 
     if not isinstance(merged.get("recent_connections"), list):
         check("recent_connections", False, [], "expected a list")

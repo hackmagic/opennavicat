@@ -44,6 +44,8 @@ SOURCE_PLUGIN = "plugin"
 SOURCE_CONFIG = "config"
 #: A security policy decision rather than a technical failure.
 SOURCE_SECURITY = "security"
+#: Program update checks, downloads and installation.
+SOURCE_UPDATE = "update"
 
 # ---- stages --------------------------------------------------------------
 STAGE_RESOLVE = "resolve"
@@ -91,6 +93,10 @@ ERR_APPROVAL_REQUIRED = "ONV-SEC-003"
 ERR_APPROVAL_INVALID = "ONV-SEC-004"
 #: The audit log failed an integrity check.
 ERR_AUDIT_INTEGRITY = "ONV-SEC-005"
+ERR_UPDATE_MANIFEST = "ONV-UPD-001"
+ERR_UPDATE_SIGNATURE = "ONV-UPD-002"
+ERR_UPDATE_DOWNLOAD = "ONV-UPD-003"
+ERR_UPDATE_INSTALL = "ONV-UPD-004"
 
 #: Human labels for the code catalog; used by ``opennavicat doctor``-style tooling.
 ERROR_CATALOG: dict[str, str] = {
@@ -123,6 +129,10 @@ ERROR_CATALOG: dict[str, str] = {
     ERR_APPROVAL_REQUIRED: "the operation needs a human approval",
     ERR_APPROVAL_INVALID: "the approval is unknown, expired, used or bound elsewhere",
     ERR_AUDIT_INTEGRITY: "the audit log failed its integrity check",
+    ERR_UPDATE_MANIFEST: "the update manifest is missing or invalid",
+    ERR_UPDATE_SIGNATURE: "the update package signature could not be verified",
+    ERR_UPDATE_DOWNLOAD: "the update package could not be downloaded or verified",
+    ERR_UPDATE_INSTALL: "the update package could not be installed",
 }
 
 # ---- redaction -----------------------------------------------------------
@@ -434,6 +444,37 @@ class ConfigError(NavicatError):
 
     CODE = ERR_CONFIG_INVALID
     SOURCE = SOURCE_CONFIG
+
+
+class UpdateError(NavicatError):
+    """A program update check, download or install step failed."""
+
+    CODE = ERR_UPDATE_MANIFEST
+    SOURCE = SOURCE_UPDATE
+    STAGE = STAGE_PARSE
+
+
+class UpdateSignatureError(UpdateError):
+    """An update manifest or package failed signature verification."""
+
+    CODE = ERR_UPDATE_SIGNATURE
+    SOURCE = SOURCE_SECURITY
+    STAGE = STAGE_VERIFY
+
+
+class UpdateDownloadError(UpdateError):
+    """An update package could not be downloaded or did not verify."""
+
+    CODE = ERR_UPDATE_DOWNLOAD
+    STAGE = STAGE_REQUEST
+    RETRYABLE = True
+
+
+class UpdateInstallError(UpdateError):
+    """An update package could not be staged or applied."""
+
+    CODE = ERR_UPDATE_INSTALL
+    STAGE = STAGE_EXECUTE
 
 
 class PasswordDecryptionError(NavicatError):

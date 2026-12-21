@@ -115,6 +115,8 @@ class SettingsDialog(QDialog):
         form.addRow("", self._chk_safe_confirm)
         self._chk_auto_update = QCheckBox(t("settings.auto_update"))
         form.addRow("", self._chk_auto_update)
+        self._chk_auto_download = QCheckBox(t("settings.auto_download"))
+        form.addRow("", self._chk_auto_download)
 
         return tab
 
@@ -491,6 +493,7 @@ class SettingsDialog(QDialog):
         self._chk_prompt_save_table.setChecked(True)
         self._chk_safe_confirm.setChecked(True)
         self._chk_auto_update.setChecked(True)
+        self._chk_auto_download.setChecked(False)
         self._radio_tab_main.setChecked(True)
         self._radio_start_object.setChecked(True)
         self._chk_code_complete.setChecked(True)
@@ -540,6 +543,7 @@ class SettingsDialog(QDialog):
         self._chk_prompt_save_table.setChecked(config.get("general.prompt_save_table", True))
         self._chk_safe_confirm.setChecked(config.get("general.safe_confirm", True))
         self._chk_auto_update.setChecked(config.get("general.auto_update", True))
+        self._chk_auto_download.setChecked(config.get("general.auto_download", False))
 
         self._chk_code_complete.setChecked(config.get("code_completion.enabled", True))
         self._chk_auto_update_cc.setChecked(config.get("code_completion.auto_update", True))
@@ -620,6 +624,7 @@ class SettingsDialog(QDialog):
             "general.prompt_save_table": self._chk_prompt_save_table.isChecked(),
             "general.safe_confirm": self._chk_safe_confirm.isChecked(),
             "general.auto_update": self._chk_auto_update.isChecked(),
+            "general.auto_download": self._chk_auto_download.isChecked(),
             "code_completion.enabled": self._chk_code_complete.isChecked(),
             "code_completion.auto_update": self._chk_auto_update_cc.isChecked(),
             "code_completion.include_system": self._chk_include_sys.isChecked(),

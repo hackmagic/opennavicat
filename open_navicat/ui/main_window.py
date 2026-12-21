@@ -29,8 +29,10 @@ from open_navicat.config import config
 from open_navicat.drivers.registry import get_spec
 from open_navicat.errors import ERR_DRIVER_MISSING
 from open_navicat.i18n import t
+from open_navicat.services.update_service import UpdateService, detect_flavor
 from open_navicat.ui.dialogs.connection_dialog import ConnectionDialog
 from open_navicat.ui.dialogs.settings_dialog import SettingsDialog
+from open_navicat.ui.dialogs.update_dialog import UpdateDialog
 from open_navicat.ui.themes import DEFAULT_THEME, apply_theme
 from open_navicat.ui.widgets import (
     AICopilotSidebar,
@@ -1065,33 +1067,11 @@ class MainWindow(QMainWindow):
 
     @Slot()
     def _check_for_updates(self) -> None:
-        """Check GitHub for newer releases."""
-        import json as _json
-        import urllib.request
-
-        try:
-            req = urllib.request.Request(
-                "https://api.github.com/repos/hackmagic/OpenNavicat/releases/latest",
-                headers={"User-Agent": "OpenNavicat"},
-            )
-            with urllib.request.urlopen(req, timeout=5) as resp:
-                data = _json.loads(resp.read().decode())
-                latest = data.get("tag_name", "").lstrip("v")
-                if latest and latest > __version__:
-                    QMessageBox.information(
-                        self,
-                        t("menu.help.check_update"),
-                        f"New version available: v{latest}\nCurrent: v{__version__}\n\n"
-                        f"Download: {data.get('html_url', 'https://github.com/hackmagic/OpenNavicat/releases')}",
-                    )
-                else:
-                    QMessageBox.information(
-                        self, t("menu.help.check_update"), t("main_window.msg.latest_version")
-                    )
-        except Exception as exc:
-            QMessageBox.warning(
-                self, t("menu.help.check_update"), f"Could not check for updates:\n{exc}"
-            )
+        """Open the program update dialog."""
+        dialog = UpdateDialog(
+            self, service=UpdateService(flavor=detect_flavor())
+        )
+        dialog.exec()
 
     @Slot()
     def _show_settings(self) -> None:

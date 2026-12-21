@@ -1,6 +1,6 @@
 # OpenNavicat Roadmap
 
-> Last updated: 2026-12-20 | Current: v0.11.0
+> Last updated: 2026-12-21 | Current: v0.12.0
 
 ## Vision
 
@@ -8,11 +8,14 @@
 
 ---
 
-## ✅ Released (v0.11.0)
+## ✅ Released (v0.12.0)
 
+- [x] Signed program updates for CLI and GUI: Ed25519 + SHA-256 verified feed,
+      cached downloads, atomic binary replacement with backup, Windows restart
+      helper, update dialog and settings, and manifest generation in releases
 - [x] 9 database engines: MySQL/MariaDB, PostgreSQL, SQLite, DuckDB,
       SQL Server, ClickHouse, Oracle, MongoDB, Redis
-- [x] 102 CLI commands across 17 command groups (plus the `ask` alias for `ai`),
+- [x] 108 CLI commands across 18 command groups (plus the `ask` alias for `ai`),
       with a generated CLI reference checked in CI
 - [x] Lazy CLI start-up: one group imported per run (`--version` in 0.04 s),
       switched by `OPENNAVICAT_LAZY_CLI`
@@ -47,6 +50,8 @@
 
 ### Earlier releases
 
+- v0.11.0 — MCP/OpenAI tool contracts, human approval, policy-as-code,
+  hash-chained audit trail, reviewable migrations, Git-native workspaces
 - v0.10.2 — MCP human approval, policy-as-code, audit trail, reviewable
   migrations, Git-native workspaces, desktop security panel
 - v0.9.0 — 79 CLI commands, AI agent, MCP server, policy/audit foundation

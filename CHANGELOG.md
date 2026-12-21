@@ -6,13 +6,39 @@ The format follows [Keep a Changelog](https://keepachangelog.com/) and this proj
 
 ---
 
-## [Unreleased]
+## [0.12.0] - 2026-12-21
 
 ### Added
 
+- **Signed program updates for CLI and GUI.** `opennavicat update check|download|install|status|ignore|config`
+  reads a signed `latest.json` feed, verifies Ed25519 signatures and SHA-256
+  digests, downloads platform binaries with progress and cancellation, and
+  replaces frozen executables in place (with a backup and safe restart helper on
+  Windows). Source installs receive the matching upgrade instructions instead
+  of a binary overwrite.
+- **GUI update experience.** Help → Check for Updates opens the update dialog
+  with release notes, download progress, install and ignore-version actions;
+  startup performs a silent check at most once per 24 hours. Settings expose
+  automatic checks and downloads.
+- **Update configuration.** `general.auto_update`, `general.auto_download`,
+  `update.manifest_url` and `update.ignored_version`, plus the
+  `OPENNAVICAT_UPDATE_PUBLIC_KEY` override and documented `OPENNAVICAT_UPDATE_SIGNING_KEY`
+  release secret.
+- **Release feed automation.** The release workflow generates and signs
+  `latest.json` for all six platform assets and publishes it with the GitHub
+  Release; `scripts/build_update_manifest.py` supports local verification and
+  unsigned development builds.
+
 ### Changed
 
+- CLI now exposes 18 command groups and 108 executable commands.
+- Documentation adds the update guide and regenerates the CLI reference and
+  module dependency matrix.
+
 ### Fixed
+
+- Update checks validate manifest URLs as HTTPS and reject malformed or
+  downgraded prerelease versions.
 
 ## [0.11.0] - 2026-12-20
 

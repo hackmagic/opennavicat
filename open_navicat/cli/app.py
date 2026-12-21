@@ -22,6 +22,7 @@ from open_navicat.cli.security_cmd import audit_app, policy_app
 from open_navicat.cli.snippet_cmd import snippet_app
 from open_navicat.cli.sql_cmd import sql_app
 from open_navicat.cli.template_cmd import template_app
+from open_navicat.cli.update_cmd import update_app
 from open_navicat.cli.workspace_cmd import workspace_app
 
 app = typer.Typer(
@@ -55,6 +56,7 @@ app.add_typer(
     name="workspace",
     help="The .opennavicat directory a repository commits: policy and migrations",
 )
+app.add_typer(update_app, name="update", help="Check for, download and install updates")
 
 # Also register as top-level aliases for common operations
 app.add_typer(ai_app, name="ask", help="Shortcut: AI ask (see 'ai' subcommand for full features)")
