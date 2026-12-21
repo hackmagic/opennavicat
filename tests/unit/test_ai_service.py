@@ -430,7 +430,10 @@ class TestAIService:
         assert "execute_sql" in names
         assert "ask_ai" in names
         assert "generate_report" in names
-        assert len(tools) == 5
+        assert "batch_templates" in names
+        assert "batch_plan" in names
+        assert "batch_status" in names
+        assert len(tools) == 8
 
     # ---- tool-call protocol regressions ----
 

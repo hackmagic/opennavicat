@@ -1,13 +1,14 @@
 # OpenNavicat Documentation
 
-> Version: 0.12.0 | Updated: 2026-12-21 | GitHub: https://github.com/hackmagic/OpenNavicat
+> Version: 0.13.0 | Updated: 2026-12-21 | GitHub: https://github.com/hackmagic/OpenNavicat
 
 ## User Guide
 
 | Document | For | Description |
 |----------|-----|-------------|
 | [README](../README.md) | Everyone | Project introduction, quick start ([EN](../README.md#english) / [中文](../README.md#简体中文)) |
-| [CLI Reference](CLI_REFERENCE.md) | All users | Complete generated CLI command reference (108 commands) |
+| [CLI Reference](CLI_REFERENCE.md) | All users | Complete generated CLI command reference (115 commands) |
+| [Guarded Batch Operations](BATCH_OPERATIONS.md) | All users | Reviewed data imports, bulk updates, approvals, snapshots, CLI/MCP control |
 | [Program Updates](UPDATES.md) | All users | Update feed, verification, CLI/GUI controls, release signing |
 | [Security](SECURITY.md) | Ops/Security | Encryption, transport security |
 | [Privacy](PRIVACY.md) | All users | Data sent to AI, data masking, Ollama offline setup |
@@ -40,14 +41,15 @@
 
 # OpenNavicat 文档目录
 
-> 版本: 0.12.0 | 更新: 2026-12-21 | 开源地址: https://github.com/hackmagic/OpenNavicat
+> 版本: 0.13.0 | 更新: 2026-12-21 | 开源地址: https://github.com/hackmagic/OpenNavicat
 
 ## 用户文档
 
 | 文档 | 适合 | 内容 |
 |------|------|------|
 | [README](../README.md) | 所有人 | 项目介绍、快速上手 ([EN](../README.md#english) / [中文](../README.md#简体中文)) |
-| [CLI 参考手册](CLI_REFERENCE.md) | 所有用户 | 全部 108 条 CLI 命令完整参考（自动生成） |
+| [CLI 参考手册](CLI_REFERENCE.md) | 所有用户 | 全部 115 条 CLI 命令完整参考（自动生成） |
+| [受保护批量操作](BATCH_OPERATIONS.md) | 所有用户 | 可审核的数据导入、批量更新、审批、快照与 CLI/MCP 控制 |
 | [程序更新](UPDATES.md) | 所有用户 | 更新源、校验机制、CLI/GUI 控制与发布签名 |
 | [安全设计](SECURITY.md) | 运维/安全 | 加密方案、传输安全 |
 | [隐私保护](PRIVACY.md) | 所有用户 | AI 数据发送范围、数据脱敏、Ollama 离线方案 |
@@ -80,7 +82,7 @@
 
 | 指标 | 数值 |
 |------|------|
-| 总文档数 | **24 篇**（`docs/` 目录） |
+| 总文档数 | **25 篇**（`docs/` 目录） |
 | 总行数 | **~4,400 行** |
-| CLI 命令覆盖 | **108 条**（18 个命令组，`ask` 为 `ai` 别名） |
+| CLI 命令覆盖 | **115 条**（19 个命令组，`ask` 为 `ai` 别名） |
 | 语言支持 | **中文 / English** |

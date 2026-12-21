@@ -15,6 +15,9 @@ from typing import Any
 __all__ = [
     "AGENT_TOOLS",
     "ask_ai",
+    "batch_plan",
+    "batch_status",
+    "batch_templates",
     "execute_sql",
     "generate_report",
     "list_tables",
@@ -66,6 +69,39 @@ def generate_report(data: str, question: str) -> dict[str, Any]:
     raise NotImplementedError("the agent dispatches this tool by name")
 
 
+def batch_templates(template: str = "") -> dict[str, Any]:
+    """List guarded data-batch recipe templates.
+
+    Args:
+        template: exact template name; omit to list every template.
+    """
+    raise NotImplementedError("the agent dispatches this tool by name")
+
+
+def batch_plan(
+    recipe: str,
+    params: dict[str, Any] | None = None,
+    database: str = "",
+) -> dict[str, Any]:
+    """Validate a batch recipe and create a reviewable plan without writing data.
+
+    Args:
+        recipe: JSON recipe string using a template from batch_templates.
+        params: optional ``{{name}}`` substitution values.
+        database: target database; defaults to the current database.
+    """
+    raise NotImplementedError("the agent dispatches this tool by name")
+
+
+def batch_status(plan_id: str) -> dict[str, Any]:
+    """Check the status, progress and errors of a saved batch plan.
+
+    Args:
+        plan_id: plan identifier returned by batch_plan.
+    """
+    raise NotImplementedError("the agent dispatches this tool by name")
+
+
 #: Tools the agent exposes, in definition order.
 AGENT_TOOLS: tuple[Any, ...] = (
     search_schema,
@@ -73,4 +109,7 @@ AGENT_TOOLS: tuple[Any, ...] = (
     execute_sql,
     ask_ai,
     generate_report,
+    batch_templates,
+    batch_plan,
+    batch_status,
 )

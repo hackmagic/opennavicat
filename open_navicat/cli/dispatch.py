@@ -29,6 +29,7 @@ GROUPS: dict[str, tuple[str, str]] = {
     "ai": ("open_navicat.cli.ai_cmd", "ai_app"),
     "audit": ("open_navicat.cli.security_cmd", "audit_app"),
     "backup": ("open_navicat.cli.backup_cmd", "backup_app"),
+    "batch": ("open_navicat.cli.batch_cmd", "batch_app"),
     "cloud": ("open_navicat.cli.cloud_cmd", "cloud_app"),
     "conn": ("open_navicat.cli.conn_cmd", "conn_app"),
     "data": ("open_navicat.cli.data_cmd", "data_app"),

@@ -1,7 +1,7 @@
 # OpenNavicat CLI Reference
 
 > Auto-generated from `open_navicat/cli/app.py` by `scripts/gen_docs.py`. Do not edit by hand — run `poetry run python scripts/gen_docs.py`.
-> Version: 0.12.0 | Executable commands: 108 | Command groups: 18
+> Version: 0.13.0 | Executable commands: 115 | Command groups: 19
 
 Every executable subcommand exposed by the `opennavicat` CLI is listed below. Top-level aliases are documented once: `ask` is an alias for `ai`.
 
@@ -21,6 +21,7 @@ Every executable subcommand exposed by the `opennavicat` CLI is listed below. To
 | `ai` | 15 | AI-powered database assistant |
 | `audit` | 4 | Read, verify and export the audit trail |
 | `backup` | 9 | Backup, restore & scheduling |
+| `batch` | 7 | Guarded data batches: templates, plan, preview, apply, status |
 | `cloud` | 1 | Cloud database discovery |
 | `conn` | 14 | Connection management |
 | `data` | 6 | Data browse, export, import & sync |
@@ -36,7 +37,7 @@ Every executable subcommand exposed by the `opennavicat` CLI is listed below. To
 | `template` | 2 | Community templates & starter projects |
 | `update` | 6 | Check for, download and install updates |
 | `workspace` | 2 | The .opennavicat directory a repository commits: policy and migrations |
-| **Total** | **108** | 18 command groups |
+| **Total** | **115** | 19 command groups |
 
 ## `opennavicat ai`
 
@@ -462,6 +463,123 @@ Schedule periodic backups using cron expression.
 | `--conn`, `-c` | string | no | Connection name |
 | `--output-dir`, `-o` | string | no | Backup output directory |
 | `--compress`, `-z`, `--no-compress`, `-Z` | bool | no | Compress backup |
+
+---
+
+## `opennavicat batch`
+
+Guarded data batches: templates, plan, preview, apply, status
+
+### `opennavicat batch apply`
+
+Apply a plan. A plan that needs approval prints a pending request id.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `plan_id` | string | yes | Plan id |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--approval-id` | string | no | Approved request id |
+| `--approver` | string | no | Human approver identity |
+| `--detach` | bool | no | Return after queueing the job |
+| `--json` | bool | no | Print JSON |
+
+### `opennavicat batch cancel`
+
+Request cancellation of a queued or running plan.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `plan_id` | string | yes | Plan id |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--json` | bool | no | Print JSON |
+
+### `opennavicat batch plan`
+
+Validate a recipe and write an immutable, reviewable plan.
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--file`, `-f` | string | no | Recipe JSON/YAML file |
+| `--recipe`, `-r` | string | no | Inline recipe JSON/YAML |
+| `--param`, `-p` | string | no | Template parameter KEY=VALUE |
+| `--conn`, `-c` | string | no | Saved connection name or id |
+| `--database`, `-d` | string | no | Override database |
+| `--actor` | string | no | Who is requesting the plan |
+| `--json` | bool | no | Print JSON |
+
+### `opennavicat batch preview`
+
+Regenerate the first rows and exact SQL a plan would run.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `plan_id` | string | yes | Plan id |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--limit`, `-n` | <intrange 1<=x<=50> | no | Rows to show |
+| `--json` | bool | no | Print JSON |
+
+### `opennavicat batch show`
+
+Show a plan, including prepared operations and checksum.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `plan_id` | string | yes | Plan id |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--json` | bool | no | Print JSON |
+
+### `opennavicat batch status`
+
+Show plan status, progress and per-row result.
+
+**Arguments**
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `plan_id` | string | yes | Plan id |
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--json` | bool | no | Print JSON |
+
+### `opennavicat batch templates`
+
+List built-in batch templates, or one template's schema and example.
+
+**Options**
+
+| Option | Type | Required | Description |
+|---|---|---|---|
+| `--template` | string | no | Show one template's details |
+| `--json` | bool | no | Print JSON |
 
 ---
 

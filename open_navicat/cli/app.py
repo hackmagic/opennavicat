@@ -9,6 +9,7 @@ from rich.console import Console
 
 from open_navicat.cli.ai_cmd import ai_app
 from open_navicat.cli.backup_cmd import backup_app
+from open_navicat.cli.batch_cmd import batch_app
 from open_navicat.cli.cloud_cmd import cloud_app
 from open_navicat.cli.conn_cmd import conn_app
 from open_navicat.cli.data_cmd import data_app
@@ -57,6 +58,9 @@ app.add_typer(
     help="The .opennavicat directory a repository commits: policy and migrations",
 )
 app.add_typer(update_app, name="update", help="Check for, download and install updates")
+app.add_typer(
+    batch_app, name="batch", help="Guarded data batches: templates, plan, preview, apply, status"
+)
 
 # Also register as top-level aliases for common operations
 app.add_typer(ai_app, name="ask", help="Shortcut: AI ask (see 'ai' subcommand for full features)")

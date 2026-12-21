@@ -1355,6 +1355,191 @@ def server_diagnostics(connection_id: str = "") -> dict[str, Any]:
     return _submit(call)
 
 
+def batch_templates(template: str = "") -> dict[str, Any]:
+    """List guarded data-batch templates, optionally one by name.
+
+    Templates describe the recipe shape for imports, updates, exports and
+    account provisioning.  They never touch a database.
+
+    Args:
+        template: exact template name; omit to list every template.
+    """
+    from open_navicat.services import batch_service as batch_module
+
+    templates = batch_module.TEMPLATES
+    if template:
+        item = templates.get(template)
+        if item is None:
+            raise NavicatError(
+                f"unknown batch template '{template}'",
+                code="ONV-BATCH-001",
+                recoverable=True,
+            )
+        return ok(template=item.to_dict())
+    return ok(templates=[item.to_dict() for item in templates.values()])
+
+
+def batch_plan(
+    recipe: str,
+    params: dict[str, Any] | None = None,
+    connection_id: str = "",
+    database: str = "",
+    preview: bool = True,
+) -> dict[str, Any]:
+    """Validate a data-batch recipe and save a reviewable plan.
+
+    Planning only reads source files and generates SQL; it never executes
+    writes.  Review the returned preview and checksum before requesting
+    approval.
+
+    Args:
+        recipe: JSON/YAML recipe string (or a path to a recipe file).
+        params: optional ``{{name}}`` substitution values.
+        connection_id: target session; omit when exactly one is open.
+        database: override the target database for this plan.
+        preview: include the generated SQL preview in the response.
+    """
+
+    def call() -> dict[str, Any]:
+        from open_navicat.services import batch_service as batch_module
+
+        service = batch_module.batch_service
+        plan = service.plan(
+            recipe,
+            params=params or {},
+            connection_id=connection_id,
+            database=database,
+            actor=actor,
+        )
+        payload = _cell(plan.to_dict())
+        if not preview:
+            payload.pop("preview", None)
+        return ok(plan=payload)
+
+    return _submit(call)
+
+
+def batch_preview(plan_id: str, limit: int = 10) -> dict[str, Any]:
+    """Regenerate the SQL preview for a saved batch plan.
+
+    Args:
+        plan_id: plan identifier returned by batch_plan.
+        limit: maximum preview rows (1-50).
+    """
+
+    def call() -> dict[str, Any]:
+        from open_navicat.services import batch_service as batch_module
+
+        result = batch_module.batch_service.preview(plan_id, limit=limit)
+        return ok(**_cell(result))
+
+    return _submit(call)
+
+
+def batch_apply(
+    plan_id: str,
+    approval_id: str = "",
+    wait: bool = True,
+) -> dict[str, Any]:
+    """Apply a planned data batch after human approval.
+
+    A plan that requires approval returns the pending approval request instead
+    of executing.  A human approves it in the CLI, then the same call is
+    repeated with ``approval_id``.
+
+    Args:
+        plan_id: plan identifier returned by batch_plan.
+        approval_id: human-approved request id bound to this plan and checksum.
+        wait: wait for completion before returning (default true).
+    """
+
+    def call() -> dict[str, Any]:
+        from open_navicat.services import batch_service as batch_module
+
+        service = batch_module.batch_service
+        summary = service.show(plan_id)
+        if not approval_id and summary.get("requiresApproval", True):
+            pending = service.request_approval(plan_id, actor=actor)
+            _audit(
+                "batch_apply",
+                decision="approval-required",
+                connection_id=str(summary.get("connectionId") or ""),
+                database=str(summary.get("database") or ""),
+                outcome="pending",
+                detail=f"batch plan {plan_id}",
+            )
+            error = ApprovalError(
+                f"batch plan '{plan_id}' needs human approval: pending request "
+                f"'{pending.id}'. A human must approve it, then repeat batch_apply "
+                f"with approval_id='{pending.id}'",
+                recoverable=True,
+            )
+            return failure(
+                error,
+                approval=pending.to_dict(),
+                plan=summary,
+                nextStep=(
+                    f"ask a human to run 'opennavicat mcp approvals approve {pending.id}', "
+                    f"then call batch_apply again with approval_id='{pending.id}'"
+                ),
+            )
+        try:
+            # Never block the service thread here: the batch worker submits its
+            # SQL back to that same thread.  Start asynchronously and join the
+            # worker from the caller's thread below when wait=True.
+            plan = service.start_apply(
+                plan_id,
+                actor=actor,
+                approval_id=approval_id,
+                approver=actor,
+                wait=False,
+            )
+        except ApprovalError as err:
+            return failure(err, plan=service.show(plan_id))
+        return ok(plan=_cell(plan.to_dict()))
+
+    out = _submit(call)
+    if not out.get("ok") or not wait:
+        return out
+    from open_navicat.services import batch_service as batch_module
+
+    service = batch_module.batch_service
+    job = service._jobs.get(plan_id)
+    if job is not None:
+        job.join()
+    return ok(plan=_cell(service.store.require(plan_id).to_dict()))
+
+
+def batch_status(plan_id: str) -> dict[str, Any]:
+    """Report a batch plan's state, progress, result and per-row errors.
+
+    Args:
+        plan_id: plan identifier returned by batch_plan.
+    """
+
+    def call() -> dict[str, Any]:
+        from open_navicat.services import batch_service as batch_module
+
+        return ok(**_cell(batch_module.batch_service.status(plan_id)))
+
+    return _submit(call)
+
+
+def batch_cancel(plan_id: str) -> dict[str, Any]:
+    """Request cancellation of a planned or running batch plan.
+
+    Args:
+        plan_id: plan identifier returned by batch_plan.
+    """
+
+    def call() -> dict[str, Any]:
+        from open_navicat.services import batch_service as batch_module
+
+        return ok(**_cell(batch_module.batch_service.cancel(plan_id)))
+
+    return _submit(call)
+
+
 #: Tools the MCP server exposes, in documentation order.
 TOOLS: tuple[Callable[..., dict[str, Any]], ...] = (
     list_connections,
@@ -1370,6 +1555,12 @@ TOOLS: tuple[Callable[..., dict[str, Any]], ...] = (
     server_diagnostics,
     execute_query,
     execute_command,
+    batch_templates,
+    batch_plan,
+    batch_preview,
+    batch_apply,
+    batch_status,
+    batch_cancel,
 )
 
 #: The public contract of each tool: name, description, JSON Schema derived
@@ -1384,6 +1575,12 @@ __all__ = [
     "DEFAULT_TIMEOUT_S",
     "MAX_ROW_LIMIT",
     "TOOLS",
+    "batch_apply",
+    "batch_cancel",
+    "batch_plan",
+    "batch_preview",
+    "batch_status",
+    "batch_templates",
     "close_session",
     "describe_relationships",
     "describe_table",

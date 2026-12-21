@@ -1,6 +1,6 @@
 # OpenNavicat 架构设计
 
-> 版本: 0.12.0 | 更新: 2026-12-21
+> 版本: 0.13.0 | 更新: 2026-12-21
 
 ## 1. 设计哲学
 
@@ -25,7 +25,7 @@ CLI-First + AI-Native + GUI-Optional
                                     │ 调用 CLI 命令
                          ┌──────────▼───────────────┐
                          │        CLI (Typer)        │
-                         │  核心交互接口，108 条子命令  │
+                         │  核心交互接口，115 条子命令  │
                          └──────────┬───────────────┘
                                     │
               ┌─────────────────────┼─────────────────────┐
@@ -119,12 +119,12 @@ main.py
 | `workspace` | `workspace_cmd.py` | 2 | init/status |
 | `update` | `update_cmd.py` | 6 | check/download/install/status/ignore/config |
 
-共 18 个命令组、108 条可执行子命令；`docs/CLI_REFERENCE.md` 由
+共 19 个命令组、115 条可执行子命令；`docs/CLI_REFERENCE.md` 由
 `scripts/gen_docs.py` 从 Typer app 反射生成，CI 用 `--check` 阻止文档漂移。
 
 #### 4.2.1 单组导入（懒加载）
 
-`cli/app.py` 导入全部 18 个命令组，每个组又带着自己的服务层，于是每条命令都要为整个
+`cli/app.py` 导入全部 19 个命令组，每个组又带着自己的服务层，于是每条命令都要为整个
 命令面买单。`cli/dispatch.py` 维护「组名 → 模块/属性」的映射，`cli_main.py` 在
 `OPENNAVICAT_LAZY_CLI`（默认开）下只导入被调用的那个组，再用一个只含该组的临时 Typer
 根重建同构的 click 命令树——因此用法、帮助与错误码和完整应用完全一致（`cloud` 这类只有

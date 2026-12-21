@@ -26,15 +26,16 @@ OpenNavicat is a full-featured database management tool inspired by [Navicat Pre
 
 ### Highlights
 
-- **CLI-First** — Every operation has a CLI command: 108 executable commands across 18 command groups, all listed in the [CLI reference](docs/CLI_REFERENCE.md). AI (LLM) can call CLI directly.
+- **CLI-First** — Every operation has a CLI command: 115 executable commands across 19 command groups, all listed in the [CLI reference](docs/CLI_REFERENCE.md). AI (LLM) can call CLI directly.
 - **AI-Native** — Natural language to SQL, query optimization, auto-fix broken SQL, intelligent data generation.
 - **Full GUI** — Navicat-like graphical interface with object browser, SQL editor, table designer, data viewer, BI dashboard, and more.
 - **Multi-Database** — MySQL/MariaDB + PostgreSQL + SQLite + DuckDB + SQL Server + ClickHouse + Oracle + MongoDB + Redis. New engines are one registry row plus one connector module.
 - **Streaming I/O** — batched import (CSV, TSV, JSON, JSONL, XLSX, Parquet) and export (CSV, TSV, JSON, Markdown, XLSX, SQL), so a large table never has to fit in memory.
+- **Guarded Batch Operations** — recipes become immutable, checksummed plans with preview, human approval for high-risk writes, before-image snapshots, row-level errors, and cancellation. See the [batch guide](docs/BATCH_OPERATIONS.md).
 - **Privacy-First** — Data masking for AI requests. Full offline mode with Ollama. Encrypted credential storage.
 - **Open Source** — MIT License. Free for personal and commercial use.
 
-Current release: **v0.12.0**.
+Current release: **v0.13.0**.
 
 ### Comparison
 
@@ -248,7 +249,8 @@ which is exactly why the rollback script is written up front.
 
 | Document | For | Description |
 |----------|-----|-------------|
-| [CLI Reference](docs/CLI_REFERENCE.md) | All users | Complete generated CLI command reference (108 commands) |
+| [CLI Reference](docs/CLI_REFERENCE.md) | All users | Complete generated CLI command reference (115 commands) |
+| [Guarded Batch Operations](docs/BATCH_OPERATIONS.md) | All users | Reviewed imports, bulk updates, approvals, snapshots, CLI/MCP control |
 | [AI Module](docs/AI_MODULE.md) | Developers | AI architecture, prompts, provider config |
 | [Architecture](docs/architecture.md) | Developers | System architecture, module design |
 | [Security](docs/SECURITY.md) | Ops/Security | Encryption, transport security |
@@ -274,16 +276,17 @@ We welcome contributions! Please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 OpenNavicat 是一款功能齐全的数据库管理工具，灵感来源于 [Navicat Premium](https://www.navicat.com/)。它提供 **CLI 优先** 的操作方式和可选的 **图形界面**（PySide6/Qt），内置 **AI 能力**，支持自然语言查询、SQL 优化和结构设计。
 
-当前版本：**v0.12.0**。
+当前版本：**v0.13.0**。
 
 ### 核心特性
 
-- **CLI 优先** — 每个操作都有对应的 CLI 命令：18 个命令组、108 条可执行命令（完整列表见 [CLI 参考手册](docs/CLI_REFERENCE.md)），AI (LLM) 可直接调用。
+- **CLI 优先** — 每个操作都有对应的 CLI 命令：19 个命令组、115 条可执行命令（完整列表见 [CLI 参考手册](docs/CLI_REFERENCE.md)），AI (LLM) 可直接调用。
 - **AI 原生** — 自然语言转 SQL、查询优化、自动修复错误 SQL、智能数据生成。
 - **完整 GUI** — 类 Navicat 图形界面，包含对象浏览器、SQL 编辑器、表设计器、数据查看器、BI 看板等。
 - **多数据库** — MySQL/MariaDB + PostgreSQL + SQLite + DuckDB + SQL Server + ClickHouse + Oracle + MongoDB + Redis。
   新增引擎只需在注册表加一行 + 写一个 connector 模块。
 - **流式导入导出** — 导入支持 CSV、TSV、JSON、JSONL、XLSX、Parquet，导出支持 CSV、TSV、JSON、Markdown、XLSX、SQL，均分批读写，大表不必一次性读进内存。
+- **受保护的批量操作** — 配方先生成不可变、带校验和的计划，支持预览、高风险写入人工审批、操作前快照、行级错误与取消。详见[批量操作指南](docs/BATCH_OPERATIONS.md)。
 - **隐私优先** — AI 请求自动脱敏，支持 Ollama 全离线模式，凭据加密存储。
 - **开源免费** — MIT 许可证，个人和商业用途均可免费使用。
 
@@ -428,7 +431,8 @@ JSON；`apply` 先重算校验和，文件在 review 之后被改过就拒绝执
 
 | 文档 | 适合 | 内容 |
 |------|------|------|
-| [CLI 参考手册](docs/CLI_REFERENCE.md) | 所有用户 | 完整的 CLI 命令参考（108 条命令，自动生成） |
+| [CLI 参考手册](docs/CLI_REFERENCE.md) | 所有用户 | 完整的 CLI 命令参考（115 条命令，自动生成） |
+| [受保护批量操作](docs/BATCH_OPERATIONS.md) | 所有用户 | 可审核导入、批量更新、审批、快照与 CLI/MCP 控制 |
 | [AI 模块设计](docs/AI_MODULE.md) | 开发者 | AI 架构、Prompt、提供商配置 |
 | [架构设计](docs/architecture.md) | 开发者 | 系统架构 |
 | [安全设计](docs/SECURITY.md) | 运维/安全 | 加密、传输安全 |

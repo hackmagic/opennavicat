@@ -97,6 +97,10 @@ ERR_UPDATE_MANIFEST = "ONV-UPD-001"
 ERR_UPDATE_SIGNATURE = "ONV-UPD-002"
 ERR_UPDATE_DOWNLOAD = "ONV-UPD-003"
 ERR_UPDATE_INSTALL = "ONV-UPD-004"
+ERR_BATCH_INVALID = "ONV-BAT-001"
+ERR_BATCH_NOT_FOUND = "ONV-BAT-002"
+ERR_BATCH_STATE = "ONV-BAT-003"
+ERR_BATCH_GUARD = "ONV-BAT-004"
 
 #: Human labels for the code catalog; used by ``opennavicat doctor``-style tooling.
 ERROR_CATALOG: dict[str, str] = {
@@ -133,6 +137,10 @@ ERROR_CATALOG: dict[str, str] = {
     ERR_UPDATE_SIGNATURE: "the update package signature could not be verified",
     ERR_UPDATE_DOWNLOAD: "the update package could not be downloaded or verified",
     ERR_UPDATE_INSTALL: "the update package could not be installed",
+    ERR_BATCH_INVALID: "the batch recipe or input is invalid",
+    ERR_BATCH_NOT_FOUND: "the batch plan could not be found",
+    ERR_BATCH_STATE: "the batch plan is not in a state that allows this operation",
+    ERR_BATCH_GUARD: "the batch plan violates its safety guard",
 }
 
 # ---- redaction -----------------------------------------------------------

@@ -771,7 +771,10 @@ class AIService:
         system = (
             "You are a database assistant. You have access to tools to explore "
             "the database schema, execute SQL queries, ask database knowledge questions, "
-            "and generate reports from data. Use them step by step. "
+            "generate reports from data, and prepare guarded data-batch plans "
+            "(batch_templates / batch_plan / batch_status). Batch plans never "
+            "write data themselves; applying one still requires a human approval "
+            "in the CLI. Use the tools step by step. "
             "When you have the answer, respond directly to the user."
         )
 
@@ -969,6 +972,82 @@ class AIService:
                                 ],
                                 temperature=0.1,
                             )
+
+                        elif fn_name == "batch_templates":
+                            from open_navicat.mcp import tools as mcp_tools
+
+                            payload = mcp_tools.batch_templates(
+                                str(fn_args.get("template", "") or "")
+                            )
+                            if payload.get("ok"):
+                                items = payload.get("template") or payload.get("templates") or []
+                                step.observation = json.dumps(
+                                    items, default=str, ensure_ascii=False
+                                )[:4000]
+                            else:
+                                err = payload.get("error") or {}
+                                step.observation = f"Error: {err.get('detail') or err}"
+
+                        elif fn_name == "batch_plan":
+                            from open_navicat.mcp import tools as mcp_tools
+
+                            recipe_obj = fn_args.get("recipe", "")
+                            recipe = (
+                                recipe_obj
+                                if isinstance(recipe_obj, str)
+                                else json.dumps(recipe_obj, ensure_ascii=False)
+                            )
+                            params = fn_args.get("params") or {}
+                            target_db = str(fn_args.get("database") or database or "")
+                            if not recipe:
+                                step.observation = "No batch recipe provided"
+                            else:
+                                payload = mcp_tools.batch_plan(
+                                    recipe,
+                                    params=params if isinstance(params, dict) else None,
+                                    connection_id=connection_id or "",
+                                    database=target_db,
+                                )
+                                if payload.get("ok"):
+                                    plan = payload.get("plan") or {}
+                                    summary = {
+                                        "id": plan.get("id"),
+                                        "status": plan.get("status"),
+                                        "stats": plan.get("stats"),
+                                        "checksum": plan.get("checksum"),
+                                        "requiresApproval": plan.get("requiresApproval"),
+                                        "preview": (plan.get("preview") or [])[:5],
+                                        "errors": (plan.get("errors") or [])[:5],
+                                    }
+                                    step.observation = json.dumps(
+                                        summary, default=str, ensure_ascii=False
+                                    )[:4000]
+                                else:
+                                    err = payload.get("error") or {}
+                                    step.observation = f"Error: {err.get('detail') or err}"
+
+                        elif fn_name == "batch_status":
+                            from open_navicat.mcp import tools as mcp_tools
+
+                            plan_id = str(fn_args.get("plan_id", "") or "")
+                            if not plan_id:
+                                step.observation = "No batch plan id provided"
+                            else:
+                                payload = mcp_tools.batch_status(plan_id)
+                                if payload.get("ok"):
+                                    summary = {
+                                        "plan": payload.get("plan"),
+                                        "running": payload.get("running"),
+                                        "progress": payload.get("progress"),
+                                        "result": payload.get("result"),
+                                        "errors": (payload.get("errors") or [])[:5],
+                                    }
+                                    step.observation = json.dumps(
+                                        summary, default=str, ensure_ascii=False
+                                    )[:4000]
+                                else:
+                                    err = payload.get("error") or {}
+                                    step.observation = f"Error: {err.get('detail') or err}"
 
                         else:
                             step.observation = f"Unknown function: {fn_name}"

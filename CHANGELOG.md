@@ -6,6 +6,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/) and this proj
 
 ---
 
+## [0.13.0] - 2026-12-21
+
+### Added
+
+- **Guarded batch operations.** New `opennavicat batch` command group
+  (`templates`, `plan`, `show`, `preview`, `apply`, `status`, `cancel`) builds
+  immutable, checksummed plans for 9 built-in templates: data import/upsert,
+  user import with password hashing, parent/student relations, notice and
+  agenda add/remove, course-plan lesson sync, library book import, library
+  stock cancellation, and checklist payment reconciliation.
+- **Plan safety and audit.** Plans validate source SHA-256 digests, row limits,
+  tenant guards and workspace policy; high-risk writes require human approval
+  bound to the plan checksum. Updates/deletes can capture before-image
+  snapshots; execution records progress, row-level errors, cancellation and
+  audit entries.
+- **MCP and AI-agent surfaces.** MCP adds `batch_templates`, `batch_plan`,
+  `batch_preview`, `batch_apply`, `batch_status` and `batch_cancel`; the AI
+  agent gets the three planning/read-only tools and cannot execute writes.
+- **Batch documentation.** Added `docs/BATCH_OPERATIONS.md` and regenerated the
+  CLI reference.
+
+### Changed
+
+- CLI now exposes 19 command groups and 115 executable commands.
+- Documentation, dependency matrix and version metadata updated to 0.13.0.
+
 ## [0.12.0] - 2026-12-21
 
 ### Added

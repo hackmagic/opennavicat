@@ -83,13 +83,16 @@ class TestContractShape:
 
 
 class TestAgentSurface:
-    def test_agent_tools_are_the_five_named_tools(self) -> None:
+    def test_agent_tools_are_the_eight_named_tools(self) -> None:
         assert [t.__name__ for t in agent_tools.AGENT_TOOLS] == [
             "search_schema",
             "list_tables",
             "execute_sql",
             "ask_ai",
             "generate_report",
+            "batch_templates",
+            "batch_plan",
+            "batch_status",
         ]
 
     def test_agent_tools_are_valid_shared_contracts(self) -> None:
