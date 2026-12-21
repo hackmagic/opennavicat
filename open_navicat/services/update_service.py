@@ -244,7 +244,9 @@ def detect_flavor() -> str:
     override = os.environ.get("OPENNAVICAT_UPDATE_FLAVOR", "").strip().lower()
     if override in ("cli", "gui"):
         return override
-    name = Path(sys.executable if getattr(sys, "frozen", False) else (sys.argv[0] or "")).stem.lower()
+    name = Path(
+        sys.executable if getattr(sys, "frozen", False) else (sys.argv[0] or "")
+    ).stem.lower()
     return "cli" if "cli" in name else "gui"
 
 
@@ -341,9 +343,7 @@ def parse_manifest(data: Any) -> UpdateInfo:
 
     platforms_raw = data.get("platforms")
     if not isinstance(platforms_raw, dict) or not platforms_raw:
-        raise UpdateError(
-            "update manifest has no platforms mapping", code=ERR_UPDATE_MANIFEST
-        )
+        raise UpdateError("update manifest has no platforms mapping", code=ERR_UPDATE_MANIFEST)
     assets: dict[str, UpdateAsset] = {}
     for raw_target, raw_asset in platforms_raw.items():
         target = normalize_target_key(str(raw_target))
@@ -399,7 +399,9 @@ def parse_manifest(data: Any) -> UpdateInfo:
         raise UpdateError("update manifest notes must be a string", code=ERR_UPDATE_MANIFEST)
     pub_date = str(data.get("pub_date", "") or "")
     return UpdateInfo(
-        version=version.strip().lstrip("v") if version.strip().lower().startswith("v") else version.strip(),
+        version=version.strip().lstrip("v")
+        if version.strip().lower().startswith("v")
+        else version.strip(),
         notes=notes,
         pub_date=pub_date,
         channel=raw_channel,
@@ -569,9 +571,7 @@ class UpdateService:
             )
         if record:
             self.record_check(info)
-        if not allow_prerelease and (
-            info.channel == "beta" or is_prerelease(info.version)
-        ):
+        if not allow_prerelease and (info.channel == "beta" or is_prerelease(info.version)):
             return UpdateCheck(
                 current_version=self.current_version,
                 latest_version=info.version,
@@ -657,9 +657,7 @@ class UpdateService:
         destination_dir = Path(output_dir) if output_dir is not None else self.downloads_dir
         destination_dir.mkdir(parents=True, exist_ok=True)
         suffix = ".exe" if asset.target.startswith("windows-") else ""
-        filename = _safe_filename(
-            asset.url, f"opennavicat-{info.version}-{asset.target}{suffix}"
-        )
+        filename = _safe_filename(asset.url, f"opennavicat-{info.version}-{asset.target}{suffix}")
         if suffix and not filename.lower().endswith(suffix):
             filename += suffix
         destination = destination_dir / filename
@@ -771,9 +769,7 @@ class UpdateService:
         asset = self.resolve_asset(info, target)
         path = Path(asset_path)
         if not path.is_file():
-            raise UpdateInstallError(
-                f"update file does not exist: {path}", code=ERR_UPDATE_INSTALL
-            )
+            raise UpdateInstallError(f"update file does not exist: {path}", code=ERR_UPDATE_INSTALL)
         actual = self._file_sha256(path)
         if actual != asset.sha256:
             raise UpdateDownloadError(

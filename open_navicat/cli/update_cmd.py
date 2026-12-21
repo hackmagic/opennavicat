@@ -97,9 +97,7 @@ def update_check(
     elif result.reason == "unsupported":
         console.print(f"[yellow]{result.error}[/yellow]")
     else:
-        console.print(
-            f"[green]OpenNavicat is up to date[/green] (v{result.current_version})."
-        )
+        console.print(f"[green]OpenNavicat is up to date[/green] (v{result.current_version}).")
     if result.reason in ("error", "unsupported"):
         raise typer.Exit(1)
 
@@ -277,7 +275,5 @@ def update_config(
     console.print(f"Update configuration ({state}):")
     console.print(f"  auto_check    = {config.get('general.auto_update', True)}")
     console.print(f"  auto_download = {config.get('general.auto_download', False)}")
-    console.print(
-        f"  manifest_url  = {config.get('update.manifest_url', '') or '(built-in)'}"
-    )
+    console.print(f"  manifest_url  = {config.get('update.manifest_url', '') or '(built-in)'}")
     console.print(f"  ignored       = {config.get('update.ignored_version', '') or '-'}")

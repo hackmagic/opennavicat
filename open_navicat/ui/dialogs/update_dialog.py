@@ -148,9 +148,7 @@ class UpdateDialog(QDialog):
         call.succeeded.connect(self._on_checked)
         call.failed.connect(self._on_check_failed)
         self._check_call = call
-        call.start(
-            lambda: self._service.check(allow_prerelease=is_prerelease(__version__))
-        )
+        call.start(lambda: self._service.check(allow_prerelease=is_prerelease(__version__)))
 
     @Slot(object)
     def _on_checked(self, result: UpdateCheck) -> None:
@@ -306,9 +304,7 @@ class UpdateDialog(QDialog):
         call.succeeded.connect(self._on_installed)
         call.failed.connect(self._on_install_failed)
         self._install_call = call
-        call.start(
-            lambda: self._service.install_downloaded(info, path, restart=True)
-        )
+        call.start(lambda: self._service.install_downloaded(info, path, restart=True))
 
     @Slot(object)
     def _on_installed(self, result: InstallResult) -> None:

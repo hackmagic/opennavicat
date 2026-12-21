@@ -1068,9 +1068,7 @@ class MainWindow(QMainWindow):
     @Slot()
     def _check_for_updates(self) -> None:
         """Open the program update dialog."""
-        dialog = UpdateDialog(
-            self, service=UpdateService(flavor=detect_flavor())
-        )
+        dialog = UpdateDialog(self, service=UpdateService(flavor=detect_flavor()))
         dialog.exec()
 
     @Slot()
