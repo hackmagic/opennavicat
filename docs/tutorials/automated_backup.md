@@ -1,76 +1,76 @@
-# 教程 3：定时备份 + 自动化运维
+# Tutorial 3: Scheduled Backups + Automated Operations
 
-**目标：** 配置数据库定时备份、调度 SQL 查询监控，并设置 AI 异常检测。
+**Goal:** Configure scheduled database backups and scheduled SQL query monitoring, and set up AI anomaly detection.
 
 ---
 
-## 1. 创建备份任务
+## 1. Create Backup Jobs
 
 ```bash
-# 创建一个每日凌晨 3 点的备份
+# Create a daily backup at 3 AM
 opennavicat backup schedule --name daily-backup --conn prod --cron "0 3 * * *" --retain 7
 
-# 创建一个每周完整备份
+# Create a weekly full backup
 opennavicat backup schedule --name weekly-full --conn prod --cron "0 5 * * 0" --compress
 ```
 
-## 2. 查看调度任务
+## 2. View Scheduled Jobs
 
 ```bash
-# 列出所有任务
+# List all jobs
 opennavicat backup jobs
 
-# 查看特定任务详情
+# View details of a specific job
 opennavicat backup jobs --name daily-backup
 ```
 
-## 3. 创建 SQL 监控任务
+## 3. Create a SQL Monitoring Job
 
-使用 AI 生成监控查询：
+Use the AI to generate a monitoring query:
 
 ```bash
 opennavicat ai ask "write a SQL query to find long-running transactions and deadlocks in MySQL"
 ```
 
-将得到的 SQL 配置为定时任务（通过 GUI Scheduler 面板或直接调用）：
+Configure the resulting SQL as a scheduled job (via the GUI Scheduler panel or by calling it directly):
 
 ```bash
 opennavicat query run "SELECT * FROM information_schema.INNODB_TRX WHERE TIME_TO_SEC(TIMEDIFF(NOW(), trx_started)) > 60"
 ```
 
-## 4. AI 异常检测
+## 4. AI Anomaly Detection
 
 ```bash
-# 分析 orders 表的异常数据
+# Analyze anomalous data in the orders table
 opennavicat ai anomaly orders total --conn prod
 
-# 数据质量检查
+# Data quality check
 opennavicat ai data-quality users --conn prod
 ```
 
-## 5. 恢复演练
+## 5. Restore Drill
 
 ```bash
-# 列出可用备份
+# List available backups
 opennavicat backup list
 
-# 恢复到测试环境
+# Restore into the test environment
 opennavicat backup restore --backup-id weekly-full-20260706 --conn prod-restore
 ```
 
-## 6. 一键导出配置为脚本
+## 6. One-Click Export of the Configuration as a Script
 
-在 GUI 中：
-1. 设置好备份、同步、监控任务
-2. 打开底部的 **CLI Commands** 面板
-3. 点击 **Export Script** → 保存为 `.sh` 或 `.ps1`
-4. 将脚本集成到 CI/CD pipeline
+In the GUI:
+1. Set up the backup, sync, and monitoring jobs
+2. Open the **CLI Commands** panel at the bottom
+3. Click **Export Script** → save as `.sh` or `.ps1`
+4. Integrate the script into your CI/CD pipeline
 
 ---
 
-## 成果
+## Outcome
 
-- ✅ 零代码配置定时备份
-- ✅ 自动化监控 + AI 异常检测
-- ✅ 可导出的运维脚本
-- ✅ 完全可重复的灾备流程
+- ✅ Zero-code configuration of scheduled backups
+- ✅ Automated monitoring + AI anomaly detection
+- ✅ Exportable operations scripts
+- ✅ Fully repeatable disaster-recovery workflow

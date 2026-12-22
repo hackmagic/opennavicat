@@ -102,7 +102,7 @@ class TestDocHeaders:
         roadmap = (ROOT / "ROADMAP.md").read_text(encoding="utf-8")
         assert f"Current: v{version}" in roadmap
         assert f"{commands} CLI commands" in roadmap
-        architecture = (ROOT / "docs" / "architecture.md").read_text(encoding="utf-8")
+        architecture = (ROOT / "docs" / "zh" / "architecture.md").read_text(encoding="utf-8")
         assert f"版本: {version}" in architecture
         assert f"{commands} 条子命令" in architecture
 

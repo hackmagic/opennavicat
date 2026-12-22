@@ -1,30 +1,30 @@
-# 模型设计器模块详细设计
+# Model Designer Module Detailed Design
 
-> 模块: model_designer/
+> Module: model_designer/
 
-## 1. 功能描述
+## 1. Feature Description
 
-对标 Navicat Data Modeler，提供 ER 图可视化设计，支持正向工程（模型→数据库）和逆向工程（数据库→模型）。
+Aiming to match Navicat Data Modeler, it provides visual ER diagram design, supporting forward engineering (model→database) and reverse engineering (database→model).
 
-## 2. 核心功能
+## 2. Core Features
 
-| 功能 | 说明 |
+| Feature | Description |
 |------|------|
-| ER 图绘制 | 可视化创建实体/表、属性/列、关系/外键 |
-| 正向工程 | 模型设计完成后 → 生成 DDL → 部署到数据库 |
-| 逆向工程 | 从已有数据库加载 Schema → 生成 ER 图 |
-| 模型转换 | 概念模型 → 逻辑模型 → 物理模型 |
-| 数据字典 | 生成 PDF 文档，包含表/列/索引/外键说明 |
+| ER diagram drawing | Visually create entities/tables, attributes/columns, relations/foreign keys |
+| Forward engineering | After the model design is complete → generate DDL → deploy to the database |
+| Reverse engineering | Load the Schema from an existing database → generate the ER diagram |
+| Model conversion | Conceptual model → logical model → physical model |
+| Data dictionary | Generate a PDF document with table/column/index/foreign key descriptions |
 
-## 3. 数据结构
+## 3. Data Structures
 
 ```python
 class ModelEntity:
-    """ER 图中的实体/表"""
+    """Entity/table in the ER diagram"""
     name: str
     columns: list[ModelColumn]
     color: str
-    position: (x, y)  # 画布位置
+    position: (x, y)  # Canvas position
 
 class ModelColumn:
     name: str
@@ -36,7 +36,7 @@ class ModelColumn:
     comment: str
 
 class ModelRelation:
-    """实体间关系"""
+    """Relation between entities"""
     from_entity: str
     from_column: str
     to_entity: str
@@ -44,7 +44,7 @@ class ModelRelation:
     relation_type: "1:1" | "1:N" | "M:N"
 ```
 
-## 4. UI 设计
+## 4. UI Design
 
 ```
 ┌─────────────────────────────────────────────────────────┐
@@ -77,10 +77,10 @@ class ModelRelation:
 └─────────────────────────────────────────────────────────┘
 ```
 
-## 5. 实现技术
+## 5. Implementation Technologies
 
-- **画布**: QGraphicsScene + QGraphicsView
-- **实体渲染**: QGraphicsItem (圆角矩形 + 列列表)
-- **关系渲染**: QGraphicsPathItem (贝塞尔曲线连接线)
-- **拖拽**: 实体可拖动，连线自动更新
-- **导出**: ReportLab 或 WeasyPrint 生成 PDF 数据字典
+- **Canvas**: QGraphicsScene + QGraphicsView
+- **Entity rendering**: QGraphicsItem (rounded rectangles + column list)
+- **Relation rendering**: QGraphicsPathItem (bezier curve connectors)
+- **Drag & drop**: Entities are draggable, and connection lines update automatically
+- **Export**: ReportLab or WeasyPrint to generate the PDF data dictionary

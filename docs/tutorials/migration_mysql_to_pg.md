@@ -1,62 +1,62 @@
-# 教程 2：数据库迁移 MySQL → PostgreSQL
+# Tutorial 2: Database Migration MySQL → PostgreSQL
 
-**目标：** 将 MySQL 数据库结构+数据迁移到 PostgreSQL。
+**Goal:** Migrate a MySQL database's schema + data to PostgreSQL.
 
 ---
 
-## 1. 添加两个连接
+## 1. Add Two Connections
 
 ```bash
-# MySQL 源库
+# MySQL source database
 opennavicat conn add --name mysql-source --host 192.168.1.100 --port 3306 --user root --password pass --database myapp
 
-# PostgreSQL 目标库
+# PostgreSQL target database
 opennavicat conn add --name pg-target --host 192.168.1.101 --port 5432 --user postgres --password pass --database myapp
 ```
 
-## 2. 结构同步
+## 2. Schema Sync
 
 ```bash
-# 查看差异
+# View the differences
 opennavicat schema diff mysql-source pg-target
 
-# 同步结构
+# Sync the schema
 opennavicat schema sync mysql-source pg-target --apply
 ```
 
-## 3. 数据同步
+## 3. Data Sync
 
 ```bash
-# 全量数据同步
+# Full data sync
 opennavicat data sync mysql-source pg-target --apply
 ```
 
-## 4. AI 辅助方言转换
+## 4. AI-Assisted Dialect Conversion
 
-如果遇到不兼容的 SQL：
+If you run into incompatible SQL:
 
 ```bash
-# 让 AI 帮忙转换
+# Let the AI do the conversion
 opennavicat ai ask "convert this MySQL SQL to PostgreSQL: SELECT * FROM users WHERE DATE(created_at) = '2026-01-01'"
 ```
 
-## 5. 验证迁移结果
+## 5. Verify the Migration
 
 ```bash
-# 切换到 PostgreSQL 查询
+# Switch to PostgreSQL to query
 opennavicat conn open pg-target
 
-# 检查行数
+# Check row counts
 opennavicat query run "SELECT COUNT(*) FROM users"
 
-# 用 AI 验证数据完整性
+# Verify data integrity with the AI
 opennavicat ai ask "compare row counts between mysql-source and pg-target databases"
 ```
 
 ---
 
-## 成果
+## Outcome
 
-- ✅ 无需手动编写 DDL 转换脚本
-- ✅ 结构 + 数据一步完成
-- ✅ AI 辅助解决方言差异
+- ✅ No need to hand-write DDL conversion scripts
+- ✅ Schema + data done in one step
+- ✅ AI assists with dialect differences

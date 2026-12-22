@@ -1,26 +1,26 @@
-# 自动化调度模块详细设计
+# Automation Scheduling Module Detailed Design
 
-> 模块: automation_service
+> Module: automation_service
 
-## 1. 功能描述
+## 1. Feature Description
 
-定时执行数据库管理任务，如备份、数据传输、SQL 查询、数据同步、导入导出等。
+Execute database management tasks on a schedule, such as backups, data transfer, SQL queries, data synchronization, import/export, and more.
 
-## 2. 任务类型
+## 2. Task Types
 
-| 任务 | 说明 |
+| Task | Description |
 |------|------|
-| 备份 (Backup) | 定时 mysqldump，可选邮件发送 |
-| 查询 (Query) | 定时执行 SQL，结果可导出/邮件 |
-| 数据传输 (Transfer) | 定时跨库迁移数据 |
-| 数据同步 (Sync) | 定时结构/数据同步 |
-| 数据生成 (Generate) | 定时生成测试数据 |
-| 数据字典 (Dictionary) | 定时生成并导出数据字典 PDF |
-| 导入/导出 (Import/Export) | 定时文件导入或导出 |
+| Backup | Scheduled mysqldump, with optional email delivery |
+| Query | Scheduled SQL execution, results can be exported/emailed |
+| Transfer | Scheduled data migration across databases |
+| Sync | Scheduled structure/data synchronization |
+| Generate | Scheduled test data generation |
+| Dictionary | Scheduled data dictionary PDF generation and export |
+| Import/Export | Scheduled file import or export |
 
-## 3. 调度引擎
+## 3. Scheduling Engine
 
-使用 APScheduler：
+Uses APScheduler:
 
 ```python
 from apscheduler.schedulers.qt import QtScheduler
@@ -28,7 +28,7 @@ from apscheduler.triggers.cron import CronTrigger
 
 scheduler = QtScheduler()
 
-# 每天凌晨 2 点备份
+# Back up daily at 2 a.m.
 scheduler.add_job(
     backup_job,
     CronTrigger(hour=2, minute=0),
@@ -37,9 +37,9 @@ scheduler.add_job(
 )
 ```
 
-## 4. 作业存储
+## 4. Job Store
 
-SQLite 存储作业配置：
+SQLite stores the job configuration:
 
 ```sql
 CREATE TABLE automation_jobs (
@@ -47,8 +47,8 @@ CREATE TABLE automation_jobs (
     name         TEXT NOT NULL,
     job_type     TEXT NOT NULL,  -- backup/query/transfer/sync/import/export
     connection_id TEXT NOT NULL,
-    config       TEXT NOT NULL,  -- JSON: 具体任务参数
-    cron_expr    TEXT NOT NULL,  -- cron 表达式
+    config       TEXT NOT NULL,  -- JSON: task-specific parameters
+    cron_expr    TEXT NOT NULL,  -- cron expression
     enabled      INTEGER DEFAULT 1,
     notify_email TEXT DEFAULT '',
     created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,

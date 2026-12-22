@@ -1,48 +1,48 @@
-# SQL 查询编辑器模块详细设计
+# SQL Query Editor Module Detailed Design
 
-> 模块: sql_editor / query_engine / sql_formatter
+> Module: sql_editor / query_engine / sql_formatter
 
-## 1. 功能描述
+## 1. Functional Description
 
-提供完整的 SQL 编辑、执行、结果查看体验，支持 CLI 和 GUI 双模式。CLI 模式是主交互方式，GUI 模式是可视化等效。
+Provides a complete SQL editing, execution, and result viewing experience, supporting both CLI and GUI modes. CLI mode is the primary interaction method; GUI mode is its visual equivalent.
 
-## 2. 功能矩阵
+## 2. Feature Matrix
 
-### 2.1 CLI 模式 (query 命令组)
+### 2.1 CLI Mode (query command group)
 
-| 子命令 | 说明 | AI 增强 |
+| Subcommand | Description | AI Enhancement |
 |--------|------|---------|
-| `query run` | 执行原始 SQL | — |
-| `query file` | 执行 SQL 文件 | — |
-| `query explain` | 执行计划分析 | — |
-| `query nl` | 自然语言→SQL→执行 | ✅ LLM 生成 SQL |
-| `query history` | 查看历史查询 | — |
+| `query run` | Execute raw SQL | — |
+| `query file` | Execute SQL file | — |
+| `query explain` | Execution plan analysis | — |
+| `query nl` | Natural language→SQL→execute | ✅ LLM generates SQL |
+| `query history` | View query history | — |
 
-### 2.2 GUI 模式 (SQLEditorWidget)
+### 2.2 GUI Mode (SQLEditorWidget)
 
-| 功能 | 状态 | 实现 |
+| Feature | Status | Implementation |
 |------|------|------|
-| 语法高亮 | ✅ | QSyntaxHighlighter |
-| SQL 美化 | ✅ | sqlparse.format() |
-| 多语句执行 | ✅ | sqlparse.split() |
-| 结果表格 | ✅ | QTableWidget |
-| 执行时间/行数 | ✅ | 状态栏 |
-| 自动补全 | 🔄 计划 | information_schema 表/列 |
-| 代码片段 | 🔄 计划 | SQLite 存储 |
-| 查询构建器 | 📋 计划 | 拖拽可视化 |
-| 结果引脚 | 📋 计划 | 固定结果标签 |
+| Syntax highlighting | ✅ | QSyntaxHighlighter |
+| SQL beautification | ✅ | sqlparse.format() |
+| Multi-statement execution | ✅ | sqlparse.split() |
+| Result table | ✅ | QTableWidget |
+| Execution time/row count | ✅ | Status bar |
+| Auto-completion | 🔄 Planned | information_schema tables/columns |
+| Code snippets | 🔄 Planned | SQLite storage |
+| Query builder | 📋 Planned | Drag-and-drop visualization |
+| Result pins | 📋 Planned | Pin result tabs |
 
-### 2.3 核心差异
+### 2.3 Key Differences
 
-| 维度 | CLI 模式 | GUI 模式 |
+| Dimension | CLI Mode | GUI Mode |
 |------|---------|----------|
-| 交互方式 | 命令行参数 + stdin | 键盘 + 鼠标 |
-| 结果展示 | Rich 表格 / JSON / CSV | QTableWidget |
-| 管道友好 | ✅ `\| jq` `\| wc -l` | ❌ |
-| CI/CD 集成 | ✅ `opennavicat query run "SQL"` | ❌ |
-| AI Agent 调用 | ✅ LLM 可直接调用 | ❌ |
+| Interaction | Command-line arguments + stdin | Keyboard + mouse |
+| Result display | Rich tables / JSON / CSV | QTableWidget |
+| Pipe-friendly | ✅ `\| jq` `\| wc -l` | ❌ |
+| CI/CD integration | ✅ `opennavicat query run "SQL"` | ❌ |
+| AI Agent invocation | ✅ Directly callable by LLM | ❌ |
 
-## 3. 查询执行流程
+## 3. Query Execution Flow
 
 ```
 ┌──────────────┐    ┌──────────────┐    ┌──────────────┐
@@ -51,39 +51,39 @@
 │  query nl     │    │  .explain()  │    │              │
 │  sql_editor   │    │  .count()    │    │              │
 └──────────────┘    └──────────────┘    └──────────────┘
-                           │                    │
-                           ▼                    ▼
-                    ┌──────────────┐    ┌──────────────┐
-                    │ SQL 格式化   │    │  aiomysql    │
-                    │ sqlparse     │    │  cur.execute │
-                    │ 美化/拆分    │    │  fetchall()  │
-                    └──────────────┘    └──────────────┘
+                       │                    │
+                       ▼                    ▼
+                ┌──────────────┐    ┌──────────────┐
+                │ SQL format   │    │  aiomysql    │
+                │ sqlparse     │    │  cur.execute │
+                │ format/split │    │  fetchall()  │
+                └──────────────┘    └──────────────┘
 ```
 
-## 4. 类设计
+## 4. Class Design
 
 ### QueryEngine (services/query_engine.py)
 
-核心方法:
+Core methods:
 
 ```python
 def execute(connection_id, sql) -> QueryResult
-    """执行单条 SQL，返回结构化结果"""
+    """Execute a single SQL statement and return a structured result"""
     connector = connection_pool.get(connection_id)
     loop = asyncio.new_event_loop()
     return loop.run_until_complete(connector.execute(sql))
 
 def execute_script(connection_id, script) -> list[QueryResult]
-    """拆分多语句脚本并逐条执行"""
+    """Split a multi-statement script and execute it statement by statement"""
     for stmt in sqlparse.split(script):
         results.append(self.execute(connection_id, stmt))
 
 def explain(connection_id, sql) -> QueryResult
-    """EXPLAIN 执行计划"""
+    """EXPLAIN execution plan"""
     return self.execute(connection_id, f"EXPLAIN {sql}")
 
 def explain_format_json(connection_id, sql) -> QueryResult
-    """JSON 格式执行计划"""
+    """Execution plan in JSON format"""
     return self.execute(connection_id, f"EXPLAIN FORMAT=JSON {sql}")
 ```
 
@@ -94,26 +94,26 @@ def explain_format_json(connection_id, sql) -> QueryResult
 class QueryResult:
     success: bool
     error_message: str
-    columns: list[ColumnMeta]    # SELECT 结果列
-    rows: list[list]             # 数据行
+    columns: list[ColumnMeta]    # SELECT result columns
+    rows: list[list]             # data rows
     row_count: int
     affected_rows: int           # INSERT/UPDATE/DELETE
     insert_id: int | None
     execution_time_ms: float
-    plan: str                    # EXPLAIN 输出
+    plan: str                    # EXPLAIN output
     warnings: list[str]
 ```
 
-## 5. NL→SQL 数据流
+## 5. NL→SQL Data Flow
 
 ```
-用户: "查询最近30天销售额前10的商品"
+User: "Query the top 10 products by sales over the last 30 days"
 
     │
     ▼
 query_cmd.natural_language_query()
     │
-    ├── 1. Schema Context 构建
+    ├── 1. Schema Context construction
     │     metadata_service.list_databases(conn_id)
     │     metadata_service.list_tables(conn_id, db)
     │     metadata_service.get_table_info(conn_id, db, table)
@@ -138,30 +138,30 @@ query_cmd.natural_language_query()
           format_output(rows, "table", "Top 10 Products (30 days)")
 ```
 
-## 6. SQL 美化 (sql_formatter.py)
+## 6. SQL Beautification (sql_formatter.py)
 
-| 功能 | 函数 | 说明 |
+| Feature | Function | Description |
 |------|------|------|
-| 美化 | `beautify(sql)` | 缩进 + 关键字大写 |
-| 压缩 | `minify(sql)` | 去除多余空格，紧凑输出 |
-| 提取表名 | `extract_table_names(sql)` | 解析 FROM/JOIN/INTO |
-| 拆分语句 | `split_statements(sql)` | 按 `;` 分割 |
-| 判断类型 | `is_select()/is_ddl()/is_dml()` | SQL 类型检测 |
+| Beautification | `beautify(sql)` | Indentation + uppercase keywords |
+| Minification | `minify(sql)` | Remove extra whitespace, compact output |
+| Extract table names | `extract_table_names(sql)` | Parse FROM/JOIN/INTO |
+| Split statements | `split_statements(sql)` | Split on `;` |
+| Type detection | `is_select()/is_ddl()/is_dml()` | SQL type detection |
 
-## 7. 执行引擎性能
+## 7. Execution Engine Performance
 
-| 场景 | 延迟 | 说明 |
+| Scenario | Latency | Description |
 |------|------|------|
-| `SELECT 1` | < 5ms | 连接池复用 |
-| 简单查询 (100行) | 5-50ms | 取决于网络 |
-| 复杂查询 (10万行) | 100ms-5s | 取决于 DB 性能 |
-| EXPLAIN | < 20ms | 不扫描数据 |
-| 数据导出 (10万行) | 1-10s | 序列化 + 写入文件 |
+| `SELECT 1` | < 5ms | Connection pool reuse |
+| Simple query (100 rows) | 5-50ms | Depends on network |
+| Complex query (100K rows) | 100ms-5s | Depends on DB performance |
+| EXPLAIN | < 20ms | Does not scan data |
+| Data export (100K rows) | 1-10s | Serialization + file writing |
 
-## 8. 未来扩展
+## 8. Future Extensions
 
-- **AI 查询构建器**: "帮我建一个查询: 本月每个城市的订单量"
-- **查询结果缓存**: 相同 SQL 短时间复用结果
-- **流式结果**: 超大结果集分批输出 (CLI 模式)
-- **查询对比**: 并排比较两个查询结果
-- **SQL Review**: AI 审查 SQL 安全性和性能
+- **AI query builder**: "Build me a query: order volume for each city this month"
+- **Query result cache**: reuse results for identical SQL within a short time
+- **Streaming results**: output very large result sets in batches (CLI mode)
+- **Query comparison**: compare two query results side by side
+- **SQL Review**: AI review of SQL security and performance

@@ -1,30 +1,30 @@
-# 开发指南
+# Development Guide
 
-> 版本: 0.10.2 | 更新: 2026-12-20
+> Version: 0.10.2 | Updated: 2026-12-20
 
-## 1. 开发环境搭建
+## 1. Setting Up the Development Environment
 
-### 1.1 前置要求
+### 1.1 Prerequisites
 
-| 工具 | 版本 | 获取方式 |
+| Tool | Version | How to Obtain |
 |------|------|----------|
-| Python | 3.10+ | python.org 或 winget install Python.Python.3.11 |
+| Python | 3.10+ | python.org or winget install Python.Python.3.11 |
 | Poetry | 1.7+ | `pip install poetry` |
 | Git | 2.30+ | git-scm.com |
-| MySQL Client | 8.0+ | (可选, 用于备份恢复) |
+| MySQL Client | 8.0+ | (optional, for backup and restore) |
 
-### 1.2 一键设置
+### 1.2 One-Step Setup
 
 ```bash
 # Windows
 scripts\setup_dev.sh
 
-# 或手动
+# or manually
 poetry install
 poetry run pytest tests/ -v
 ```
 
-### 1.3 IDE 推荐配置 (VS Code)
+### 1.3 Recommended IDE Configuration (VS Code)
 
 ```json
 {
@@ -42,38 +42,38 @@ poetry run pytest tests/ -v
 }
 ```
 
-## 2. 项目约定
+## 2. Project Conventions
 
-### 2.1 代码风格
+### 2.1 Code Style
 
-- **格式化**: Ruff (兼容 Black 风格), 行宽 100
-- **类型注解**: 全部函数使用 `from __future__ import annotations` + 完整类型注解
-- **导入排序**: Ruff I (isort 兼容)
-- **命名规范**:
-  - 类: `PascalCase`
-  - 函数/变量: `snake_case`
-  - 常量: `UPPER_SNAKE_CASE`
-  - 私有: `_prefix`
+- **Formatting**: Ruff (Black-compatible style), line width 100
+- **Type annotations**: all functions use `from __future__ import annotations` + full type annotations
+- **Import sorting**: Ruff I (isort compatible)
+- **Naming conventions**:
+  - Classes: `PascalCase`
+  - Functions/variables: `snake_case`
+  - Constants: `UPPER_SNAKE_CASE`
+  - Private: `_prefix`
 
-运行检查:
+Run checks:
 ```bash
 poetry run ruff check open_navicat/
 poetry run mypy open_navicat/
 ```
 
-### 2.2 测试规范
+### 2.2 Testing Conventions
 
 ```bash
-poetry run pytest tests/ -v                       # 全部测试
-poetry run pytest tests/unit/ -v                   # 仅单元测试
-poetry run pytest tests/ -v --cov=open_navicat    # 带覆盖率
+poetry run pytest tests/ -v                       # all tests
+poetry run pytest tests/unit/ -v                   # unit tests only
+poetry run pytest tests/ -v --cov=open_navicat    # with coverage
 ```
 
-测试文件命名: `test_<module>.py`
-测试类命名: `Test<Module>`
-测试函数命名: `test_<scenario>`
+Test file naming: `test_<module>.py`
+Test class naming: `Test<Module>`
+Test function naming: `test_<scenario>`
 
-### 2.3 Git 提交规范
+### 2.3 Git Commit Conventions
 
 ```
 <type>(<scope>): <description>
@@ -83,38 +83,38 @@ poetry run pytest tests/ -v --cov=open_navicat    # 带覆盖率
 Co-Authored-By: AtomCode <noreply@atomgit.com>
 ```
 
-| Type | 场景 |
+| Type | Scenario |
 |------|------|
-| `feat` | 新功能 |
-| `fix` | 修复 |
-| `docs` | 文档 |
-| `refactor` | 重构 |
-| `test` | 测试 |
-| `chore` | 构建/工具 |
+| `feat` | New feature |
+| `fix` | Bug fix |
+| `docs` | Documentation |
+| `refactor` | Refactoring |
+| `test` | Tests |
+| `chore` | Build/tooling |
 
-### 2.4 分支策略
+### 2.4 Branching Strategy
 
 ```
-main          — 稳定版本
-  ├── develop  — 开发主线
-  │    ├── feat/xxx  — 功能分支
-  │    ├── fix/xxx   — 修复分支
-  │    └── docs/xxx  — 文档分支
-  └── release/x.x — 发布分支
+main          — stable version
+  ├── develop  — development mainline
+  │    ├── feat/xxx  — feature branches
+  │    ├── fix/xxx   — fix branches
+  │    └── docs/xxx  — documentation branches
+  └── release/x.x — release branches
 ```
 
-## 3. 模块开发流程
+## 3. Module Development Workflow
 
-### 3.1 添加新服务
+### 3.1 Adding a New Service
 
-1. 在 `open_navicat/services/` 创建 `<name>_service.py`
-2. 实现类，单例模式
-3. 在 `services/__init__.py` 导出
-4. 在 `cli/` 中创建对应的 CLI 命令
-5. 编写测试 `tests/unit/test_<name>_service.py`
-6. 编写文档 `docs/modules/<name>.md`
+1. Create `<name>_service.py` under `open_navicat/services/`
+2. Implement the class using the singleton pattern
+3. Export it in `services/__init__.py`
+4. Create the corresponding CLI command under `cli/`
+5. Write tests `tests/unit/test_<name>_service.py`
+6. Write docs `docs/modules/<name>.md`
 
-### 3.2 添加新 CLI 命令
+### 3.2 Adding a New CLI Command
 
 ```python
 # examples/cli/example_cmd.py
@@ -136,112 +136,112 @@ def say_hello(
     console.print(f"[green]{msg}[/green]")
 ```
 
-然后在 `cli/app.py` 注册:
+Then register it in `cli/app.py`:
 ```python
 from open_navicat.cli.example_cmd import example_app
 app.add_typer(example_app, name="example", help="Example commands")
 ```
 
-### 3.3 添加新数据库支持
+### 3.3 Adding New Database Support
 
-1. 在 `open_navicat/drivers/` 创建 `xxx_connector.py`，继承 `BaseConnector`
-2. 在 `open_navicat/drivers/registry.py` 的 `DRIVER_REGISTRY` 里加一行（引擎键、默认端口、模块名、类名、可选依赖），连接池、CLI 和 GUI 都会自动看到它
-3. 用 `poetry run python scripts/build_dependency_matrix.py` 重新生成依赖矩阵，确认没有分层违规
+1. Create `xxx_connector.py` under `open_navicat/drivers/`, inheriting from `BaseConnector`
+2. Add one row to `DRIVER_REGISTRY` in `open_navicat/drivers/registry.py` (engine key, default port, module name, class name, optional dependencies); the connection pool, CLI, and GUI all pick it up automatically
+3. Regenerate the dependency matrix with `poetry run python scripts/build_dependency_matrix.py` and confirm there are no layering violations
 
 ```python
 class PostgreSQLConnector(BaseConnector):
     """PostgreSQL connector implementation."""
     async def connect(self) -> bool: ...
     async def list_databases(self) -> list[DatabaseInfo]: ...
-    # ... 实现所有抽象方法
+    # ... implement all abstract methods
 ```
 
-### 3.4 添加插件钩子
+### 3.4 Adding Plugin Hooks
 
-插件通过 `BasePlugin` 的 `get_*` 钩子向宿主注册扩展点。新增一个钩子要同时改四处，`tests/unit/test_plugin_hooks_schema.py` 会检查它们是否一致：
+Plugins register extension points with the host through the `get_*` hooks of `BasePlugin`. Adding a new hook requires changing four places at once, and `tests/unit/test_plugin_hooks_schema.py` checks that they stay consistent:
 
-1. `open_navicat/plugin/base.py`：给出默认实现（返回 `{}`，插件只覆写自己用到的钩子）
-2. `open_navicat/plugin/manager.py`：在 `WIRED_HOOKS` 里登记钩子名和收集结果的属性
-3. `open_navicat/plugin/permissions.py`：在 `HOOK_PERMISSIONS` 里写清所需权限（不需要权限就写空元组）
-4. 下表的对应行
+1. `open_navicat/plugin/base.py`: provide the default implementation (returns `{}`; plugins only override the hooks they use)
+2. `open_navicat/plugin/manager.py`: register the hook name and the attribute that collects results in `WIRED_HOOKS`
+3. `open_navicat/plugin/permissions.py`: spell out the required permissions in `HOOK_PERMISSIONS` (use an empty tuple when no permission is needed)
+4. The corresponding row in the table below
 
-| 钩子 | 所需权限 | 结果去向 |
+| Hook | Required permissions | Where results go |
 | --- | --- | --- |
-| `get_export_formats` | `filesystem.write` | 导出格式列表 |
-| `get_mask_rules` | — | 结果脱敏规则 |
-| `get_notification_backends` | `notification.send` | 通知后端 |
+| `get_export_formats` | `filesystem.write` | Export format list |
+| `get_mask_rules` | — | Result masking rules |
+| `get_notification_backends` | `notification.send` | Notification backends |
 
-插件是第三方代码，因此 `plugin.json` 必须声明 `plugin_api_version`（如 `"1.0"`）；主版本与宿主 `PLUGIN_API_VERSION` 不一致时安装即拒绝，避免导入后挂在某个随机钩子上。`on_load`、各个钩子和 `on_ready` 都在独立线程里执行，超过 `HOOK_TIMEOUT_S`（导入为 `IMPORT_TIMEOUT_S`）就跳过并记入 `PluginManager.load_errors`，不会卡住启动或 GUI 线程。
+Plugins are third-party code, so `plugin.json` must declare `plugin_api_version` (e.g. `"1.0"`); when its major version does not match the host's `PLUGIN_API_VERSION`, installation is rejected outright, preventing the plugin from hanging on some random hook after import. `on_load`, each hook, and `on_ready` all run in separate threads; when one exceeds `HOOK_TIMEOUT_S` (imported as `IMPORT_TIMEOUT_S`), it is skipped and recorded in `PluginManager.load_errors`, so startup and the GUI thread are never blocked.
 
-## 4. 调试指南
+## 4. Debugging Guide
 
-### 4.1 本地调试 CLI
+### 4.1 Debugging the CLI Locally
 
 ```bash
-# 直接运行
+# Run directly
 poetry run opennavicat conn list
 
-# Python 调试
+# Python debugging
 python -m open_navicat.main conn list
 
-# 详细日志
+# Verbose logging
 export LOG_LEVEL=DEBUG
 poetry run opennavicat query run "SELECT 1"
 ```
 
-### 4.2 本地调试 GUI
+### 4.2 Debugging the GUI Locally
 
 ```bash
 poetry run opennavicat gui
-# 或
+# or
 export OPENNAVICAT_MODE=gui
 poetry run opennavicat
 ```
 
-### 4.3 AI 模块调试
+### 4.3 Debugging the AI Module
 
 ```bash
-# 打印发送给 LLM 的完整 Prompt
+# Print the full prompt sent to the LLM
 export OPENNAVICAT_AI_DEBUG=true
 
-# 测试不通 AI 提供商
+# Test different AI providers
 export OPENNAVICAT_AI_PROVIDER=openai
 export OPENNAVICAT_AI_PROVIDER=ollama
 ```
 
-## 5. 构建与发布
+## 5. Build and Release
 
-### 5.1 构建 Python 包
+### 5.1 Building the Python Package
 
 ```bash
-poetry build                    # 构建 sdist + wheel
-poetry publish --dry-run       # 发布测试
+poetry build                    # build sdist + wheel
+poetry publish --dry-run       # test publishing
 ```
 
-### 5.2 构建单文件可执行文件
+### 5.2 Building Standalone Executables
 
-项目提供两个 PyInstaller spec 文件，分别构建 CLI 和 GUI 包：
+The project provides two PyInstaller spec files that build the CLI and GUI packages respectively:
 
 ```bash
 pip install pyinstaller
 
-# CLI 包 (Windows x64 为 50.6MB，不含 Qt)
+# CLI package (50.6 MB on Windows x64, without Qt)
 pyinstaller opennavicat-cli.spec
 
-# GUI 包 (Windows x64 为 90.6MB，含 PySide6)
+# GUI package (90.6 MB on Windows x64, with PySide6)
 pyinstaller opennavicat-gui.spec
 ```
 
-> 体积为 v0.9.0 发布产物实测值。Linux 包明显更大（CLI 86.0 MB / GUI 146.9 MB），macOS arm64 介于两者之间（CLI 51.3 MB / GUI 79.8 MB），差异主要来自 DuckDB 的 manylinux wheel。
+> The sizes are measured values from the v0.9.0 release artifacts. Linux packages are noticeably larger (CLI 86.0 MB / GUI 146.9 MB), and macOS arm64 falls in between (CLI 51.3 MB / GUI 79.8 MB); the difference mainly comes from the DuckDB manylinux wheel.
 
-产物在 `dist/` 目录：
-- `dist/opennavicat-cli` (或 `.exe`) — 纯 CLI
-- `dist/opennavicat` (或 `.exe`) — 完整 GUI
+Artifacts are in the `dist/` directory:
+- `dist/opennavicat-cli` (or `.exe`) — CLI only
+- `dist/opennavicat` (or `.exe`) — full GUI
 
 ## 6. CI/CD
 
 ```yaml
-# .github/workflows/ci.yml (参考)
+# .github/workflows/ci.yml (reference)
 name: CI
 on: [push, pull_request]
 jobs:
@@ -256,25 +256,25 @@ jobs:
       - run: poetry run pytest tests/ -v
 ```
 
-## 7. 常见问题
+## 7. FAQ
 
-### Q: `aiomysql` 在 Windows 上报错？
+### Q: Does `aiomysql` error on Windows?
 
-A: 确保使用 Python 3.10+，安装 `asyncio` 事件循环策略:
+A: Make sure you are on Python 3.10+ and install the `asyncio` event loop policy:
 ```python
 import asyncio
 asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 ```
 
-### Q: mysqldump 命令找不到？
+### Q: mysqldump command not found?
 
-A: 安装 MySQL Client 工具:
-- Windows: 下载 MySQL Installer → 勾选 "MySQL Command Line Client"
-- 或者使用 `choco install mysql` (需要 MySQL 服务器)
+A: Install the MySQL Client tools:
+- Windows: download the MySQL Installer → check "MySQL Command Line Client"
+- or use `choco install mysql` (requires a MySQL server)
 
-### Q: 如何在无 GPU 机器上使用 AI 功能？
+### Q: How to use AI features on a machine without a GPU?
 
-A: 使用远程 API (OpenAI / DeepSeek) 或本地的 ollama (CPU 推理):
+A: Use a remote API (OpenAI / DeepSeek) or local ollama (CPU inference):
 ```bash
 export OPENNAVICAT_AI_PROVIDER=ollama
 export OPENNAVICAT_AI_API_BASE=http://localhost:11434

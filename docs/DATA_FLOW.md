@@ -1,14 +1,14 @@
-# 完整数据流设计
+# Complete Data Flow Design
 
-> 版本: 0.10.2 | 更新: 2026-12-20
+> Version: 0.10.2 | Updated: 2026-12-20
 
-本文档覆盖 OpenNavicat 所有核心操作的数据流，包括 CLI 模式和 GUI 模式。
+This document covers the data flow of all core operations in OpenNavicat, in both CLI mode and GUI mode.
 
 ---
 
-## 1. 连接管理数据流
+## 1. Connection Management Data Flow
 
-### 1.1 CLI: 新建并激活连接
+### 1.1 CLI: Create and Activate a Connection
 
 ```
 CLI: opennavicat conn add --name prod --host prod.example.com --test
@@ -47,7 +47,7 @@ User CLI ──→ query_cmd.run_sql()
                     └── Rich Table → Console
 ```
 
-### 1.2 GUI: 连接对话框
+### 1.2 GUI: Connection Dialog
 
 ```
 User → MainWindow._new_connection()
@@ -63,9 +63,9 @@ User → MainWindow._new_connection()
 
 ---
 
-## 2. SQL 查询数据流
+## 2. SQL Query Data Flow
 
-### 2.1 CLI: 执行 SQL
+### 2.1 CLI: Execute SQL
 
 ```
 User: opennavicat query run "SELECT * FROM users LIMIT 5" --conn prod --format json
@@ -92,10 +92,10 @@ query_cmd.run_sql()
   └── Exit
 ```
 
-### 2.2 CLI: 自然语言查询
+### 2.2 CLI: Natural Language Query
 
 ```
-User: opennavicat query nl "查询最近7天的注册用户" --conn prod
+User: opennavicat query nl "query users registered in the last 7 days" --conn prod
 
 query_cmd.natural_language_query()
   ├── _resolve_conn("prod") → conn_id
@@ -108,14 +108,14 @@ query_cmd.natural_language_query()
   │         {"role": "user", "content": "Schema:\n{ctx}\n\nConvert:\n{desc}"}
   │    ])
   │
-  ├── Console.print(Syntax(sql, "sql"))  # 显示生成的 SQL
+  ├── Console.print(Syntax(sql, "sql"))  # show the generated SQL
   ├── result = QueryEngine.execute(conn_id, sql)
-  │    └── (同上)
+  │    └── (same as above)
   ├── format_output(rows, "table", title)
   └── Exit
 ```
 
-### 2.3 GUI: SQL 编辑器
+### 2.3 GUI: SQL Editor
 
 ```
 User types SQL → Ctrl+Enter
@@ -124,19 +124,19 @@ SQLEditorWidget._execute()
   ├── sql = self._editor.toPlainText()
   ├── connector = ConnectionPool.get(self._connection_id)
   ├── result = asyncio.run(connector.execute(sql))
-  │    └── (同上，使用 aiomysql)
+  │    └── (same as above, using aiomysql)
   └── self._display_result(result)
        ├── success?
-       │    ├── YES → 填充 QTableWidget / 状态栏信息
-       │    └── NO  → 显示错误信息
-       └── self.executed.emit(result)  # 信号
+       │    ├── YES → fill QTableWidget / status bar info
+       │    └── NO  → show error message
+       └── self.executed.emit(result)  # signal
 ```
 
 ---
 
-## 3. 数据浏览数据流
+## 3. Data Browsing Data Flow
 
-### 3.1 CLI: 分页浏览
+### 3.1 CLI: Paged Browsing
 
 ```
 User: opennavicat data browse mydb.users --limit 100 --offset 0 --order "id DESC"
@@ -147,7 +147,7 @@ data_cmd.browse_table()
   └── format_output(result.rows, "table", title="mydb.users (100 rows)")
 ```
 
-### 3.2 GUI: 表双击打开
+### 3.2 GUI: Double-Click a Table to Open It
 
 ```
 User double-click "users" in ObjectBrowser
@@ -165,9 +165,9 @@ ObjectBrowser._open_table(item)
 
 ---
 
-## 4. Schema 同步数据流
+## 4. Schema Sync Data Flow
 
-### 4.1 CLI: 比较差异
+### 4.1 CLI: Compare Differences
 
 ```
 User: opennavicat schema diff mydb mydb_staging --conn prod
@@ -188,17 +188,17 @@ schema_cmd.schema_diff()
   └── format_output(diff_rows, "table", "Schema Diff")
 ```
 
-### 4.2 CLI: 同步
+### 4.2 CLI: Sync
 
 ```
 User: opennavicat schema sync mydb mydb_staging --conn prod --apply
 
 schema_cmd.schema_sync()
-  ├── 同 diff 获取差异
+  ├── Get differences the same way as diff
   ├── for each missing table in target:
   │     info = metadata_service.get_table_info(conn_id, "mydb", table)
   │     ddl = generate_create_table(info)
-  │     Console.print(ddl)  # 预览
+  │     Console.print(ddl)  # preview
   │
   ├── if --apply:
   │     for each ddl:
@@ -209,17 +209,17 @@ schema_cmd.schema_sync()
 
 ---
 
-## 5. AI 数据流
+## 5. AI Data Flow
 
-### 5.1 自然语言→SQL→执行
+### 5.1 Natural Language → SQL → Execution
 
 ```
-User: opennavicat query nl "每个月的销售额趋势" --conn prod
+User: opennavicat query nl "monthly sales revenue trend" --conn prod
 
 ┌─────────────────────────────────────────────────────────────────┐
 │                                                                  │
 │  [User Input]                                                    │
-│    "每个月的销售额趋势"                                           │
+│    "monthly sales revenue trend"                                │
 │       ↓                                                         │
 │  [Schema Context Builder]                                        │
 │    SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE                    │
@@ -232,7 +232,7 @@ User: opennavicat query nl "每个月的销售额趋势" --conn prod
 │                created_at(DATETIME), status(VARCHAR)            │
 │      mydb.products: id(INT), name(VARCHAR), price(DECIMAL)      │
 │      ...                                                        │
-│    Natural language: "每个月的销售额趋势"                          │
+│    Natural language: "monthly sales revenue trend"              │
 │       ↓                                                         │
 │  [LLM Response: SQL]                                             │
 │    SELECT DATE_FORMAT(created_at, '%Y-%m') AS month,            │
@@ -260,12 +260,12 @@ User: opennavicat query nl "每个月的销售额趋势" --conn prod
 ### 5.2 AI Schema Design → Deploy
 
 ```
-User: opennavicat schema design "博客系统: 用户发文章评论" --deploy --conn prod
+User: opennavicat schema design "Blog system: users post articles and comments" --deploy --conn prod
 
 ┌─────────────────────────────────────────────────────────────────┐
 │                                                                  │
 │  [User Input]                                                    │
-│    "博客系统: 用户发文章评论"                                       │
+│    "Blog system: users post articles and comments"              │
 │       ↓                                                         │
 │  [System Prompt]                                                 │
 │    "You are a database architect. Design clean, normalized       │
@@ -294,9 +294,9 @@ User: opennavicat schema design "博客系统: 用户发文章评论" --deploy -
 
 ---
 
-## 6. 备份恢复数据流
+## 6. Backup and Restore Data Flow
 
-### 6.1 备份
+### 6.1 Backup
 
 ```
 User: opennavicat backup create mydb --output backup.sql --compress
@@ -311,7 +311,7 @@ backup_cmd.backup_database()
   └── Console: "✓ Backup completed: backup.sql.gz (123.4 KB)"
 ```
 
-### 6.2 恢复
+### 6.2 Restore
 
 ```
 User: opennavicat backup restore mydb backup.sql --create-db
@@ -327,9 +327,9 @@ backup_cmd.restore_database()
 
 ---
 
-## 7. 数据导入导出数据流
+## 7. Data Import/Export Data Flow
 
-### 7.1 导出
+### 7.1 Export
 
 ```
 User: opennavicat data export mydb.orders --format json --where "status='paid'"
@@ -345,7 +345,7 @@ data_cmd.export_data()
   └── Console: "✓ Exported 500 rows to orders.json"
 ```
 
-### 7.2 导入
+### 7.2 Import
 
 ```
 User: opennavicat data import mydb.users users.csv --batch-size 500

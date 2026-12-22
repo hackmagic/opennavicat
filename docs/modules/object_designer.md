@@ -1,33 +1,33 @@
-# 对象设计器模块详细设计
+# Object Designer Module Detailed Design
 
-> 模块: object_designer/
+> Module: object_designer/
 
-## 1. 功能描述
+## 1. Feature Description
 
-可视化创建和修改数据库对象（表、视图、存储过程、函数、事件、触发器），生成对应的 DDL 语句。
+Visually create and modify database objects (tables, views, stored procedures, functions, events, triggers), generating the corresponding DDL statements.
 
-## 2. 表设计器 (TableDesigner)
+## 2. Table Designer (TableDesigner)
 
-### 功能列表
+### Feature List
 
-| 功能 | 说明 |
+| Feature | Description |
 |------|------|
-| 列管理 | 添加/删除/排序 列，编辑名称/类型/长度/默认值/注释 |
-| 索引管理 | 主键/唯一/普通/全文/空间索引 |
-| 外键管理 | 引用表/列、ON DELETE/UPDATE 规则 |
-| 表选项 | 引擎/字符集/排序规则/AUTO_INCREMENT/注释 |
-| DDL 预览 | 实时生成 CREATE/ALTER TABLE 语句 |
-| 执行 | 将 DDL 发送到服务器执行 |
+| Column management | Add/delete/reorder columns; edit name/type/length/default/comment |
+| Index management | Primary/unique/normal/full-text/spatial indexes |
+| Foreign key management | Referenced table/column, ON DELETE/UPDATE rules |
+| Table options | Engine/character set/collation/AUTO_INCREMENT/comment |
+| DDL preview | Generate CREATE/ALTER TABLE statements in real time |
+| Execute | Send the DDL to the server for execution |
 
-### SQL 生成
+### SQL Generation
 
-使用 `utils/sql_generator.py`:
+Uses `utils/sql_generator.py`:
 
-- **新建表**: `generate_create_table(TableInfo)` → `CREATE TABLE ...`
-- **修改表**: 对比新旧 TableInfo → `ALTER TABLE ... ADD/DROP/MODIFY`
-- **删除表**: `DROP TABLE IF EXISTS ...`
+- **New table**: `generate_create_table(TableInfo)` → `CREATE TABLE ...`
+- **Modify table**: Compare the old and new TableInfo → `ALTER TABLE ... ADD/DROP/MODIFY`
+- **Drop table**: `DROP TABLE IF EXISTS ...`
 
-### 界面布局
+### Interface Layout
 
 ```
 ┌──────────────────────────────────────────────────────┐
@@ -55,22 +55,22 @@
 └───────┴──────────────────────────────────────────────┘
 ```
 
-## 3. 视图设计器 (ViewDesigner)
+## 3. View Designer (ViewDesigner)
 
-- 可视化选择表/列
-- 设置 JOIN 条件
-- WHERE/ORDER BY/GROUP BY/HAVING 条件编辑
-- 实时 SQL 预览
+- Visually select tables/columns
+- Set JOIN conditions
+- WHERE/ORDER BY/GROUP BY/HAVING condition editing
+- Real-time SQL preview
 
-## 4. 存储过程/函数设计器 (RoutineDesigner)
+## 4. Stored Procedure/Function Designer (RoutineDesigner)
 
-- 代码编辑器 (语法高亮)
-- 参数管理 (IN/OUT/INOUT)
-- DDL 预览与执行
-- 调试功能 (未来)
+- Code editor (syntax highlighting)
+- Parameter management (IN/OUT/INOUT)
+- DDL preview and execution
+- Debugging (future)
 
-## 5. 未来扩展
+## 5. Future Extensions
 
-- **事件设计器**: 定时 SQL 执行配置
-- **触发器设计器**: BEFORE/AFTER INSERT/UPDATE/DELETE
-- **用户管理**: GRANT/REVOKE 可视化
+- **Event designer**: Scheduled SQL execution configuration
+- **Trigger designer**: BEFORE/AFTER INSERT/UPDATE/DELETE
+- **User management**: Visual GRANT/REVOKE

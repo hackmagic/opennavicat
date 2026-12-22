@@ -286,7 +286,7 @@ OpenNavicat 是一款功能齐全的数据库管理工具，灵感来源于 [Nav
 - **多数据库** — MySQL/MariaDB + PostgreSQL + SQLite + DuckDB + SQL Server + ClickHouse + Oracle + MongoDB + Redis。
   新增引擎只需在注册表加一行 + 写一个 connector 模块。
 - **流式导入导出** — 导入支持 CSV、TSV、JSON、JSONL、XLSX、Parquet，导出支持 CSV、TSV、JSON、Markdown、XLSX、SQL，均分批读写，大表不必一次性读进内存。
-- **受保护的批量操作** — 配方先生成不可变、带校验和的计划，支持预览、高风险写入人工审批、操作前快照、行级错误与取消。详见[批量操作指南](docs/BATCH_OPERATIONS.md)。
+- **受保护的批量操作** — 配方先生成不可变、带校验和的计划，支持预览、高风险写入人工审批、操作前快照、行级错误与取消。详见[批量操作指南](docs/zh/BATCH_OPERATIONS.md)。
 - **隐私优先** — AI 请求自动脱敏，支持 Ollama 全离线模式，凭据加密存储。
 - **开源免费** — MIT 许可证，个人和商业用途均可免费使用。
 
@@ -431,14 +431,16 @@ JSON；`apply` 先重算校验和，文件在 review 之后被改过就拒绝执
 
 | 文档 | 适合 | 内容 |
 |------|------|------|
-| [CLI 参考手册](docs/CLI_REFERENCE.md) | 所有用户 | 完整的 CLI 命令参考（115 条命令，自动生成） |
-| [受保护批量操作](docs/BATCH_OPERATIONS.md) | 所有用户 | 可审核导入、批量更新、审批、快照与 CLI/MCP 控制 |
-| [AI 模块设计](docs/AI_MODULE.md) | 开发者 | AI 架构、Prompt、提供商配置 |
-| [架构设计](docs/architecture.md) | 开发者 | 系统架构 |
-| [安全设计](docs/SECURITY.md) | 运维/安全 | 加密、传输安全 |
-| [隐私保护](docs/PRIVACY.md) | 所有用户 | AI 数据范围、脱敏、Ollama 离线方案 |
-| [开发指南](docs/DEVELOPMENT.md) | 贡献者 | 环境搭建、代码规范、测试 |
-| [部署指南](docs/DEPLOYMENT.md) | 运维 | 安装、打包、CI/CD、Docker |
+| [CLI 参考手册（英文）](docs/CLI_REFERENCE.md) | 所有用户 | 完整的 CLI 命令参考（115 条命令，自动生成） |
+| [受保护批量操作](docs/zh/BATCH_OPERATIONS.md) | 所有用户 | 可审核导入、批量更新、审批、快照与 CLI/MCP 控制 |
+| [AI 模块设计](docs/zh/AI_MODULE.md) | 开发者 | AI 架构、Prompt、提供商配置 |
+| [架构设计](docs/zh/architecture.md) | 开发者 | 系统架构 |
+| [安全设计](docs/zh/SECURITY.md) | 运维/安全 | 加密、传输安全 |
+| [隐私保护](docs/zh/PRIVACY.md) | 所有用户 | AI 数据范围、脱敏、Ollama 离线方案 |
+| [教程](docs/zh/tutorials/README.md) | 所有用户 | 端到端实战示例 |
+| [开发指南](docs/zh/DEVELOPMENT.md) | 贡献者 | 环境搭建、代码规范、测试 |
+| [数据流设计](docs/zh/DATA_FLOW.md) | 开发者 | 数据流图 |
+| [部署指南](docs/zh/DEPLOYMENT.md) | 运维 | 安装、打包、CI/CD、Docker |
 
 ### 技术栈
 
