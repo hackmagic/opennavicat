@@ -3,7 +3,7 @@
 > 本文件由 `scripts/gen_docs.py` 从 `open_navicat/cli/app.py` 自动生成，请勿手工编辑 —— 修改后运行 `poetry run python scripts/gen_docs.py --lang zh_CN`。
 > 版本：0.13.0 | 可执行命令：115 条 | 命令分组：19 个
 
-下表列出 `opennavicat` CLI 的全部可执行子命令。顶层别名只记录一次：`ask` is an alias for `ai`。
+下表列出 `opennavicat` CLI 的全部可执行子命令。顶层别名只记录一次：`ask` 是 `ai` 的别名。
 
 ## 顶层选项
 

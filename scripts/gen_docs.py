@@ -50,6 +50,8 @@ _SCAFFOLD: dict[str, dict[str, str]] = {
         "Command groups: {groups}",
         "intro": "Every executable subcommand exposed by the `opennavicat` CLI is listed "
         "below. Top-level aliases are documented once: {aliases}.",
+        "alias_pair": "`{alias}` is an alias for `{canonical}`",
+        "alias_join": ", ",
         "h_top_options": "## Top-level options",
         "th_option": "| Option | Type | Description |",
         "h_groups": "## Command groups at a glance",
@@ -76,6 +78,8 @@ _SCAFFOLD: dict[str, dict[str, str]] = {
         "version": "> 版本：{version} | 可执行命令：{leaves} 条 | 命令分组：{groups} 个",
         "intro": "下表列出 `opennavicat` CLI 的全部可执行子命令。"
         "顶层别名只记录一次：{aliases}。",
+        "alias_pair": "`{alias}` 是 `{canonical}` 的别名",
+        "alias_join": "，",
         "h_top_options": "## 顶层选项",
         "th_option": "| 选项 | 类型 | 说明 |",
         "h_groups": "## 命令分组总览",
@@ -252,8 +256,9 @@ def build_document(lang: str = "en_US") -> str:
     leaves = collect_leaves(root, ALIASES)
     groups = collect_groups(root, ALIASES, scaffold)
     counts = Counter(leaf.path[0] for leaf in leaves)
-    alias_notes = ", ".join(
-        f"`{alias}` is an alias for `{canon}`" for alias, canon in sorted(ALIASES.items())
+    alias_notes = scaffold["alias_join"].join(
+        scaffold["alias_pair"].format(alias=alias, canonical=canon)
+        for alias, canon in sorted(ALIASES.items())
     )
 
     out: list[str] = [
