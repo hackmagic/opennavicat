@@ -48,7 +48,7 @@
 | 文档 | 适合 | 内容 |
 |------|------|------|
 | [README](../README.md) | 所有人 | 项目介绍、快速上手 ([EN](../README.md#english) / [中文](../README.md#简体中文)) |
-| [CLI 参考手册（英文）](CLI_REFERENCE.md) | 所有用户 | 全部 115 条 CLI 命令完整参考（自动生成，英文） |
+| [CLI 参考手册](zh/CLI_REFERENCE.md) | 所有用户 | 全部 115 条 CLI 命令完整参考（自动生成） |
 | [受保护批量操作](zh/BATCH_OPERATIONS.md) | 所有用户 | 可审核的数据导入、批量更新、审批、快照与 CLI/MCP 控制 |
 | [程序更新](zh/UPDATES.md) | 所有用户 | 更新源、校验机制、CLI/GUI 控制与发布签名 |
 | [安全设计](zh/SECURITY.md) | 运维/安全 | 加密方案、传输安全 |

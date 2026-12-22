@@ -280,7 +280,7 @@ OpenNavicat 是一款功能齐全的数据库管理工具，灵感来源于 [Nav
 
 ### 核心特性
 
-- **CLI 优先** — 每个操作都有对应的 CLI 命令：19 个命令组、115 条可执行命令（完整列表见 [CLI 参考手册](docs/CLI_REFERENCE.md)），AI (LLM) 可直接调用。
+- **CLI 优先** — 每个操作都有对应的 CLI 命令：19 个命令组、115 条可执行命令（完整列表见 [CLI 参考手册](docs/zh/CLI_REFERENCE.md)），AI (LLM) 可直接调用。
 - **AI 原生** — 自然语言转 SQL、查询优化、自动修复错误 SQL、智能数据生成。
 - **完整 GUI** — 类 Navicat 图形界面，包含对象浏览器、SQL 编辑器、表设计器、数据查看器、BI 看板等。
 - **多数据库** — MySQL/MariaDB + PostgreSQL + SQLite + DuckDB + SQL Server + ClickHouse + Oracle + MongoDB + Redis。
@@ -431,7 +431,7 @@ JSON；`apply` 先重算校验和，文件在 review 之后被改过就拒绝执
 
 | 文档 | 适合 | 内容 |
 |------|------|------|
-| [CLI 参考手册（英文）](docs/CLI_REFERENCE.md) | 所有用户 | 完整的 CLI 命令参考（115 条命令，自动生成） |
+| [CLI 参考手册](docs/zh/CLI_REFERENCE.md) | 所有用户 | 完整的 CLI 命令参考（115 条命令，自动生成） |
 | [受保护批量操作](docs/zh/BATCH_OPERATIONS.md) | 所有用户 | 可审核导入、批量更新、审批、快照与 CLI/MCP 控制 |
 | [AI 模块设计](docs/zh/AI_MODULE.md) | 开发者 | AI 架构、Prompt、提供商配置 |
 | [架构设计](docs/zh/architecture.md) | 开发者 | 系统架构 |

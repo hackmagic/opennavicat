@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+import sys
 
 import typer
 from rich.console import Console
@@ -105,4 +106,19 @@ def main_callback(
 
 def cli_main() -> None:
     """Entry point for CLI mode."""
-    app()
+    # ``app()`` builds the Click command and runs it in one step, leaving no
+    # seam to translate the tree first.  Do the same three things Typer's
+    # ``__call__`` does, with the translation in between.
+    import typer.main
+
+    from open_navicat.cli.i18n_cli import translate_tree
+
+    # Private in Typer, so tolerate its absence rather than break --help on a
+    # future version: without it Click's own error output still works, only
+    # developer-facing pretty tracebacks are lost.
+    hook = getattr(typer.main, "except_hook", None)
+    if hook is not None and sys.excepthook != hook:
+        sys.excepthook = hook
+    command = typer.main.get_command(app)
+    translate_tree(command, ALIASES)
+    command()

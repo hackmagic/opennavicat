@@ -30,10 +30,12 @@ repos:
         pass_filenames: false
       - id: gen-docs
         name: CLI reference matches Typer app
-        entry: python scripts/gen_docs.py --check
+        # Both language trees are generated from the same tree, so one hook
+        # covers them; the zh file can go stale by translation edits alone.
+        entry: bash -c 'python scripts/gen_docs.py --check && python scripts/gen_docs.py --lang zh_CN --check'
         language: system
         pass_filenames: false
-        files: '^(open_navicat/(cli/|__init__\.py)|docs/CLI_REFERENCE\.md|scripts/gen_docs\.py)'
+        files: '^(open_navicat/(cli/|__init__\.py|i18n/)|docs/(zh/)?CLI_REFERENCE\.md|scripts/gen_docs\.py)'
       - id: dependency-matrix
         name: module dependency matrix
         entry: python scripts/build_dependency_matrix.py --check

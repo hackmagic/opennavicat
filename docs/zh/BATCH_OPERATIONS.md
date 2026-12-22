@@ -88,6 +88,6 @@ AI Agent 可以调用 `batch_templates`、`batch_plan`、`batch_status` 来准�
 
 ## 相关文档
 
-- [CLI 参考手册（英文）](../CLI_REFERENCE.md) — 自动生成的命令语法
+- [CLI 参考手册](CLI_REFERENCE.md) — 自动生成的命令语法
 - [安全设计](SECURITY.md) — 策略、审批与审计
 - [程序更新](UPDATES.md) — 更新源与发布签名

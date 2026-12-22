@@ -119,8 +119,10 @@ main.py
 | `workspace` | `workspace_cmd.py` | 2 | init/status |
 | `update` | `update_cmd.py` | 6 | check/download/install/status/ignore/config |
 
-共 19 个命令组、115 条可执行子命令；`docs/CLI_REFERENCE.md` 由
-`scripts/gen_docs.py` 从 Typer app 反射生成，CI 用 `--check` 阻止文档漂移。
+共 19 个命令组、115 条可执行子命令；`docs/CLI_REFERENCE.md`（英文）与
+`docs/zh/CLI_REFERENCE.md`（中文）都由 `scripts/gen_docs.py` 从 Typer app
+反射生成，CI 用 `--check` 阻止文档漂移。命令树的 `help` 文案按命令路径取
+i18n 键（`cli.<路径>.help`），`--lang zh_CN` 生成的就是中文版。
 
 #### 4.2.1 单组导入（懒加载）
 
