@@ -100,6 +100,9 @@ jobs:
           }
 
       - name: Upload assets to draft release
+        # The default shell on Windows is PowerShell, where the bash-style
+        # line continuations below are a parse error.
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
