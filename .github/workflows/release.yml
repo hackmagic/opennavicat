@@ -36,6 +36,15 @@ on:
         required: false
         default: false
         type: boolean
+    # Declared so callers may use `secrets: inherit` (GitHub rejects a
+    # workflow_call without a secrets block when the caller inherits).
+    secrets:
+      OPENNAVICAT_UPDATE_SIGNING_KEY:
+        description: "Ed25519 seed for signing latest.json (optional)"
+        required: false
+      PYPI_API_TOKEN:
+        description: "PyPI token for stable releases (optional)"
+        required: false
 
 permissions:
   contents: read

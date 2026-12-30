@@ -54,8 +54,7 @@ RULES: tuple[AdvisoryRule, ...] = (
         product="PostgreSQL",
         cve="CVE-2024-0985",
         title="REFRESH MATERIALIZED VIEW CONCURRENTLY SQL injection",
-        affected="12.0 - 12.17, 13.0 - 13.13, 14.0 - 14.10, "
-        "15.0 - 15.5, 16.0 - 16.1",
+        affected="12.0 - 12.17, 13.0 - 13.13, 14.0 - 14.10, " "15.0 - 15.5, 16.0 - 16.1",
         fixed_version="12.18 / 13.14 / 14.11 / 15.6 / 16.2",
         severity="high",
         reference="https://nvd.nist.gov/vuln/detail/CVE-2024-0985",
@@ -117,8 +116,7 @@ RULES: tuple[AdvisoryRule, ...] = (
         product="Redis",
         cve="CVE-2024-31449",
         title="Lua bit library leads to remote code execution",
-        affected="6.0.0 - 6.0.20, 6.2.0 - 6.2.16, 7.0.0 - 7.0.15, "
-        "7.2.0 - 7.2.4, 7.4.0 - 7.4.1",
+        affected="6.0.0 - 6.0.20, 6.2.0 - 6.2.16, 7.0.0 - 7.0.15, " "7.2.0 - 7.2.4, 7.4.0 - 7.4.1",
         fixed_version="6.0.21 / 6.2.17 / 7.0.16 / 7.2.5 / 7.4.2",
         severity="high",
         reference="https://nvd.nist.gov/vuln/detail/CVE-2024-31449",

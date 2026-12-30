@@ -1442,7 +1442,9 @@ def check_server_advisories(
                     f"server advisory check does not know engine '{resolved_engine}'",
                     recoverable=True,
                 )
-            result = query_engine.execute(cid, statement, timeout=security.get_policy().timeout_s or None)
+            result = query_engine.execute(
+                cid, statement, timeout=security.get_policy().timeout_s or None
+            )
             if not result.success:
                 raise SQLError(
                     result.error_message or "could not read server version", recoverable=True
