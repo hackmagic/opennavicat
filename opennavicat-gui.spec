@@ -11,7 +11,10 @@ from PyInstaller.utils.hooks.qt import pyside6_library_info
 
 # ── Version info generated from open_navicat/__init__.py ──────────────────────
 import open_navicat
-VER = tuple(int(x) for x in open_navicat.__version__.split("."))
+# Prerelease suffixes (0.14.1-dev.20261230) are not valid Windows version
+# components; the binary version uses the numeric release part only.
+_VER_PARTS = [int(x) for x in open_navicat.__version__.split("-", 1)[0].split(".")]
+VER = tuple((_VER_PARTS + [0, 0, 0])[:3])
 VER_STR = ".".join(str(x) for x in VER)
 _VERSION_INFO = f"""# UTF-8
 VSVersionInfo(
