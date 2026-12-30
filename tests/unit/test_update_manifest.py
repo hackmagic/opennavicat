@@ -10,7 +10,12 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from open_navicat.services.update_service import parse_manifest, verify_update_info
-from scripts.build_update_manifest import build_manifest, main, signature_payload
+from scripts.build_update_manifest import (
+    ARTIFACT_TARGETS,
+    build_manifest,
+    main,
+    signature_payload,
+)
 
 
 def _seed() -> tuple[bytes, str]:
@@ -73,6 +78,70 @@ def test_build_manifest_cli_requires_key(tmp_path: Path) -> None:
                 "0.12.0",
                 "--output",
                 str(tmp_path / "latest.json"),
+            ]
+        )
+
+
+def test_build_manifest_require_all_reports_missing(tmp_path: Path) -> None:
+    artifacts = tmp_path / "artifacts"
+    artifacts.mkdir()
+    (artifacts / "opennavicat-windows-x64.exe").write_bytes(b"x")
+    with pytest.raises(SystemExit) as excinfo:
+        build_manifest(
+            artifacts_dir=artifacts,
+            version="0.14.0",
+            tag="v0.14.0",
+            notes="",
+            repository="hackmagic/OpenNavicat",
+            pub_date="2026-12-30T00:00:00Z",
+            require_all=True,
+        )
+    message = str(excinfo.value)
+    assert "missing release artifacts" in message
+    assert "opennavicat-cli-windows-x64.exe" in message
+    assert "opennavicat-windows-x64.exe" not in message
+
+
+def test_cli_require_all_accepts_complete_set(tmp_path: Path) -> None:
+    artifacts = tmp_path / "artifacts"
+    artifacts.mkdir()
+    for filename in ARTIFACT_TARGETS:
+        (artifacts / filename).write_bytes(filename.encode())
+    out = tmp_path / "latest.json"
+    code = main(
+        [
+            "--artifacts-dir",
+            str(artifacts),
+            "--version",
+            "0.14.0",
+            "--tag",
+            "v0.14.0",
+            "--output",
+            str(out),
+            "--allow-unsigned",
+            "--require-all",
+        ]
+    )
+    assert code == 0
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert len(data["platforms"]) == len(ARTIFACT_TARGETS)
+
+
+def test_cli_require_all_fails_on_partial_set(tmp_path: Path) -> None:
+    artifacts = tmp_path / "artifacts"
+    artifacts.mkdir()
+    (artifacts / "opennavicat-windows-x64.exe").write_bytes(b"x")
+    with pytest.raises(SystemExit):
+        main(
+            [
+                "--artifacts-dir",
+                str(artifacts),
+                "--version",
+                "0.14.0",
+                "--output",
+                str(tmp_path / "latest.json"),
+                "--allow-unsigned",
+                "--require-all",
             ]
         )
 

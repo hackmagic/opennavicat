@@ -339,6 +339,27 @@ def test_manifest_url_precedence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     assert service.manifest_url == "https://explicit.test/latest.json"
 
 
+def test_manifest_url_defaults_by_version_channel(tmp_path: Path) -> None:
+    stable = UpdateService(
+        config_dir=tmp_path,
+        config_obj=FakeConfig(),
+        current_version="0.14.0",
+        platform_name="win32",
+        machine="AMD64",
+        flavor="gui",
+    )
+    assert stable.manifest_url == us.DEFAULT_MANIFEST_URL
+    nightly = UpdateService(
+        config_dir=tmp_path,
+        config_obj=FakeConfig(),
+        current_version="0.14.1-dev.2026123000",
+        platform_name="win32",
+        machine="AMD64",
+        flavor="gui",
+    )
+    assert nightly.manifest_url == us.NIGHTLY_MANIFEST_URL
+
+
 # ---- download --------------------------------------------------------------
 
 

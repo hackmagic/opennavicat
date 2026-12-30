@@ -68,6 +68,12 @@ UPDATE_PUBLIC_KEY = "Gdj5uPbfiYZblKdK0yu+o5L7YOyFE6LnpRu7vNSOS3U="
 DEFAULT_MANIFEST_URL = (
     "https://github.com/hackmagic/OpenNavicat/releases/latest/download/latest.json"
 )
+#: Rolling feed written by the nightly workflow.  Nightly (prerelease) builds
+#: follow it by default so they can update to the next nightly build; stable
+#: builds keep using ``DEFAULT_MANIFEST_URL``.
+NIGHTLY_MANIFEST_URL = (
+    "https://github.com/hackmagic/OpenNavicat/releases/download/nightly/latest.json"
+)
 MANIFEST_URL_ENV = "OPENNAVICAT_UPDATE_URL"
 PUBLIC_KEY_ENV = "OPENNAVICAT_UPDATE_PUBLIC_KEY"
 SIGNATURE_PREFIX = "opennavicat-update-v1"
@@ -489,7 +495,18 @@ class UpdateService:
         configured = self._config.get("update.manifest_url", "") if self._config else ""
         if configured:
             return str(configured)
-        return os.environ.get(MANIFEST_URL_ENV, "").strip() or DEFAULT_MANIFEST_URL
+        override = os.environ.get(MANIFEST_URL_ENV, "").strip()
+        if override:
+            return override
+        try:
+            default = (
+                NIGHTLY_MANIFEST_URL
+                if is_prerelease(self.current_version)
+                else DEFAULT_MANIFEST_URL
+            )
+        except ValueError:
+            default = DEFAULT_MANIFEST_URL
+        return default
 
     def state(self) -> dict[str, Any]:
         try:
@@ -993,6 +1010,7 @@ def update_interval_elapsed(last_check: str, minimum_hours: float) -> bool:
 
 __all__ = [
     "DEFAULT_MANIFEST_URL",
+    "NIGHTLY_MANIFEST_URL",
     "InstallResult",
     "UpdateAsset",
     "UpdateCheck",

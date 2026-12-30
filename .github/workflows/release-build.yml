@@ -1,0 +1,112 @@
+name: Release build
+
+# Reusable build workflow called by release.yml.  Each matrix job builds both
+# executables, writes a .sha256 checksum for every asset and uploads them
+# straight into the draft release created by the caller.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "Release tag the artifacts belong to"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.os }} ${{ matrix.arch }}
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            arch: x64
+            cli_artifact: opennavicat-cli-windows-x64.exe
+            gui_artifact: opennavicat-windows-x64.exe
+          - os: macos-latest
+            arch: arm64
+            cli_artifact: opennavicat-cli-macos-arm64
+            gui_artifact: opennavicat-macos-arm64
+          - os: ubuntu-latest
+            arch: x64
+            cli_artifact: opennavicat-cli-linux-x64
+            gui_artifact: opennavicat-linux-x64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install system dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libxrender1 libxext6
+
+      - name: Install Poetry
+        run: pip install poetry
+
+      - name: Install dependencies
+        # Every extra, not just the default install: the frozen binaries are the
+        # only way most users get OpenNavicat, and an optional driver that is
+        # absent from the build surfaces as an unexplainable connect failure.
+        run: poetry install --all-extras
+
+      - name: Install PyInstaller
+        run: poetry run pip install pyinstaller
+
+      - name: Build CLI executable
+        run: poetry run pyinstaller --clean opennavicat-cli.spec
+
+      - name: Build GUI executable
+        run: poetry run pyinstaller --clean opennavicat-gui.spec
+
+      - name: Rename artifacts (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: |
+          mv dist/opennavicat-cli dist/${{ matrix.cli_artifact }}
+          mv dist/opennavicat dist/${{ matrix.gui_artifact }}
+
+      - name: Rename artifacts (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          Rename-Item -Path dist/opennavicat-cli.exe -NewName ${{ matrix.cli_artifact }}
+          Rename-Item -Path dist/opennavicat.exe -NewName ${{ matrix.gui_artifact }}
+
+      - name: Write checksums (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: |
+          cd dist
+          sha256sum "${{ matrix.cli_artifact }}" > "${{ matrix.cli_artifact }}.sha256"
+          sha256sum "${{ matrix.gui_artifact }}" > "${{ matrix.gui_artifact }}.sha256"
+
+      - name: Write checksums (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          foreach ($name in @('${{ matrix.cli_artifact }}', '${{ matrix.gui_artifact }}')) {
+            $hash = (Get-FileHash -Algorithm SHA256 -Path "dist/$name").Hash.ToLower()
+            "$hash  $name" | Set-Content -Path "dist/$name.sha256" -Encoding ascii
+          }
+
+      - name: Upload assets to draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release upload "${{ inputs.tag }}" \
+            "dist/${{ matrix.cli_artifact }}" \
+            "dist/${{ matrix.cli_artifact }}.sha256" \
+            "dist/${{ matrix.gui_artifact }}" \
+            "dist/${{ matrix.gui_artifact }}.sha256" \
+            --clobber

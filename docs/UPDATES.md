@@ -37,6 +37,50 @@ Target keys are `<os>-<arch>-<flavor>`: `windows-x64-gui`, `windows-x64-cli`,
 `macos-arm64-gui`, `macos-arm64-cli`, `linux-x64-gui`, `linux-x64-cli`.  A
 generic `<os>-<arch>` entry is used as a fallback for GUI builds.
 
+Prerelease builds (for example a nightly `0.14.1-dev.2026123000`) read the
+rolling nightly feed instead of `releases/latest`, unless
+`update.manifest_url` or `OPENNAVICAT_UPDATE_URL` is set:
+
+```text
+https://github.com/hackmagic/OpenNavicat/releases/download/nightly/latest.json
+```
+
+## Release pipeline
+
+Releases are assembled as a draft and published only when every artifact is
+present (`release.yml`):
+
+1. `create-release` verifies the tag matches `__version__`, generates release
+   notes against the previous stable release and creates (or reuses) a draft
+   release.  A tag that already has a published release fails the run.
+2. `binaries` calls the reusable `release-build.yml` workflow, which builds the
+   CLI and GUI executables on Windows x64, macOS ARM64 and Linux x64 and
+   uploads each asset together with a `.sha256` checksum file.
+3. `updater-manifest` downloads the assets, builds `latest.json` with
+   `--require-all` (a missing platform fails the run instead of silently
+   shipping a partial feed) and uploads it.
+4. `publish` flips the draft to published.  Only then is the release visible
+   and the update feed live.
+5. Stable releases only: `pypi` publishes to PyPI and `docker` pushes the
+   multi-arch image to GHCR.  Nightly and prerelease tags skip both.
+
+## Nightly builds
+
+`nightly.yml` runs daily at 18:00 UTC (02:00 Asia/Shanghai) and on manual
+dispatch (`force` builds even when there are no new commits):
+
+* The prepare job bumps the patch version to `<base>-dev.<YYYYMMDD><seq>`,
+  commits the change to `open_navicat/__init__.py` and `pyproject.toml`, and
+  pushes the tag only (no branch push).
+* The release job calls `release.yml` with `nightly: true`, producing a
+  prerelease with binaries, checksums and `latest.json`.
+* The channel job copies `latest.json` to the rolling `nightly` prerelease
+  (the feed nightly builds follow) and keeps only the newest 14 nightly
+  releases, deleting older ones and their tags.
+
+Nightly tags parse as prereleases, so their manifests are `beta` and the
+default feed for a nightly build is the `nightly` release manifest.
+
 ## Verification
 
 * The manifest URL and every asset URL must use HTTPS.
@@ -50,8 +94,9 @@ generic `<os>-<arch>` entry is used as a fallback for GUI builds.
   means updating both the GitHub secret and the embedded public key.
 
 Release manifests are built in CI by `scripts/build_update_manifest.py` after
-all six platform executables are collected.  The maintainer must add the
-base64-encoded 32-byte Ed25519 seed as the repository secret
+all six platform executables are collected; the workflow passes
+`--require-all`, so a partial upload fails the job.  The maintainer must add
+the base64-encoded 32-byte Ed25519 seed as the repository secret
 `OPENNAVICAT_UPDATE_SIGNING_KEY`.  Without the secret the workflow still
 publishes an unsigned manifest and prints a warning; clients continue to verify
 size and SHA-256 but cannot check signatures.  For production releases, set the
@@ -105,10 +150,15 @@ block startup.
 
 ## Release checklist
 
-1. Bump `open_navicat/__init__.py` and push the version tag.
+1. Bump `open_navicat/__init__.py` (and `pyproject.toml`) and push the version
+   tag.
 2. Ensure `OPENNAVICAT_UPDATE_SIGNING_KEY` is configured in GitHub secrets.
-3. Let the release workflow build all executables; it writes
-   `artifacts/latest.json` and uploads it with the release assets.
-4. Verify `latest.json` is reachable from `releases/latest/download/latest.json`
-   and that `opennavicat update check --allow-prerelease` sees the expected
-   target.
+3. Let the release workflow run: it creates a draft release, uploads the six
+   executables with `.sha256` checksums, builds the strict `latest.json` and
+   only then publishes the release.  If any platform fails, the draft stays a
+   draft and the feed is untouched.
+4. Verify the assets and `.sha256` files are attached to the published release,
+   `latest.json` is reachable from `releases/latest/download/latest.json`, and
+   `opennavicat update check --allow-prerelease` sees the expected target.
+5. Nightly builds need no manual step: `nightly.yml` creates the prerelease and
+   moves the rolling `nightly` release to the newest manifest.

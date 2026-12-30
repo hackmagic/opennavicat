@@ -112,10 +112,13 @@ docker run --rm opennavicat conn list
 
 ### GitHub Actions
 
-项目使用两个 workflow 文件：
+项目使用以下 workflow 文件：
 
-- **`release.yml`** — 打 tag 时触发，构建 CLI + GUI 双包，上传到 GitHub Release
-- **`publish.yml`** — Release 发布后触发，自动发布到 PyPI
+- **`release.yml`** — 推送 `v*` tag、手动触发或由 `nightly.yml` 调用；校验 tag 与 `__version__` 一致，创建带自动生成说明的草稿发布，调用 `release-build.yml`，构建严格的更新清单，最后才正式发布。稳定版还会发布到 PyPI 并推送 GHCR 镜像。
+- **`release-build.yml`** — 可复用的构建工作流：为 Windows x64、macOS ARM64、Linux x64 构建 CLI 与 GUI 可执行文件，每个文件附带 `.sha256` 校验，直接上传到草稿发布。
+- **`nightly.yml`** — 每天 UTC 18:00（北京时间 02:00）运行；把版本升为 `<base>-dev.<YYYYMMDD><seq>`、推送 tag、构建预发布，并更新滚动的 `nightly` 更新源，仅保留最新的 14 个夜间发布。
+- **`publish.yml`** — 手动兜底：为已有 tag 重新发布 PyPI 与 Docker 镜像，无需新开 release。
+- **`ci.yml`** — 每次 push/PR 运行测试、lint、类型检查与文档漂移门禁。
 
 详见 [`.github/workflows/`](https://github.com/hackmagic/OpenNavicat/tree/master/.github/workflows)。
 

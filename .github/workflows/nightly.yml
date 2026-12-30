@@ -1,0 +1,149 @@
+name: Nightly
+
+# Rolling nightly channel:
+#   prepare  bump the patch version to <base>-dev.<YYYYMMDD><seq>, commit the
+#            version change and push the tag (no master push -- the tag is
+#            the release source of truth)
+#   release  call release.yml with nightly: true -> prerelease GitHub release
+#            with binaries, .sha256 files and latest.json; no PyPI/Docker
+#   channel  move the rolling `nightly` prerelease to the fresh latest.json
+#            and prune old dev releases, keeping the newest 14
+#
+# Nightly tags look like v0.14.1-dev.2026123000, which the updater parses as
+# a prerelease; prerelease builds follow the nightly manifest URL by default.
+
+on:
+  schedule:
+    # 18:00 UTC = 02:00 Asia/Shanghai
+    - cron: "0 18 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Build even when there are no new commits"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare nightly tag
+    if: github.repository == 'hackmagic/OpenNavicat' || github.repository == 'hackmagic/opennavicat'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.prepare.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+          # Credentials are required to push the nightly tag below.
+          persist-credentials: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Prepare version
+        id: prepare
+        run: |
+          FORCE="${{ inputs.force }}"
+          LAST=$(git tag -l 'v*-dev.*' --sort=-version:refname | head -n 1)
+          if [ "$FORCE" != "true" ] && [ -n "$LAST" ] && [ "$(git rev-parse "${LAST}^")" = "$(git rev-parse HEAD)" ]; then
+            echo "No new commits since $LAST; skipping nightly build."
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          DATE=$(date -u +%Y%m%d)
+          VERSION=$(python scripts/nightly_prepare.py --date "$DATE")
+          TAG="v$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Nightly tag: $TAG"
+
+      - name: Commit version and push tag
+        if: steps.prepare.outputs.tag != ''
+        env:
+          TAG: ${{ steps.prepare.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add open_navicat/__init__.py pyproject.toml
+          git commit -m "chore: $TAG"
+          git tag "$TAG"
+          # Pushing only the tag does not trigger release.yml (GITHUB_TOKEN
+          # pushes never start workflows); the release job below calls it.
+          git push origin "refs/tags/$TAG"
+
+  release:
+    name: Release nightly
+    needs: prepare
+    if: needs.prepare.outputs.tag != ''
+    permissions:
+      contents: write
+      packages: write
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.prepare.outputs.tag }}
+      nightly: true
+    secrets: inherit
+
+  channel:
+    name: Update nightly channel
+    needs: [prepare, release]
+    if: needs.prepare.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download manifest from nightly tag
+        id: download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          mkdir -p nightly-manifest
+          if gh release download "$TAG" --pattern latest.json --dir nightly-manifest --clobber; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::no latest.json on $TAG; leaving the nightly channel unchanged"
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish rolling nightly release
+        if: steps.download.outputs.available == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          if gh release view nightly >/dev/null 2>&1; then
+            gh release edit nightly --prerelease --title "OpenNavicat Nightly" \
+              --notes "Rolling nightly feed. The latest build is $TAG."
+          else
+            gh release create nightly --prerelease --title "OpenNavicat Nightly" \
+              --notes "Rolling nightly feed. The latest build is $TAG."
+          fi
+          gh release upload nightly nightly-manifest/latest.json --clobber
+
+      - name: Prune old nightly releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release list --limit 200 --json tagName \
+            --jq '.[].tagName' | grep -E '^v.*-dev\.' | sort -V -r | tail -n +15 \
+            | while read -r old; do
+                echo "Deleting old nightly release $old"
+                gh release delete "$old" --cleanup-tag --yes
+              done

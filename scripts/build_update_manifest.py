@@ -77,10 +77,12 @@ def build_manifest(
     repository: str,
     pub_date: str | None = None,
     seed: bytes | None = None,
+    require_all: bool = False,
 ) -> dict[str, Any]:
     version = version.lstrip("v")
     tag = tag or f"v{version}"
     platforms: dict[str, dict[str, Any]] = {}
+    missing: list[str] = []
     for filename, target in ARTIFACT_TARGETS.items():
         path = artifacts_dir / filename
         if not path.is_file():
@@ -89,6 +91,7 @@ def build_manifest(
             matches = [p for p in sorted(artifacts_dir.rglob(filename)) if p.is_file()]
             path = matches[0] if matches else path
         if not path.is_file():
+            missing.append(filename)
             continue
         digest = sha256_file(path)
         size = path.stat().st_size
@@ -97,6 +100,8 @@ def build_manifest(
         if seed is not None:
             entry["signature"] = sign_asset(seed, version, target, digest, size, url)
         platforms[target] = entry
+    if require_all and missing:
+        raise SystemExit(f"missing release artifacts: {', '.join(missing)}")
     if not platforms:
         raise SystemExit(f"no release artifacts found in {artifacts_dir}")
     return {
@@ -128,6 +133,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Publish without signatures when no signing key is configured",
     )
+    parser.add_argument(
+        "--require-all",
+        action="store_true",
+        help="Fail unless every supported platform artifact is present",
+    )
     args = parser.parse_args(argv)
 
     artifacts_dir = Path(args.artifacts_dir)
@@ -157,6 +167,7 @@ def main(argv: list[str] | None = None) -> int:
         repository=args.repository,
         pub_date=args.pub_date or None,
         seed=seed,
+        require_all=args.require_all,
     )
     output = Path(args.output) if args.output else artifacts_dir / "latest.json"
     output.parent.mkdir(parents=True, exist_ok=True)

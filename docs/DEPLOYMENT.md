@@ -112,10 +112,13 @@ docker run --rm opennavicat conn list
 
 ### GitHub Actions
 
-The project uses two workflow files:
+The project uses these workflow files:
 
-- **`release.yml`** — triggered when a tag is pushed; builds both CLI + GUI packages and uploads them to the GitHub Release
-- **`publish.yml`** — triggered after the Release is published; automatically publishes to PyPI
+- **`release.yml`** — triggered when a `v*` tag is pushed, on manual dispatch, or called by `nightly.yml`; verifies the tag matches `__version__`, creates a draft release with generated notes, calls `release-build.yml`, builds the strict update manifest, then publishes the release. Stable releases also publish to PyPI and push the GHCR image.
+- **`release-build.yml`** — reusable build workflow: CLI + GUI executables for Windows x64, macOS ARM64 and Linux x64, each with a `.sha256` checksum, uploaded straight into the draft release.
+- **`nightly.yml`** — daily at 18:00 UTC (02:00 Asia/Shanghai); bumps the version to `<base>-dev.<YYYYMMDD><seq>`, pushes a tag, builds a prerelease and moves the rolling `nightly` update feed, keeping the newest 14 nightlies.
+- **`publish.yml`** — manual escape hatch to re-publish PyPI and the Docker image for an existing tag without cutting a new release.
+- **`ci.yml`** — tests, lint, type checks and doc drift gates on every push and pull request.
 
 See [`.github/workflows/`](https://github.com/hackmagic/OpenNavicat/tree/master/.github/workflows) for details.
 

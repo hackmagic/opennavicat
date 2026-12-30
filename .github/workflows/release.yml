@@ -1,5 +1,20 @@
 name: Release
 
+# Release pipeline:
+#   1. create-release    verify the tag matches the package version, create (or
+#                        reuse) a DRAFT release with generated notes
+#   2. binaries          reusable release-build.yml builds CLI + GUI for all
+#                        platforms and uploads them with .sha256 checksums
+#   3. updater-manifest  build latest.json from the uploaded assets (strict:
+#                        every platform must be present) and attach it
+#   4. publish           flip the draft to published -- only now is the
+#                        release visible and the updater feed live
+#   5. pypi / docker     stable releases only; nightly and prerelease tags
+#                        never touch PyPI or GHCR
+#
+# Nightly builds call this workflow with nightly: true.  A release is never
+# visible half-built: if any platform fails, the draft stays a draft.
+
 on:
   push:
     tags:
@@ -7,178 +22,151 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v0.1.0)"
+        description: "Release tag to build and publish (e.g. v0.14.0)"
         required: true
+        type: string
+  workflow_call:
+    inputs:
+      tag:
+        description: "Release tag to build and publish"
+        required: true
+        type: string
+      nightly:
+        description: "Nightly build: prerelease only, skip PyPI/Docker"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
-  contents: write
-  # The reusable publish workflow pushes a container image; a called workflow
-  # can never exceed the caller's permissions, so this must be granted here too.
-  packages: write
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
-  test:
-    name: Run Tests
+  create-release:
+    name: Create draft release
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python-version: ["3.11", "3.12", "3.13"]
+    permissions:
+      contents: write
+    outputs:
+      release_id: ${{ steps.create.outputs.release_id }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python-version }}
+          ref: ${{ env.TAG }}
+          persist-credentials: false
 
-      - name: Install Poetry
-        run: pip install poetry
-
-      - name: Install Qt system dependencies
-        if: runner.os == 'Linux'
+      - name: Verify tag matches package version
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libxrender1 libxext6 xvfb
-          echo "QT_QPA_PLATFORM=offscreen" >> $GITHUB_ENV
+          VERSION=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' open_navicat/__init__.py)
+          if [ -z "$VERSION" ]; then
+            echo "::error::could not read __version__ from open_navicat/__init__.py"
+            exit 1
+          fi
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::tag $TAG does not match package version v$VERSION"
+            exit 1
+          fi
+          echo "Package version $VERSION matches tag $TAG"
 
-      - name: Install dependencies
-        # Test with the same dependency set the binaries are built from.
-        run: poetry install --all-extras
+      - name: Create or reuse draft release
+        id: create
+        uses: actions/github-script@v7
+        env:
+          NIGHTLY: ${{ inputs.nightly }}
+        with:
+          script: |
+            const tag = process.env.TAG;
+            const nightly = process.env.NIGHTLY === 'true';
+            const version = tag.replace(/^v/, '');
+            const { owner, repo } = context.repo;
 
-      - name: Run linter
-        run: poetry run ruff check open_navicat/
+            const releases = await github.paginate(github.rest.repos.listReleases, {
+              owner, repo, per_page: 100,
+            });
+            const existing = releases.find((r) => r.tag_name === tag);
+            if (existing && !existing.draft) {
+              core.setFailed(`Release ${tag} is already published.`);
+              return;
+            }
+            if (existing) {
+              core.info(`Reusing existing draft release ${existing.id} for ${tag}`);
+              core.setOutput('release_id', existing.id);
+              return;
+            }
 
-      - name: Run tests
-        run: poetry run pytest tests/unit/ -v
+            // Compare against the latest stable release.  Nightly tags live on
+            // sibling commits, not on master's history, so they are not a valid
+            // previous tag for generated notes.
+            const previous = releases.find(
+              (r) => !r.draft && r.tag_name !== 'nightly' && !r.prerelease,
+            );
+            let body = '';
+            try {
+              const params = { owner, repo, tag_name: tag };
+              if (previous) params.previous_tag_name = previous.tag_name;
+              const generated = await github.rest.repos.generateReleaseNotes(params);
+              body = generated.data.body;
+            } catch (error) {
+              core.warning(`generateReleaseNotes failed: ${error.message}`);
+              body = `Release ${tag}`;
+            }
 
-  build:
-    name: Build ${{ matrix.os }} ${{ matrix.arch }}
-    needs: test
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        include:
-          - os: windows-latest
-            arch: x64
-            cli_artifact: opennavicat-cli-windows-x64.exe
-            gui_artifact: opennavicat-windows-x64.exe
-          - os: macos-latest
-            arch: arm64
-            cli_artifact: opennavicat-cli-macos-arm64
-            gui_artifact: opennavicat-macos-arm64
-          - os: ubuntu-latest
-            arch: x64
-            cli_artifact: opennavicat-cli-linux-x64
-            gui_artifact: opennavicat-linux-x64
+            const lines = [
+              body,
+              '',
+              '## Installation',
+              '',
+              'Download the executable for your platform below. Each asset has a matching `.sha256` checksum file.',
+              'The built-in updater reads `latest.json` from this release.',
+            ];
+            if (!nightly) {
+              lines.push(`From source: \`pip install open-navicat==${version}\``);
+            }
+            lines.push(
+              '',
+              '## Executables',
+              '',
+              '| Platform | Architecture | CLI | GUI |',
+              '|----------|-------------|-----|-----|',
+              '| Windows | x64 | `opennavicat-cli-windows-x64.exe` | `opennavicat-windows-x64.exe` |',
+              '| macOS | ARM64 (Apple Silicon) | `opennavicat-cli-macos-arm64` | `opennavicat-macos-arm64` |',
+              '| Linux | x64 | `opennavicat-cli-linux-x64` | `opennavicat-linux-x64` |',
+            );
+            const created = await github.rest.repos.createRelease({
+              owner, repo, tag_name: tag, name: `OpenNavicat ${tag}`, body: lines.join('\n'),
+              draft: true, prerelease: tag.includes('-'),
+            });
+            core.setOutput('release_id', created.data.id);
+            core.info(`Created draft release ${created.data.id} for ${tag}`);
+
+  binaries:
+    name: Build binaries
+    needs: create-release
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release-build.yml
+    with:
+      tag: ${{ inputs.tag || github.ref_name }}
+
+  updater-manifest:
+    name: Build update manifest
+    needs: [create-release, binaries]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install system dependencies (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libxrender1 libxext6
-
-      - name: Install Poetry
-        run: pip install poetry
-
-      - name: Install dependencies
-        # Every extra, not just the default install: the frozen binaries are the
-        # only way most users get OpenNavicat, and an optional driver that is
-        # absent from the build surfaces as an unexplainable connect failure.
-        run: poetry install --all-extras
-
-      - name: Install PyInstaller
-        run: poetry run pip install pyinstaller
-
-      - name: Build CLI executable
-        run: poetry run pyinstaller --clean opennavicat-cli.spec
-
-      - name: Build GUI executable
-        run: poetry run pyinstaller --clean opennavicat-gui.spec
-
-      - name: Rename artifacts (Linux/macOS)
-        if: runner.os != 'Windows'
-        run: |
-          mv dist/opennavicat-cli dist/${{ matrix.cli_artifact }}
-          mv dist/opennavicat dist/${{ matrix.gui_artifact }}
-
-      - name: Rename artifacts (Windows)
-        if: runner.os == 'Windows'
-        run: |
-          Rename-Item -Path dist/opennavicat-cli.exe -NewName ${{ matrix.cli_artifact }}
-          Rename-Item -Path dist/opennavicat.exe -NewName ${{ matrix.gui_artifact }}
-
-      - name: Upload CLI artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.cli_artifact }}
-          path: dist/${{ matrix.cli_artifact }}
-
-      - name: Upload GUI artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.gui_artifact }}
-          path: dist/${{ matrix.gui_artifact }}
-
-  release:
-    name: Create GitHub Release
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Download all artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: artifacts/
-
-      - name: Determine tag
-        id: tag
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TAG="${{ github.event.inputs.tag }}"
-          else
-            TAG="${GITHUB_REF#refs/tags/}"
-          fi
-          echo "tag=$TAG" >> $GITHUB_OUTPUT
-          # The assets are stamped "v0.9.1", but a package version must not
-          # carry the prefix: `pip install pkg==v0.9.1` is not a valid
-          # requirement, and the release notes were publishing exactly that.
-          # Strip the `v` for anything that needs a PEP 440 version.
-          echo "version=${TAG#v}" >> $GITHUB_OUTPUT
-
-      - name: Generate changelog
-        id: changelog
-        run: |
-          TAG="${{ steps.tag.outputs.tag }}"
-          # Resolve the commit range defensively. A `workflow_dispatch` run can
-          # name a tag that was never pushed, and `git log prev..tag` then exits
-          # 128 and aborts the job before the Release is created.
-          if ! git rev-parse --verify --quiet "${TAG}^{commit}" >/dev/null; then
-            echo "::warning::tag ${TAG} is not in this checkout; falling back to recent history"
-            TAG_REF=""
-          else
-            TAG_REF="$TAG"
-          fi
-          PREV_TAG=$(git tag -l "v*" --sort=-version:refname | head -2 | tail -1)
-          if [ -z "$PREV_TAG" ] || [ "$PREV_TAG" = "$TAG" ] || [ -z "$TAG_REF" ]; then
-            CHANGES=$(git log --oneline --no-decorate -20)
-          else
-            CHANGES=$(git log --oneline --no-decorate ${PREV_TAG}..${TAG_REF})
-          fi
-          echo "changes<<EOF" >> $GITHUB_OUTPUT
-          echo "$CHANGES" >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
-
-      - name: Set up Python for update manifest
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -186,82 +174,77 @@ jobs:
       - name: Install manifest dependencies
         run: pip install cryptography
 
+      - name: Download release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir -p artifacts
+          gh release download "$TAG" --pattern 'opennavicat-*' --dir artifacts --clobber
+          ls -l artifacts
+
       - name: Build update manifest
         env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           OPENNAVICAT_UPDATE_SIGNING_KEY: ${{ secrets.OPENNAVICAT_UPDATE_SIGNING_KEY }}
-          CHANGES: ${{ steps.changelog.outputs.changes }}
         run: |
-          printf '%s\n' "$CHANGES" > changelog.txt
+          gh release view "$TAG" --json body --jq .body > notes.txt
           if [ -n "$OPENNAVICAT_UPDATE_SIGNING_KEY" ]; then
             python scripts/build_update_manifest.py \
               --artifacts-dir artifacts \
-              --version "${{ steps.tag.outputs.version }}" \
-              --tag "${{ steps.tag.outputs.tag }}" \
-              --notes-file changelog.txt \
+              --version "${TAG#v}" \
+              --tag "$TAG" \
+              --notes-file notes.txt \
+              --require-all \
               --output artifacts/latest.json
           else
             echo "::warning::OPENNAVICAT_UPDATE_SIGNING_KEY is not configured; publishing an unsigned update manifest"
             python scripts/build_update_manifest.py \
               --artifacts-dir artifacts \
-              --version "${{ steps.tag.outputs.version }}" \
-              --tag "${{ steps.tag.outputs.tag }}" \
-              --notes-file changelog.txt \
-              --output artifacts/latest.json \
-              --allow-unsigned
+              --version "${TAG#v}" \
+              --tag "$TAG" \
+              --notes-file notes.txt \
+              --require-all \
+              --allow-unsigned \
+              --output artifacts/latest.json
           fi
+          gh release upload "$TAG" artifacts/latest.json --clobber
 
-      - name: Create Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.tag.outputs.tag }}
-          name: "OpenNavicat ${{ steps.tag.outputs.tag }}"
-          body: |
-            ## What's Changed
-
-            ${{ steps.changelog.outputs.changes }}
-
-            ## Installation
-
-            This release is distributed as the executables below; download the
-            one for your platform. (From source: `pip install open-navicat==${{ steps.tag.outputs.version }}`)
-
-            ## Executables
-
-            Two packages are provided — CLI (lightweight, no Qt) and GUI (full with PySide6):
-
-            | Platform | Architecture | CLI | GUI |
-            |----------|-------------|-----|-----|
-            | Windows | x64 | `opennavicat-cli-windows-x64.exe` | `opennavicat-windows-x64.exe` |
-            | macOS | ARM64 (Apple Silicon) | `opennavicat-cli-macos-arm64` | `opennavicat-macos-arm64` |
-            | Linux | x64 | `opennavicat-cli-linux-x64` | `opennavicat-linux-x64` |
-          files: |
-            artifacts/**/*
-          draft: false
-          prerelease: false
+  publish:
+    name: Publish release
+    needs: [create-release, updater-manifest]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish draft release
+        uses: actions/github-script@v7
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ needs.create-release.outputs.release_id }}
+        with:
+          script: |
+            const release_id = Number(process.env.RELEASE_ID);
+            const { owner, repo } = context.repo;
+            await github.rest.repos.updateRelease({
+              owner, repo, release_id, draft: false,
+            });
+            core.info(`Published release ${release_id}`);
 
-  # Publishing runs inline rather than as a reusable `workflow_call`.
-  #
-  # Two things ruled out the alternatives:
-  #   * `release: published` never fired, because the Release above is created
-  #     with GITHUB_TOKEN and GitHub suppresses runs caused by that token.
-  #   * `uses: ./.github/workflows/publish.yml` aborted with a logless
-  #     `startup_failure` on both tag push and manual dispatch.
-  # Running the jobs here is explicit and observable.
   pypi:
     name: Publish to PyPI
-    needs: release
+    needs: publish
+    if: ${{ !inputs.nightly && !contains(inputs.tag || github.ref_name, '-') }}
     runs-on: ubuntu-latest
-    # PYPI_API_TOKEN lives in the environment of the same name; a job only
-    # receives an environment's secrets when it declares that environment, so
-    # without this the token resolved to empty and every upload failed auth.
     environment: PYPI_API_TOKEN
     permissions:
       contents: read
       id-token: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -280,14 +263,18 @@ jobs:
           password: ${{ secrets.PYPI_API_TOKEN }}
 
   docker:
-    name: Push Docker Image
+    name: Push Docker image
     needs: pypi
+    if: ${{ !inputs.nightly && !contains(inputs.tag || github.ref_name, '-') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
@@ -295,26 +282,24 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Log in to GHCR
+      - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Extract metadata
+      - name: Extract Docker metadata
         id: meta
         uses: docker/metadata-action@v5
         with:
-          # `images` is required: without it the action targets the Docker Hub
-          # `library/...` namespace, which this token cannot push to (401).
           images: ghcr.io/${{ github.repository }}
           tags: |
-            type=semver,pattern={{version}},value=${{ github.ref_name }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ github.ref_name }}
+            type=semver,pattern={{version}},value=${{ env.TAG }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.TAG }}
             type=raw,value=latest
 
-      - name: Build and push
+      - name: Build and push Docker image
         uses: docker/build-push-action@v6
         with:
           context: .
