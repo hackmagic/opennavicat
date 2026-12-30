@@ -61,7 +61,9 @@ class TestQueryEngine:
         with (
             patch("open_navicat.services.query_engine.connection_pool") as mock_pool,
             patch("open_navicat.services.query_engine._pool_loop") as mock_loop,
+            patch("open_navicat.services.query_engine.query_cache") as mock_cache,
         ):
+            mock_cache.get.return_value = None
             mock_pool.get.return_value = mock_pool
             result = QueryResult(success=True, plan="EXPLAIN")
             mock_loop.return_value.run_until_complete.return_value = result
@@ -72,8 +74,11 @@ class TestQueryEngine:
         with (
             patch("open_navicat.services.query_engine.connection_pool") as mock_pool,
             patch("open_navicat.services.query_engine._pool_loop") as mock_loop,
+            patch("open_navicat.services.query_engine.query_cache") as mock_cache,
         ):
-            mock_pool.get.return_value = mock_pool
+            mock_cache.get.return_value = None
+            mock_connector = mock_pool.get.return_value
+            mock_connector._info.engine = "mysql"
             result = QueryResult(success=True, plan="JSON")
             mock_loop.return_value.run_until_complete.return_value = result
             out = self._engine.explain_format_json("c1", "SELECT 1")
