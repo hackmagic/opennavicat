@@ -35,7 +35,7 @@ OpenNavicat is a full-featured database management tool inspired by [Navicat Pre
 - **Privacy-First** — Data masking for AI requests. Full offline mode with Ollama. Encrypted credential storage.
 - **Open Source** — MIT License. Free for personal and commercial use.
 
-Current release: **v0.13.0**.
+Current release: **v0.14.0**.
 
 ### Comparison
 
@@ -276,7 +276,7 @@ We welcome contributions! Please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 OpenNavicat 是一款功能齐全的数据库管理工具，灵感来源于 [Navicat Premium](https://www.navicat.com/)。它提供 **CLI 优先** 的操作方式和可选的 **图形界面**（PySide6/Qt），内置 **AI 能力**，支持自然语言查询、SQL 优化和结构设计。
 
-当前版本：**v0.13.0**。
+当前版本：**v0.14.0**。
 
 ### 核心特性
 

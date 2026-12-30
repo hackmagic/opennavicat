@@ -1291,7 +1291,11 @@ def _diagnostic_queries(engine: str) -> list[tuple[str, str]]:
             ("version", "SHOW server_version"),
         ]
     if engine == "sqlite":
-        return [("databases", "PRAGMA database_list"), ("journal", "PRAGMA journal_mode")]
+        return [
+            ("databases", "PRAGMA database_list"),
+            ("journal", "PRAGMA journal_mode"),
+            ("version", "SELECT sqlite_version() AS version"),
+        ]
     if engine == "redis":
         return [("info", "INFO")]
     if engine == "clickhouse":
@@ -1338,6 +1342,11 @@ def server_diagnostics(connection_id: str = "") -> dict[str, Any]:
             if not payload.get("ok"):
                 failed.append(name)
 
+        version_text = _diagnostic_version(engine, sections)
+        from open_navicat.security.advisories import assess_server
+
+        advisories = assess_server(engine, version_text)
+
         _audit(
             "server_diagnostics",
             decision="allowed",
@@ -1349,7 +1358,104 @@ def server_diagnostics(connection_id: str = "") -> dict[str, Any]:
         return ok(
             sections=sections,
             failedSections=failed,
+            advisories=advisories,
             context=_context(cid, db, _READ_ONLY),
+        )
+
+    return _submit(call)
+
+
+def _diagnostic_version(engine: str, sections: list[dict[str, Any]]) -> str:
+    """Pull the server version out of whichever diagnostic section returned it."""
+    for section in sections:
+        if section.get("name") != "version" or not section.get("ok"):
+            continue
+        rows = section.get("rows") or []
+        if not rows:
+            continue
+        row = rows[0]
+        if isinstance(row, dict):
+            for value in row.values():
+                if value is not None:
+                    return str(value)
+        elif isinstance(row, (list, tuple)) and row and row[0] is not None:
+            return str(row[0])
+    if engine == "redis":
+        for section in sections:
+            if section.get("name") != "info" or not section.get("ok"):
+                continue
+            for row in section.get("rows") or []:
+                text = " ".join(str(cell) for cell in (row or []))
+                if "redis_version:" in text:
+                    return text.split("redis_version:", 1)[1].split()[0]
+    return ""
+
+
+def check_server_advisories(
+    connection_id: str = "", version: str = "", engine: str = ""
+) -> dict[str, Any]:
+    """Check a database server version against bundled security advisories.
+
+    With both ``engine`` and ``version`` the check is purely local and needs no
+    open session.  Otherwise the version is read through read-only statements on
+    the selected session.
+
+    Args:
+        connection_id: session to inspect; omit when exactly one is open.
+        version: explicit server version text, e.g. ``"8.0.35"``.
+        engine: engine for a local check, e.g. ``"mysql"``; omit to use the session's.
+    """
+
+    def call() -> dict[str, Any]:
+        from open_navicat.security.advisories import assess_server
+        from open_navicat.services.query_engine import query_engine
+
+        resolved_version = version
+        resolved_engine = (engine or "").strip().lower()
+        if resolved_version and resolved_engine:
+            return ok(
+                advisories=assess_server(resolved_engine, resolved_version),
+                context={
+                    "connectionId": connection_id,
+                    "engine": resolved_engine,
+                    "database": "",
+                    "accessTier": _READ_ONLY.tier,
+                    "risk": _READ_ONLY.risk,
+                },
+            )
+
+        cid = _resolve_connection_id(connection_id)
+        resolved_engine = resolved_engine or _engine_of(cid)
+        if not resolved_version:
+            statements = {
+                "mysql": "SELECT VERSION() AS version",
+                "mariadb": "SELECT VERSION() AS version",
+                "postgresql": "SHOW server_version",
+                "sqlite": "SELECT sqlite_version() AS version",
+                "clickhouse": "SELECT version()",
+                "duckdb": "SELECT version()",
+                "redis": "INFO",
+            }
+            statement = statements.get(resolved_engine)
+            if not statement:
+                raise EngineNotSupportedError(
+                    f"server advisory check does not know engine '{resolved_engine}'",
+                    recoverable=True,
+                )
+            result = query_engine.execute(cid, statement, timeout=security.get_policy().timeout_s or None)
+            if not result.success:
+                raise SQLError(
+                    result.error_message or "could not read server version", recoverable=True
+                )
+            rows = result.rows or []
+            raw = rows[0][0] if rows and isinstance(rows[0], (list, tuple)) else ""
+            resolved_version = str(raw or "")
+            if resolved_engine == "redis" and "redis_version:" in resolved_version:
+                resolved_version = resolved_version.split("redis_version:", 1)[1].split()[0]
+
+        return ok(
+            advisories=assess_server(resolved_engine, resolved_version),
+            context=_context(cid, "", _READ_ONLY),
         )
 
     return _submit(call)
@@ -1553,6 +1659,7 @@ TOOLS: tuple[Callable[..., dict[str, Any]], ...] = (
     describe_relationships,
     explain_query,
     server_diagnostics,
+    check_server_advisories,
     execute_query,
     execute_command,
     batch_templates,
@@ -1581,6 +1688,7 @@ __all__ = [
     "batch_preview",
     "batch_status",
     "batch_templates",
+    "check_server_advisories",
     "close_session",
     "describe_relationships",
     "describe_table",

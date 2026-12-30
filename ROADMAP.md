@@ -1,6 +1,6 @@
 # OpenNavicat Roadmap
 
-> Last updated: 2026-12-21 | Current: v0.13.0
+> Last updated: 2026-12-30 | Current: v0.14.0
 
 ## Vision
 

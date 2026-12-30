@@ -152,6 +152,13 @@ class ConnectionDialog(QDialog):
         self._chk_ssl.toggled.connect(self._toggle_ssl)
         ssl_layout.addRow(self._chk_ssl)
 
+        self._combo_ssl_mode = QComboBox(self)
+        self._combo_ssl_mode.addItem(t("connection.ssl.mode_require"), "require")
+        self._combo_ssl_mode.addItem(t("connection.ssl.mode_verify_ca"), "verify-ca")
+        self._combo_ssl_mode.addItem(t("connection.ssl.mode_verify_full"), "verify-full")
+        self._combo_ssl_mode.setEnabled(False)
+        ssl_layout.addRow(t("connection.ssl.mode"), self._combo_ssl_mode)
+
         self._edit_ssl_ca = QLineEdit(self)
         self._edit_ssl_ca.setEnabled(False)
         ssl_layout.addRow(t("connection.ssl.ca"), self._edit_ssl_ca)
@@ -220,6 +227,9 @@ class ConnectionDialog(QDialog):
 
         if self._info.use_ssl:
             self._chk_ssl.setChecked(True)
+            mode_idx = self._combo_ssl_mode.findData(self._info.effective_ssl_mode())
+            if mode_idx >= 0:
+                self._combo_ssl_mode.setCurrentIndex(mode_idx)
             self._edit_ssl_ca.setText(self._info.ssl_ca)
             self._edit_ssl_cert.setText(self._info.ssl_cert)
             self._edit_ssl_key.setText(self._info.ssl_key)
@@ -245,6 +255,11 @@ class ConnectionDialog(QDialog):
             ssh_password=self._edit_ssh_pass.text(),
             ssh_key_file=self._edit_ssh_key.text().strip(),
             use_ssl=self._chk_ssl.isChecked(),
+            ssl_mode=(
+                str(self._combo_ssl_mode.currentData() or "")
+                if self._chk_ssl.isChecked()
+                else ""
+            ),
             ssl_ca=self._edit_ssl_ca.text().strip(),
             ssl_cert=self._edit_ssl_cert.text().strip(),
             ssl_key=self._edit_ssl_key.text().strip(),
@@ -266,7 +281,12 @@ class ConnectionDialog(QDialog):
 
     @Slot(bool)
     def _toggle_ssl(self, enabled: bool) -> None:
-        for widget in (self._edit_ssl_ca, self._edit_ssl_cert, self._edit_ssl_key):
+        for widget in (
+            self._combo_ssl_mode,
+            self._edit_ssl_ca,
+            self._edit_ssl_cert,
+            self._edit_ssl_key,
+        ):
             widget.setEnabled(enabled)
 
     @Slot(int)

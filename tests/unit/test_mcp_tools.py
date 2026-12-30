@@ -631,6 +631,28 @@ class TestUnderstanding:
             "version",
         ]
         assert out["failedSections"] == []
+        assert "advisories" in out
+
+    def test_server_advisories_local_check_needs_no_session(self, inline) -> None:
+        out = tools.check_server_advisories(engine="mysql", version="8.0.37")
+        assert out["ok"] is True
+        assert out["advisories"]["status"] == "warning"
+        assert out["advisories"]["findings"][0]["cve"] == "CVE-2024-21096"
+        assert out["context"]["engine"] == "mysql"
+
+    def test_server_advisories_queries_version_when_omitted(self, wired, engine) -> None:
+        engine.result = QueryResult(
+            success=True,
+            columns=[ColumnMeta(name="version", data_type="varchar")],
+            rows=[["8.0.37"]],
+            row_count=1,
+            execution_time_ms=1.0,
+        )
+        out = tools.check_server_advisories()
+        assert out["ok"] is True
+        assert engine.calls[0][1] == "SELECT VERSION() AS version"
+        assert out["advisories"]["status"] == "warning"
+        assert out["context"]["connectionId"] == "c1"
 
 
 class TestSurface:

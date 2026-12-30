@@ -223,21 +223,25 @@ class PostgreSQLConnector(BaseConnector):
     def _ssl_option(self) -> object | None:
         """The asyncpg ``ssl`` setting, or ``None`` when the profile has SSL off.
 
-        The profile used to be ignored, so ticking "SSL" still sent the password
-        and every result set in clear text with no warning.  Verification is
-        enforced only when the profile pins a CA; without one the session is
-        encrypted but unverified, which is what ``sslmode=require`` means.
+        ``ssl_mode`` controls verification explicitly: ``verify-full`` checks
+        the certificate chain and hostname, ``verify-ca`` checks the chain,
+        and ``require`` encrypts without certificate verification (legacy
+        compatibility mode, flagged on the profile).
         """
         if not self._info.use_ssl:
             return None
-        if not (self._info.ssl_ca or self._info.ssl_cert):
+        mode = self._info.effective_ssl_mode()
+        if mode == "require" and not (self._info.ssl_ca or self._info.ssl_cert):
             return "require"
         import ssl as ssl_module
 
         context = ssl_module.create_default_context(cafile=self._info.ssl_ca or None)
-        if not self._info.ssl_ca:
+        if mode == "require":
             context.check_hostname = False
             context.verify_mode = ssl_module.CERT_NONE
+        elif mode == "verify-ca":
+            context.check_hostname = False
+            context.verify_mode = ssl_module.CERT_REQUIRED
         if self._info.ssl_cert:
             context.load_cert_chain(self._info.ssl_cert, self._info.ssl_key or None)
         return context

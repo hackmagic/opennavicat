@@ -1,7 +1,7 @@
 # OpenNavicat CLI Reference
 
 > Auto-generated from `open_navicat/cli/app.py` by `scripts/gen_docs.py`. Do not edit by hand — run `poetry run python scripts/gen_docs.py`.
-> Version: 0.13.0 | Executable commands: 115 | Command groups: 19
+> Version: 0.14.0 | Executable commands: 115 | Command groups: 19
 
 Every executable subcommand exposed by the `opennavicat` CLI is listed below. Top-level aliases are documented once: `ask` is an alias for `ai`.
 
@@ -627,6 +627,11 @@ Add and save a new connection, from a DSN or from individual flags.
 | `--ssh-password` | string | no | SSH tunnel password |
 | `--ssh-key` | string | no | SSH private key file path |
 | `--test`, `-t` | bool | no | Test connection before saving |
+| `--ssl` | bool | no | Enable TLS for this connection |
+| `--ssl-mode` | string | no | TLS verification mode: require, verify-ca, or verify-full |
+| `--ssl-ca` | string | no | Path to the CA certificate |
+| `--ssl-cert` | string | no | Path to the client certificate |
+| `--ssl-key` | string | no | Path to the client private key |
 
 ### `opennavicat conn close`
 

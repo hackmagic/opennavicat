@@ -6,6 +6,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/) and this proj
 
 ---
 
+## [0.14.0] - 2026-12-30
+
+### Added
+
+- **TLS verification modes.** MySQL and PostgreSQL connections now accept an
+  explicit `ssl_mode` (`require`, `verify-ca`, `verify-full`) in the model,
+  local SQLite schema (v3 migration), CLI (`--ssl`, `--ssl-mode`, `--ssl-ca`,
+  `--ssl-cert`, `--ssl-key`), connection import/export and the GUI connection
+  dialog. Profiles using `require` surface a security warning while
+  `verify-full` validates both the certificate chain and hostname.
+- **Server advisory checks.** New offline rules table for MySQL, PostgreSQL,
+  SQLite, Redis and ClickHouse; MCP exposes `check_server_advisories` and
+  `server_diagnostics` now reports version advisories. Backup and restore also
+  warn when the local `mysqldump`/`pg_dump`/`pg_restore`/`psql`/`mysql`
+  client version matches a known advisory.
+
+### Changed
+
+- Raised dependency lower bounds for security fixes: `pymysql` 1.2.4,
+  `sqlparse` 0.6.1, `asyncpg` 0.32.0, `duckdb` 1.5.4, and added `pymongo`
+  4.18.2 to the `mongodb` extra; `poetry.lock` regenerated.
+- Documentation, dependency matrix and version metadata updated to 0.14.0.
+
 ## [0.13.0] - 2026-12-21
 
 ### Added

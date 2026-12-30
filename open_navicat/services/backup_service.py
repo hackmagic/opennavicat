@@ -163,6 +163,7 @@ class BackupService:
             # A failed dump must not leave its partial output on disk.
             self._discard(dump_path)
             raise
+        self._version_advisories(conn_info, tool_name, check_version=True)
 
         # Publish the result: gzip it into a temporary file and move that
         # onto the final path (or move the plain dump when not compressing).
@@ -234,6 +235,14 @@ class BackupService:
             stderr = proc.stderr or "unknown error"
             raise RuntimeError(f"{tool_name} failed: {stderr.strip()}")
 
+    def _run_version_checked(
+        self, conn_info: ConnectionInfo, tool_name: str, *, version_text: str | None = None
+    ) -> None:
+        """Check the local restore tool version before it touches a backup."""
+        self._version_advisories(
+            conn_info, tool_name, version_text=version_text, check_version=True
+        )
+
     @staticmethod
     def _temp_sibling(final_path: Path, tag: str) -> Path:
         """Return a temporary sibling path for ``final_path``.
@@ -269,6 +278,52 @@ class BackupService:
         if conn_info.password:
             env["PGPASSWORD" if is_pg else "MYSQL_PWD"] = conn_info.password
         return env
+
+    @staticmethod
+    def _tool_version(tool_name: str) -> str:
+        """Best-effort version string of a CLI backup tool, for advisory checks."""
+        if tool_name not in ("mysqldump", "pg_dump", "mysql", "psql", "pg_restore"):
+            return ""
+        try:
+            proc = subprocess.Popen(
+                [tool_name, "--version"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+            )
+            output, _ = proc.communicate(timeout=10)
+        except Exception:
+            return ""
+        return str(output or "").strip()
+
+    def _version_advisories(
+        self,
+        conn_info: ConnectionInfo,
+        tool_name: str,
+        *,
+        version_text: str | None = None,
+        check_version: bool = False,
+    ) -> list[dict[str, Any]]:
+        """Return security advisories that apply to the local backup CLI."""
+        if not check_version:
+            return []
+        if version_text is None:
+            version_text = self._tool_version(tool_name)
+        if not version_text:
+            return []
+        from open_navicat.security.advisories import find_advisories
+
+        findings = find_advisories(conn_info.engine, version_text)
+        for finding in findings:
+            logger.warning(
+                "backup tool %s %s: %s (%s; fixed in %s)",
+                tool_name,
+                finding["cve"],
+                finding["title"],
+                finding["affected"],
+                finding["fixedVersion"],
+            )
+        return findings
 
     @staticmethod
     def _build_mysqldump_cmd(info: ConnectionInfo, database: str) -> list[str]:
@@ -401,11 +456,14 @@ class BackupService:
                 # pg_restore for .dump/.backup files, psql for .sql
                 is_binary = input_path.suffix in (".dump", ".backup", ".custom")
                 if is_binary:
+                    self._run_version_checked(conn_info, "pg_restore")
                     cmd = self._build_pg_restore_cmd(conn_info, database)
                     cmd.append(str(input_path))
                 else:
+                    self._run_version_checked(conn_info, "psql")
                     cmd = self._build_psql_cmd(conn_info, database)
             else:
+                self._run_version_checked(conn_info, "mysql")
                 cmd = self._build_mysql_cmd(conn_info, database)
 
             with open(input_path, "r", encoding="utf-8") as f:

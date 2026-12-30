@@ -34,9 +34,33 @@ class ConnectionInfo:
 
     # ---- SSL ----
     use_ssl: bool = False
+    #: ``require`` encrypts without verifying the certificate; ``verify-ca``
+    #: validates the chain (explicit CA or system CAs); ``verify-full`` also
+    #: validates the server hostname.  Empty means legacy auto-selection:
+    #: CA configured -> verify-full, otherwise require (with a warning).
+    ssl_mode: str = ""
     ssl_ca: str = ""
     ssl_cert: str = ""
     ssl_key: str = ""
+
+    def effective_ssl_mode(self) -> str:
+        """Return the TLS verification mode for this profile."""
+        mode = (self.ssl_mode or "").strip().lower().replace("_", "-")
+        if mode in {"require", "verify-ca", "verify-full"}:
+            return mode
+        return "verify-full" if self.ssl_ca else "require"
+
+    @property
+    def ssl_warning(self) -> str:
+        """Return a warning when TLS is enabled without certificate verification."""
+        if not self.use_ssl:
+            return ""
+        if self.effective_ssl_mode() == "require":
+            return (
+                "TLS is encrypted but the server certificate is not verified; "
+                "configure a CA and use verify-full (or verify-ca) to prevent MITM attacks"
+            )
+        return ""
 
     # ---- connection pool ----
     pool_min: int = 1

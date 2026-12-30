@@ -150,6 +150,7 @@ class ConnectionPool:
             pool_min=pool_min,
             pool_max=pool_max,
             use_ssl=info.use_ssl,
+            ssl_mode=info.ssl_mode,
             ssl_ca=info.ssl_ca,
             ssl_cert=info.ssl_cert,
             ssl_key=info.ssl_key,

@@ -119,7 +119,7 @@ class _SerializedConnection:
 #: Schema version stored in ``PRAGMA user_version``.  v1 is the original
 #: bundle of tables; v2 adds the connection columns older builds upgraded with
 #: blind ``ALTER TABLE`` retries plus a lookup index on query history.
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 def _migrate_v1(conn: Any) -> None:
@@ -263,7 +263,15 @@ def _migrate_v2(conn: Any) -> None:
     )
 
 
-_MIGRATIONS: dict[int, Any] = {1: _migrate_v1, 2: _migrate_v2}
+def _migrate_v3(conn: Any) -> None:
+    """Explicit TLS verification mode."""
+    try:
+        conn.execute("ALTER TABLE connections ADD COLUMN ssl_mode TEXT DEFAULT ''")
+    except sqlite3.OperationalError:
+        pass  # column already present on a legacy file
+
+
+_MIGRATIONS: dict[int, Any] = {1: _migrate_v1, 2: _migrate_v2, 3: _migrate_v3}
 
 
 class LocalConfigDB:
@@ -405,8 +413,8 @@ class LocalConfigDB:
             """INSERT OR REPLACE INTO connections
                (id, name, engine, host, port, user, password, database, charset,
                 use_ssh, ssh_host, ssh_port, ssh_user, ssh_password, ssh_key_file,
-                use_ssl, ssl_ca, ssl_cert, ssl_key, color, conn_group)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                use_ssl, ssl_mode, ssl_ca, ssl_cert, ssl_key, color, conn_group)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (
                 connection_id,
                 info.name,
@@ -424,6 +432,7 @@ class LocalConfigDB:
                 encrypt_stored_password(info.ssh_password),
                 info.ssh_key_file,
                 1 if info.use_ssl else 0,
+                info.ssl_mode,
                 info.ssl_ca,
                 info.ssl_cert,
                 info.ssl_key,
@@ -496,6 +505,7 @@ class LocalConfigDB:
             ssh_password=LocalConfigDB._read_stored_password(row["ssh_password"]),
             ssh_key_file=row["ssh_key_file"] or "",
             use_ssl=bool(row["use_ssl"]),
+            ssl_mode=row["ssl_mode"] if "ssl_mode" in row.keys() else "",
             ssl_ca=row["ssl_ca"] or "",
             ssl_cert=row["ssl_cert"] or "",
             ssl_key=row["ssl_key"] or "",

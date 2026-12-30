@@ -1,7 +1,7 @@
 # OpenNavicat CLI 参考手册
 
 > 本文件由 `scripts/gen_docs.py` 从 `open_navicat/cli/app.py` 自动生成，请勿手工编辑 —— 修改后运行 `poetry run python scripts/gen_docs.py --lang zh_CN`。
-> 版本：0.13.0 | 可执行命令：115 条 | 命令分组：19 个
+> 版本：0.14.0 | 可执行命令：115 条 | 命令分组：19 个
 
 下表列出 `opennavicat` CLI 的全部可执行子命令。顶层别名只记录一次：`ask` 是 `ai` 的别名。
 
@@ -627,6 +627,11 @@ _该命令没有参数或选项。_
 | `--ssh-password` | string | 否 | SSH 隧道密码 |
 | `--ssh-key` | string | 否 | SSH 私钥文件路径 |
 | `--test`, `-t` | bool | 否 | 保存前先测试连接 |
+| `--ssl` | bool | 否 | 为此连接启用 TLS |
+| `--ssl-mode` | string | 否 | TLS 验证模式：require、verify-ca 或 verify-full |
+| `--ssl-ca` | string | 否 | CA 证书路径 |
+| `--ssl-cert` | string | 否 | 客户端证书路径 |
+| `--ssl-key` | string | 否 | 客户端私钥路径 |
 
 ### `opennavicat conn close`
 

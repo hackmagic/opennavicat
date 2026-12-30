@@ -2179,6 +2179,7 @@ class ObjectBrowser(QTreeWidget):
                 "ssh_password": info.ssh_password,
                 "ssh_key_file": info.ssh_key_file,
                 "use_ssl": info.use_ssl,
+                "ssl_mode": info.ssl_mode,
                 "ssl_ca": info.ssl_ca,
                 "ssl_cert": info.ssl_cert,
                 "ssl_key": info.ssl_key,

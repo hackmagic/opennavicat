@@ -193,6 +193,7 @@ class ImportedConnection:
     ssh_key_file: str = ""
     # ---- TLS material carried over as paths, never copied ----
     use_ssl: bool = False
+    ssl_mode: str = ""
     ssl_ca: str = ""
     ssl_cert: str = ""
     ssl_key: str = ""
@@ -216,6 +217,7 @@ class ImportedConnection:
             ssh_password=self.ssh_password,
             ssh_key_file=self.ssh_key_file,
             use_ssl=self.use_ssl,
+            ssl_mode=self.ssl_mode,
             ssl_ca=self.ssl_ca,
             ssl_cert=self.ssl_cert,
             ssl_key=self.ssl_key,

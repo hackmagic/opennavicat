@@ -216,14 +216,14 @@ class TestLocalConfigMigration:
         path = tmp_path / "connections.sqlite"
         self._legacy_file(path)
         db = LocalConfigDB(path)
-        assert db.schema_version == SCHEMA_VERSION == 2
+        assert db.schema_version == SCHEMA_VERSION == 3
         conn = db.get_connection("c1")
         assert conn is not None
         assert conn.name == "Legacy"
         assert conn.engine == "postgresql"
         assert db.get_setting("language") == "zh_CN"
         cols = {r[1] for r in db._connect().execute("PRAGMA table_info(connections)").fetchall()}
-        assert {"color", "conn_group", "engine"} <= cols
+        assert {"color", "conn_group", "engine", "ssl_mode"} <= cols
         indexes = {
             r[1] for r in db._connect().execute("PRAGMA index_list(query_history)").fetchall()
         }
@@ -236,7 +236,7 @@ class TestLocalConfigMigration:
         from open_navicat.dal.local_config import LocalConfigDB
 
         db = LocalConfigDB(tmp_path / "fresh.sqlite")
-        assert db.schema_version == 2
+        assert db.schema_version == 3
         assert db.list_connections() == []
         db.set_setting("k", {"v": 1})
         assert db.get_setting("k") == {"v": 1}

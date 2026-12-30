@@ -231,6 +231,15 @@ def add_connection(
     ),
     ssh_key: str = typer.Option("", "--ssh-key", help="SSH private key file path"),
     test: bool = typer.Option(False, "--test", "-t", help="Test connection before saving"),
+    use_ssl: bool = typer.Option(False, "--ssl", help="Enable TLS for this connection"),
+    ssl_mode: str = typer.Option(
+        "verify-full",
+        "--ssl-mode",
+        help="TLS verification mode: require, verify-ca, or verify-full",
+    ),
+    ssl_ca: str = typer.Option("", "--ssl-ca", help="Path to the CA certificate"),
+    ssl_cert: str = typer.Option("", "--ssl-cert", help="Path to the client certificate"),
+    ssl_key: str = typer.Option("", "--ssl-key", help="Path to the client private key"),
 ) -> None:
     """Add and save a new connection, from a DSN or from individual flags."""
     try:
@@ -256,6 +265,13 @@ def add_connection(
         info.ssh_user = ssh_user
         info.ssh_password = ssh_password
         info.ssh_key_file = ssh_key
+
+    if use_ssl:
+        info.use_ssl = True
+        info.ssl_mode = ssl_mode
+        info.ssl_ca = ssl_ca
+        info.ssl_cert = ssl_cert
+        info.ssl_key = ssl_key
 
     if test:
         console.print("[yellow]Testing connection...[/yellow]")
@@ -347,6 +363,8 @@ def test_connection(
     if connection_manager.connect(info, persist=False):
         connection_manager.disconnect(info.id)
         console.print(f"[green]Connection to {info.display_name} successful![/green]")
+        if info.ssl_warning:
+            console.print(f"[yellow]Security warning: {info.ssl_warning}[/yellow]")
     else:
         _report_connect_failure(f"Connection to {info.display_name} failed")
         raise typer.Exit(1)
@@ -364,6 +382,8 @@ def open_connection(
 
     if connection_manager.connect(info):
         console.print(f"[green]Connected to {info.display_name} as {info.user}[/green]")
+        if info.ssl_warning:
+            console.print(f"[yellow]Security warning: {info.ssl_warning}[/yellow]")
     else:
         _report_connect_failure(f"Could not connect to {info.display_name}")
         raise typer.Exit(1)
@@ -429,6 +449,7 @@ def export_connection(
         "ssh_password": target.ssh_password,
         "ssh_key_file": target.ssh_key_file,
         "use_ssl": target.use_ssl,
+        "ssl_mode": target.ssl_mode,
         "ssl_ca": target.ssl_ca,
         "ssl_cert": target.ssl_cert,
         "ssl_key": target.ssl_key,
@@ -469,6 +490,7 @@ def import_connection(
         ssh_password=cfg.get("ssh_password", ""),
         ssh_key_file=cfg.get("ssh_key_file", ""),
         use_ssl=cfg.get("use_ssl", False),
+        ssl_mode=cfg.get("ssl_mode", ""),
         ssl_ca=cfg.get("ssl_ca", ""),
         ssl_cert=cfg.get("ssl_cert", ""),
         ssl_key=cfg.get("ssl_key", ""),
