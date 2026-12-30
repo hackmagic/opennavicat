@@ -83,9 +83,7 @@ class TestMySQL:
 class TestSSLMode:
     def test_effective_mode_defaults(self) -> None:
         assert _info("mysql", use_ssl=True).effective_ssl_mode() == "require"
-        assert (
-            _info("mysql", use_ssl=True, ssl_ca="ca.pem").effective_ssl_mode() == "verify-full"
-        )
+        assert _info("mysql", use_ssl=True, ssl_ca="ca.pem").effective_ssl_mode() == "verify-full"
         assert (
             _info("mysql", use_ssl=True, ssl_mode="verify_ca").effective_ssl_mode() == "verify-ca"
         )
@@ -96,9 +94,7 @@ class TestSSLMode:
         assert _info("mysql", use_ssl=False, ssl_mode="verify-full").ssl_warning == ""
 
     def test_mysql_verify_full_validates_chain_and_hostname(self) -> None:
-        connector = mysql_mod.MySQLConnector(
-            _info("mysql", use_ssl=True, ssl_mode="verify-full")
-        )
+        connector = mysql_mod.MySQLConnector(_info("mysql", use_ssl=True, ssl_mode="verify-full"))
         context = connector._ssl_context()
         assert isinstance(context, ssl.SSLContext)
         assert context.verify_mode == ssl.CERT_REQUIRED

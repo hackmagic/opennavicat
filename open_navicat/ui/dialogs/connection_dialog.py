@@ -256,9 +256,7 @@ class ConnectionDialog(QDialog):
             ssh_key_file=self._edit_ssh_key.text().strip(),
             use_ssl=self._chk_ssl.isChecked(),
             ssl_mode=(
-                str(self._combo_ssl_mode.currentData() or "")
-                if self._chk_ssl.isChecked()
-                else ""
+                str(self._combo_ssl_mode.currentData() or "") if self._chk_ssl.isChecked() else ""
             ),
             ssl_ca=self._edit_ssl_ca.text().strip(),
             ssl_cert=self._edit_ssl_cert.text().strip(),
