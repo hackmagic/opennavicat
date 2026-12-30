@@ -59,6 +59,10 @@ env:
 jobs:
   create-release:
     name: Create draft release
+    # A workflow_call with an empty tag (nightly with no new commits) is a
+    # no-op: GitHub rejects `if:` with needs outputs on reusable-workflow
+    # call jobs at parse time, so the caller cannot skip the call itself.
+    if: ${{ inputs.tag != '' || github.event_name == 'push' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -166,6 +170,7 @@ jobs:
   updater-manifest:
     name: Build update manifest
     needs: [create-release, binaries]
+    if: ${{ inputs.tag != '' || github.event_name == 'push' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -223,6 +228,7 @@ jobs:
   publish:
     name: Publish release
     needs: [create-release, updater-manifest]
+    if: ${{ inputs.tag != '' || github.event_name == 'push' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -243,7 +249,7 @@ jobs:
   pypi:
     name: Publish to PyPI
     needs: publish
-    if: ${{ !inputs.nightly && !contains(inputs.tag || github.ref_name, '-') }}
+    if: ${{ (inputs.tag != '' || github.event_name == 'push') && !inputs.nightly && !contains(inputs.tag || github.ref_name, '-') }}
     runs-on: ubuntu-latest
     environment: PYPI_API_TOKEN
     permissions:
@@ -274,7 +280,7 @@ jobs:
   docker:
     name: Push Docker image
     needs: pypi
-    if: ${{ !inputs.nightly && !contains(inputs.tag || github.ref_name, '-') }}
+    if: ${{ (inputs.tag != '' || github.event_name == 'push') && !inputs.nightly && !contains(inputs.tag || github.ref_name, '-') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -87,10 +87,10 @@ jobs:
   release:
     name: Release nightly
     needs: prepare
-    if: needs.prepare.outputs.tag != ''
     permissions:
       contents: write
       packages: write
+      id-token: write
     uses: ./.github/workflows/release.yml
     with:
       tag: ${{ needs.prepare.outputs.tag }}
