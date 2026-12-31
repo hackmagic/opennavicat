@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "open-navicat"
-version = "0.15.0"
+version = "0.15.1-dev.2026123100"
 description = "CLI-First, AI-Native database management tool — open-source Navicat alternative"
 authors = ["hackmagic"]
 license = "MIT"
