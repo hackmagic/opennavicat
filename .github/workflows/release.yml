@@ -119,33 +119,50 @@ jobs:
             const previous = releases.find(
               (r) => !r.draft && r.tag_name !== 'nightly' && !r.prerelease,
             );
-            let body = '';
+            let changelog = '';
             try {
               const params = { owner, repo, tag_name: tag };
               if (previous) params.previous_tag_name = previous.tag_name;
               const generated = await github.rest.repos.generateReleaseNotes(params);
-              body = generated.data.body;
+              changelog = generated.data.body;
+              // Release notes are bilingual. GitHub generates the commit list in
+              // English; translate its structural headings only and pair every
+              // surrounding section (installation, executables) in both languages.
+              changelog = changelog
+                .replace(/^##\s+What's Changed\s*$/m, "## What's Changed / 更新内容")
+                .replace(/^##\s+New Contributors\s*$/m, "## New Contributors / 新贡献者")
+                .replace(/\*\*Full Changelog\*\*:/g, '**Full Changelog / 完整变更记录**:');
             } catch (error) {
               core.warning(`generateReleaseNotes failed: ${error.message}`);
-              body = `Release ${tag}`;
+              changelog = `## What's Changed / 更新内容\n\n- Release ${tag}`;
             }
 
             const lines = [
-              body,
+              changelog.trim(),
               '',
-              '## Installation',
+              '## Installation / 安装说明',
               '',
               'Download the executable for your platform below. Each asset has a matching `.sha256` checksum file.',
+              '',
+              '下载对应平台的可执行文件。每个资产均附带对应的 `.sha256` 校验文件。',
+              '',
               'The built-in updater reads `latest.json` from this release.',
+              '',
+              '内置更新程序会读取本 Release 中的 `latest.json`。',
             ];
             if (!nightly) {
-              lines.push(`From source: \`pip install open-navicat==${version}\``);
+              lines.push(
+                '',
+                `From source: \`pip install open-navicat==${version}\``,
+                '',
+                `从源码安装：\`pip install open-navicat==${version}\``,
+              );
             }
             lines.push(
               '',
-              '## Executables',
+              '## Executables / 可执行文件',
               '',
-              '| Platform | Architecture | CLI | GUI |',
+              '| Platform / 平台 | Architecture / 架构 | CLI | GUI |',
               '|----------|-------------|-----|-----|',
               '| Windows | x64 | `opennavicat-cli-windows-x64.exe` | `opennavicat-windows-x64.exe` |',
               '| macOS | ARM64 (Apple Silicon) | `opennavicat-cli-macos-arm64` | `opennavicat-macos-arm64` |',

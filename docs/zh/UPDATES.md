@@ -41,7 +41,7 @@ https://github.com/hackmagic/OpenNavicat/releases/download/nightly/latest.json
 
 发布先以草稿组装，确认全部产物齐全后才公开（`release.yml`）：
 
-1. `create-release` 校验 tag 与 `__version__` 一致，基于上一个稳定版本生成发布说明，并创建（或复用）草稿发布。若该 tag 已有已发布的 release，任务直接失败。
+1. `create-release` 校验 tag 与 `__version__` 一致，基于上一个稳定版本生成发布说明，并创建（或复用）草稿发布。发布说明为中英双语：章节标题与安装/可执行文件表格同时提供两种语言，GitHub 生成的提交列表保留英文。若该 tag 已有已发布的 release，任务直接失败。
 2. `binaries` 调用可复用的 `release-build.yml`，在 Windows x64、macOS ARM64、Linux x64 上构建 CLI 与 GUI 可执行文件，每个资产同时上传 `.sha256` 校验文件。
 3. `updater-manifest` 下载这些资产，用 `--require-all` 构建 `latest.json`（缺任一平台就失败，避免静默发布残缺清单）并上传。
 4. `publish` 将草稿转为正式发布。此时发布才可见，更新源才生效。
