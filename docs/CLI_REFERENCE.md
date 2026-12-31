@@ -1,7 +1,7 @@
 # OpenNavicat CLI Reference
 
 > Auto-generated from `open_navicat/cli/app.py` by `scripts/gen_docs.py`. Do not edit by hand — run `poetry run python scripts/gen_docs.py`.
-> Version: 0.14.0 | Executable commands: 115 | Command groups: 19
+> Version: 0.15.0 | Executable commands: 115 | Command groups: 19
 
 Every executable subcommand exposed by the `opennavicat` CLI is listed below. Top-level aliases are documented once: `ask` is an alias for `ai`.
 
@@ -614,7 +614,7 @@ Add and save a new connection, from a DSN or from individual flags.
 |---|---|---|---|
 | `--name`, `-n` | string | yes | Connection name |
 | `--dsn` | string | no | Connection string, e.g. postgresql://user:pw@host:5432/db |
-| `--engine`, `-e` | string | no | Database engine: mysql\|postgresql\|sqlite\|duckdb\|mongodb\|redis\|sqlserver\|clickhouse\|oracle |
+| `--engine`, `-e` | string | no | Database engine: mysql\|postgresql\|sqlite\|duckdb\|mongodb\|redis\|sqlserver\|clickhouse\|oracle\|tidb\|starrocks\|doris\|cockroachdb\|yugabytedb\|qdrant |
 | `--host`, `-h` | string | no | Host (file path for sqlite/duckdb) |
 | `--port`, `-p` | int | no | Port (0 = engine default) |
 | `--user`, `-u` | string | no | Database user |

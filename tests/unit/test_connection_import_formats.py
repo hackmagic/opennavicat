@@ -570,7 +570,7 @@ class TestDbxTypeAliases:
         ("db_type", "expected"),
         [
             ("postgres", "postgresql"),
-            ("cockroachdb", "postgresql"),
+            ("cockroachdb", "cockroachdb"),
             ("mssql", "sqlserver"),
             ("mongo", "mongodb"),
             ("mariadb", "mysql"),

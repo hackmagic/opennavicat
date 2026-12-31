@@ -18,13 +18,13 @@ https://github.com/hackmagic/OpenNavicat/releases/latest/download/latest.json
 
 ```json
 {
-  "version": "0.14.0",
+  "version": "0.15.0",
   "notes": "What changed...",
   "pub_date": "2026-12-30T00:00:00Z",
   "channel": "stable",
   "platforms": {
     "windows-x64-gui": {
-      "url": "https://github.com/hackmagic/OpenNavicat/releases/download/v0.14.0/opennavicat-windows-x64.exe",
+      "url": "https://github.com/hackmagic/OpenNavicat/releases/download/v0.15.0/opennavicat-windows-x64.exe",
       "sha256": "...",
       "size": 123456789,
       "signature": "..."

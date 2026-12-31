@@ -6,6 +6,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/) and this proj
 
 ---
 
+## [0.15.0] - 2026-12-31
+
+### Added
+
+- **Six new database engines** (9 → 15): TiDB, StarRocks and Apache Doris
+  (MySQL wire protocol, reusing the MySQL connector), CockroachDB and
+  YugabyteDB (PostgreSQL wire protocol, reusing the PostgreSQL connector)
+  and Qdrant (a new REST connector for vector databases). All are selectable
+  in `conn add --engine`, `conn engines`, DSN parsing and the GUI connection
+  dialog through the driver registry.
+- **Qdrant connector.** Collections/tables, schema inspection (vector size,
+  distance, payload schema), scroll-paginated `SELECT`, vector `SEARCH`,
+  `SHOW COLLECTIONS/TABLES`, `DESCRIBE`, and point insert/update/delete by
+  id or `WHERE` filter over the Qdrant REST API.
+- **Dialect families and connection import.** SQL quoting, schema diff and
+  LIMIT/OFFSET handling resolve through dialect families so the new
+  MySQL/PostgreSQL-compatible engines inherit their SQL syntax. The Navicat,
+  NCX, DataGrip, JDBC, DBX and dbt import mappings understand the new engines,
+  and Valkey/Dragonfly/KeyDB/Garnet map to Redis.
+- **Extras** `cockroachdb` and `yugabytedb` for `asyncpg`.
+
+### Changed
+
+- README, ROADMAP, driver documentation, CLI reference (English/Chinese) and
+  both i18n catalogs updated; dependency matrix regenerated.
 ## [0.14.0] - 2026-12-30
 
 ### Added

@@ -1,6 +1,6 @@
 # OpenNavicat Architecture Design
 
-> Version: 0.14.0 | Updated: 2026-12-30
+> Version: 0.15.0 | Updated: 2026-12-31
 
 ## 1. Design Philosophy
 

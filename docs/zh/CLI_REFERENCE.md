@@ -1,7 +1,7 @@
 # OpenNavicat CLI 参考手册
 
 > 本文件由 `scripts/gen_docs.py` 从 `open_navicat/cli/app.py` 自动生成，请勿手工编辑 —— 修改后运行 `poetry run python scripts/gen_docs.py --lang zh_CN`。
-> 版本：0.14.0 | 可执行命令：115 条 | 命令分组：19 个
+> 版本：0.15.0 | 可执行命令：115 条 | 命令分组：19 个
 
 下表列出 `opennavicat` CLI 的全部可执行子命令。顶层别名只记录一次：`ask` 是 `ai` 的别名。
 
@@ -614,7 +614,7 @@ _该命令没有参数或选项。_
 |---|---|---|---|
 | `--name`, `-n` | string | 是 | 连接名称 |
 | `--dsn` | string | 否 | 连接串，例如 postgresql://user:pw@host:5432/db |
-| `--engine`, `-e` | string | 否 | 数据库引擎：mysql\|postgresql\|sqlite\|duckdb\|mongodb\|redis\|sqlserver\|clickhouse\|oracle |
+| `--engine`, `-e` | string | 否 | 数据库引擎：mysql\|postgresql\|sqlite\|duckdb\|mongodb\|redis\|sqlserver\|clickhouse\|oracle\|tidb\|starrocks\|doris\|cockroachdb\|yugabytedb\|qdrant |
 | `--host`, `-h` | string | 否 | 主机地址（sqlite/duckdb 为文件路径） |
 | `--port`, `-p` | int | 否 | 端口（0 表示使用引擎默认端口） |
 | `--user`, `-u` | string | 否 | 数据库用户名 |

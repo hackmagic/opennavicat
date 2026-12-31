@@ -29,13 +29,13 @@ OpenNavicat is a full-featured database management tool inspired by [Navicat Pre
 - **CLI-First** — Every operation has a CLI command: 115 executable commands across 19 command groups, all listed in the [CLI reference](docs/CLI_REFERENCE.md). AI (LLM) can call CLI directly.
 - **AI-Native** — Natural language to SQL, query optimization, auto-fix broken SQL, intelligent data generation.
 - **Full GUI** — Navicat-like graphical interface with object browser, SQL editor, table designer, data viewer, BI dashboard, and more.
-- **Multi-Database** — MySQL/MariaDB + PostgreSQL + SQLite + DuckDB + SQL Server + ClickHouse + Oracle + MongoDB + Redis. New engines are one registry row plus one connector module.
+- **Multi-Database** — MySQL/MariaDB + PostgreSQL + SQLite + DuckDB + SQL Server + ClickHouse + Oracle + MongoDB + Redis, plus TiDB, StarRocks, Apache Doris, CockroachDB, YugabyteDB and Qdrant (vector search). New engines are one registry row plus one connector module.
 - **Streaming I/O** — batched import (CSV, TSV, JSON, JSONL, XLSX, Parquet) and export (CSV, TSV, JSON, Markdown, XLSX, SQL), so a large table never has to fit in memory.
 - **Guarded Batch Operations** — recipes become immutable, checksummed plans with preview, human approval for high-risk writes, before-image snapshots, row-level errors, and cancellation. See the [batch guide](docs/BATCH_OPERATIONS.md).
 - **Privacy-First** — Data masking for AI requests. Full offline mode with Ollama. Encrypted credential storage.
 - **Open Source** — MIT License. Free for personal and commercial use.
 
-Current release: **v0.14.0**.
+Current release: **v0.15.0**.
 
 ### Comparison
 
@@ -276,14 +276,14 @@ We welcome contributions! Please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 OpenNavicat 是一款功能齐全的数据库管理工具，灵感来源于 [Navicat Premium](https://www.navicat.com/)。它提供 **CLI 优先** 的操作方式和可选的 **图形界面**（PySide6/Qt），内置 **AI 能力**，支持自然语言查询、SQL 优化和结构设计。
 
-当前版本：**v0.14.0**。
+当前版本：**v0.15.0**。
 
 ### 核心特性
 
 - **CLI 优先** — 每个操作都有对应的 CLI 命令：19 个命令组、115 条可执行命令（完整列表见 [CLI 参考手册](docs/zh/CLI_REFERENCE.md)），AI (LLM) 可直接调用。
 - **AI 原生** — 自然语言转 SQL、查询优化、自动修复错误 SQL、智能数据生成。
 - **完整 GUI** — 类 Navicat 图形界面，包含对象浏览器、SQL 编辑器、表设计器、数据查看器、BI 看板等。
-- **多数据库** — MySQL/MariaDB + PostgreSQL + SQLite + DuckDB + SQL Server + ClickHouse + Oracle + MongoDB + Redis。
+- **多数据库** — MySQL/MariaDB + PostgreSQL + SQLite + DuckDB + SQL Server + ClickHouse + Oracle + MongoDB + Redis，另支持 TiDB、StarRocks、Apache Doris、CockroachDB、YugabyteDB 与 Qdrant（向量检索）。
   新增引擎只需在注册表加一行 + 写一个 connector 模块。
 - **流式导入导出** — 导入支持 CSV、TSV、JSON、JSONL、XLSX、Parquet，导出支持 CSV、TSV、JSON、Markdown、XLSX、SQL，均分批读写，大表不必一次性读进内存。
 - **受保护的批量操作** — 配方先生成不可变、带校验和的计划，支持预览、高风险写入人工审批、操作前快照、行级错误与取消。详见[批量操作指南](docs/zh/BATCH_OPERATIONS.md)。

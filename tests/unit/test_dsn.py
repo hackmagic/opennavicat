@@ -60,8 +60,8 @@ class TestParseNetworkEngines:
 
     def test_rejects_unknown_scheme(self) -> None:
         with pytest.raises(EngineNotSupportedError) as exc:
-            parse_dsn("cockroachdb://h:26257/db")
-        assert "cockroachdb" in str(exc.value)
+            parse_dsn("sybase://h:5000/db")
+        assert "sybase" in str(exc.value)
 
     def test_rejects_non_numeric_port(self) -> None:
         with pytest.raises(ConfigError):

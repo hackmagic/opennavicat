@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "open-navicat"
-version = "0.14.0"
+version = "0.15.0"
 description = "CLI-First, AI-Native database management tool — open-source Navicat alternative"
 authors = ["hackmagic"]
 license = "MIT"
@@ -63,6 +63,8 @@ redis = ["redis"]
 sqlserver = ["pyodbc"]
 clickhouse = ["clickhouse-connect"]
 oracle = ["oracledb"]
+cockroachdb = ["asyncpg"]
+yugabytedb = ["asyncpg"]
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^9.0.3"

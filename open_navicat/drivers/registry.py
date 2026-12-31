@@ -148,6 +148,67 @@ DRIVER_REGISTRY: dict[str, DriverSpec] = {
         pip_extra="oracle",
         package="oracledb",
     ),
+    # ---- MySQL wire-protocol compatible engines ---------------------------
+    # These speak the MySQL protocol and catalog, so they reuse aiomysql and
+    # a thin subclass of MySQLConnector.  Each gets its own row so it is a
+    # first-class engine in `conn engines`, DSNs and the GUI, with its own
+    # default port.
+    "tidb": DriverSpec(
+        "tidb",
+        "TiDB",
+        4000,
+        "open_navicat.drivers.tidb_connector",
+        "TiDBConnector",
+        package="aiomysql",
+    ),
+    "starrocks": DriverSpec(
+        "starrocks",
+        "StarRocks",
+        9030,
+        "open_navicat.drivers.starrocks_connector",
+        "StarRocksConnector",
+        package="aiomysql",
+    ),
+    "doris": DriverSpec(
+        "doris",
+        "Apache Doris",
+        9030,
+        "open_navicat.drivers.doris_connector",
+        "DorisConnector",
+        package="aiomysql",
+    ),
+    # ---- PostgreSQL wire-protocol compatible engines ----------------------
+    "cockroachdb": DriverSpec(
+        "cockroachdb",
+        "CockroachDB",
+        26257,
+        "open_navicat.drivers.cockroachdb_connector",
+        "CockroachDBConnector",
+        optional=True,
+        pip_extra="cockroachdb",
+        package="asyncpg",
+    ),
+    "yugabytedb": DriverSpec(
+        "yugabytedb",
+        "YugabyteDB",
+        5433,
+        "open_navicat.drivers.yugabytedb_connector",
+        "YugabyteDBConnector",
+        optional=True,
+        pip_extra="yugabytedb",
+        package="asyncpg",
+    ),
+    # ---- Vector database --------------------------------------------------
+    # REST-only engine: httpx is already a base dependency, so Qdrant needs no
+    # extra install and works in the default build.
+    "qdrant": DriverSpec(
+        "qdrant",
+        "Qdrant",
+        6333,
+        "open_navicat.drivers.qdrant_connector",
+        "QdrantConnector",
+        package="httpx",
+    ),
 }
 
 #: Friendly aliases accepted by the CLI and by DSN schemes, e.g. ``--engine pg``.
@@ -171,6 +232,23 @@ ENGINE_ALIASES: dict[str, str] = {
     "oracledb": "oracle",
     "plsql": "oracle",
     "oracle-db": "oracle",
+    # NewSQL / cloud-native SQL engines
+    "tidb-server": "tidb",
+    "sr": "starrocks",
+    "star-rocks": "starrocks",
+    "apachedoris": "doris",
+    "dorisdb": "doris",
+    "cockroach": "cockroachdb",
+    "crdb": "cockroachdb",
+    "yugabyte": "yugabytedb",
+    "ysql": "yugabytedb",
+    # Vector search
+    "qd": "qdrant",
+    # Redis-protocol forks: same wire protocol, same connector.
+    "valkey": "redis",
+    "dragonfly": "redis",
+    "keydb": "redis",
+    "garnet": "redis",
 }
 
 
@@ -195,6 +273,40 @@ def normalize_engine(engine: str) -> str:
     if collapsed in DRIVER_REGISTRY:
         return collapsed
     return ENGINE_ALIASES.get(collapsed, key)
+
+
+#: Engine key -> SQL dialect family.  Engines that speak another engine's wire
+#: protocol share its quoting, paging and schema-diff rules; an engine not
+#: listed here is its own dialect.
+DIALECT_FAMILIES: dict[str, str] = {
+    "mysql": "mysql",
+    "tidb": "mysql",
+    "starrocks": "mysql",
+    "doris": "mysql",
+    "postgresql": "postgresql",
+    "cockroachdb": "postgresql",
+    "yugabytedb": "postgresql",
+    "sqlite": "sqlite",
+    "duckdb": "duckdb",
+    "sqlserver": "sqlserver",
+    "clickhouse": "clickhouse",
+    "oracle": "oracle",
+    "mongodb": "mongodb",
+    "redis": "redis",
+    "qdrant": "qdrant",
+}
+
+
+def sql_dialect(engine: str) -> str:
+    """Return the SQL dialect family for ``engine``.
+
+    ``tidb``/``starrocks``/``doris`` resolve to ``mysql``; ``cockroachdb`` and
+    ``yugabytedb`` resolve to ``postgresql``.  Keeping this here (rather than
+    duplicating engine lists in the quoting and schema-diff modules) is what
+    lets one registry row make a wire-compatible engine behave correctly.
+    """
+    key = normalize_engine(engine)
+    return DIALECT_FAMILIES.get(key, key)
 
 
 def get_spec(engine: str) -> DriverSpec:
@@ -320,6 +432,7 @@ def clear_cache() -> None:
 __all__ = [
     "DRIVER_REGISTRY",
     "ENGINE_ALIASES",
+    "DIALECT_FAMILIES",
     "DriverSpec",
     "SUPPORTED_ENGINES",
     "available_engines",
@@ -331,6 +444,7 @@ __all__ = [
     "is_file_engine",
     "is_installed",
     "normalize_engine",
+    "sql_dialect",
     "optional_engines",
     "supported_engines",
 ]

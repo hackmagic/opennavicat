@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from typing import Iterable, Sequence
 
+from open_navicat.drivers.registry import sql_dialect
 from open_navicat.sql.quoting import (
     normalize_engine,
     quote_identifier,
@@ -23,7 +24,7 @@ from open_navicat.utils.sql_generator import _column_sql, generate_create_table
 
 
 def _is_mysql(engine: str) -> bool:
-    return normalize_engine(engine) in ("mysql", "mariadb")
+    return sql_dialect(engine) == "mysql"
 
 
 def table_ref(name: str, engine: str, database: str = "") -> str:
@@ -121,7 +122,7 @@ def _modify_column_statement(ref: str, column_name: str, source_column, engine: 
     """Render the ALTER that changes a column's definition."""
     column = quote_identifier(column_name, engine)
     engine_key = normalize_engine(engine)
-    if engine_key in ("mysql", "mariadb"):
+    if _is_mysql(engine):
         # MySQL can change everything in one MODIFY COLUMN.
         return f"ALTER TABLE {ref} MODIFY COLUMN {_column_sql(source_column, engine)};"
     if engine_key == "sqlserver":

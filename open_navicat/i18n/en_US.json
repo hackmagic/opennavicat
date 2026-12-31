@@ -517,7 +517,7 @@
   "cli.conn.add.param.charset": "Connection charset",
   "cli.conn.add.param.database": "Default database (file path for sqlite/duckdb)",
   "cli.conn.add.param.dsn": "Connection string, e.g. postgresql://user:pw@host:5432/db",
-  "cli.conn.add.param.engine": "Database engine: mysql|postgresql|sqlite|duckdb|mongodb|redis|sqlserver|clickhouse|oracle",
+  "cli.conn.add.param.engine": "Database engine: mysql|postgresql|sqlite|duckdb|mongodb|redis|sqlserver|clickhouse|oracle|tidb|starrocks|doris|cockroachdb|yugabytedb|qdrant",
   "cli.conn.add.param.host": "Host (file path for sqlite/duckdb)",
   "cli.conn.add.param.name": "Connection name",
   "cli.conn.add.param.password": "Database password",

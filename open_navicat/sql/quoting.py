@@ -15,6 +15,8 @@ import datetime
 import decimal
 from typing import Any
 
+from open_navicat.drivers.registry import sql_dialect
+
 #: Engines whose identifier quoting we know.  Unknown engines fall back to the
 #: ANSI double-quote form, which is what ``sqlglot`` and most tooling assume.
 _IDENT_STYLE: dict[str, str] = {
@@ -48,6 +50,14 @@ def normalize_engine(engine: str | None) -> str:
     return (engine or "").strip().lower()
 
 
+def _dialect_key(engine: str | None) -> str:
+    """Resolve an engine key to the SQL dialect family used by style tables."""
+    key = normalize_engine(engine)
+    if key == "mariadb":
+        return "mysql"
+    return sql_dialect(key)
+
+
 def quote_identifier(name: str | None, engine: str = "mysql") -> str:
     """Quote an identifier for ``engine``.
 
@@ -55,7 +65,7 @@ def quote_identifier(name: str | None, engine: str = "mysql") -> str:
     because SQLite and ClickHouse do not honour backslash escapes inside
     backticks the way MySQL does.
     """
-    style = _IDENT_STYLE.get(normalize_engine(engine), "double")
+    style = _IDENT_STYLE.get(_dialect_key(engine), "double")
     text = str(name or "")
     if style == "backtick":
         return "`" + text.replace("`", "``") + "`"
@@ -108,7 +118,7 @@ def quote_qualified(name: str | None, engine: str = "mysql", database: str | Non
     historical ``if database:`` short-circuit unchanged, because moving them
     would silently retarget statements on those servers.
     """
-    if normalize_engine(engine) == "postgresql":
+    if _dialect_key(engine) == "postgresql":
         return _quote_postgresql_qualified(name, engine)
     if database:
         return f"{quote_identifier(database, engine)}.{quote_identifier(name, engine)}"
@@ -140,7 +150,7 @@ def quote_literal(value: Any, engine: str = "mysql") -> str:
             return "NULL"
         return repr(value)
     if isinstance(value, (bytes, bytearray, memoryview)):
-        style = _IDENT_STYLE.get(normalize_engine(engine), "double")
+        style = _IDENT_STYLE.get(_dialect_key(engine), "double")
         if style == "bracket":
             return "0x" + bytes(value).hex()
         return "'" + bytes(value).hex() + "'"
@@ -157,7 +167,7 @@ def quote_literal(value: Any, engine: str = "mysql") -> str:
     # Standard SQL escapes a quote by doubling it.  MySQL additionally has to
     # cope with backslashes, which are escape characters there.
     escaped = text.replace("'", "''")
-    if normalize_engine(engine) in ("mysql", "mariadb"):
+    if _dialect_key(engine) == "mysql":
         escaped = escaped.replace("\\", "\\\\")
     return "'" + escaped + "'"
 
@@ -169,7 +179,7 @@ def limit_clause(limit: int | None, offset: int | None, engine: str = "mysql") -
     ONLY`` *and* requires an ``ORDER BY`` before it.  Oracle 12c+ is the same
     shape with a comma instead of ``FETCH NEXT``.
     """
-    style = _LIMIT_OFFSET_STYLE.get(normalize_engine(engine), "limit_offset")
+    style = _LIMIT_OFFSET_STYLE.get(_dialect_key(engine), "limit_offset")
     if style == "offset_fetch":
         if not limit:
             return ""

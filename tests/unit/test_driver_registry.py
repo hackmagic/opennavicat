@@ -37,6 +37,12 @@ class TestCatalog:
             "sqlserver",
             "clickhouse",
             "oracle",
+            "tidb",
+            "starrocks",
+            "doris",
+            "cockroachdb",
+            "yugabytedb",
+            "qdrant",
         )
         assert supported_engines() == tuple(DRIVER_REGISTRY)
 
@@ -48,6 +54,8 @@ class TestCatalog:
             "sqlserver",
             "clickhouse",
             "oracle",
+            "cockroachdb",
+            "yugabytedb",
         )
         assert "mysql" not in optional_engines()
 
@@ -106,7 +114,7 @@ class TestCatalog:
         assert normalize_engine("sqlite3") == "sqlite"
 
     def test_normalizes_unknown_key_verbatim(self) -> None:
-        assert normalize_engine("  CockroachDB ") == "cockroachdb"
+        assert normalize_engine("  Sybase ") == "sybase"
 
 
 class TestLookup:

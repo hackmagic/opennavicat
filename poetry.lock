@@ -129,7 +129,7 @@ description = "Timeout context manager for asyncio programs"
 optional = true
 python-versions = ">=3.8"
 groups = ["main"]
-markers = "extra == \"postgresql\" and python_version == \"3.10\" or extra == \"redis\" and python_full_version < \"3.11.3\""
+markers = "(extra == \"postgresql\" or extra == \"cockroachdb\" or extra == \"yugabytedb\") and python_version == \"3.10\" or extra == \"redis\" and python_full_version < \"3.11.3\""
 files = [
     {file = "async_timeout-5.0.1-py3-none-any.whl", hash = "sha256:39e3809566ff85354557ec2398b55e096c8364bacac9405a7a1fa429e77fe76c"},
     {file = "async_timeout-5.0.1.tar.gz", hash = "sha256:d9321a7a3d5a6a5e187e824d2fa0793ce379a202935782d555d6e9d2735677d3"},
@@ -142,7 +142,7 @@ description = "An asyncio PostgreSQL driver"
 optional = true
 python-versions = ">=3.9.0"
 groups = ["main"]
-markers = "extra == \"postgresql\""
+markers = "extra == \"postgresql\" or extra == \"cockroachdb\" or extra == \"yugabytedb\""
 files = [
     {file = "asyncpg-0.32.0-cp310-cp310-macosx_11_0_arm64.whl", hash = "sha256:fd5adfb01cea16908d617af55b00a84c9e581964b77d4301c29fd735bb7850c3"},
     {file = "asyncpg-0.32.0-cp310-cp310-macosx_11_0_x86_64.whl", hash = "sha256:23638de661ac9a7975278a4fafb1f4c8613e7aae04562675f604dd20ec10e8d8"},
@@ -4216,14 +4216,16 @@ cffi = ["cffi (>=1.17,<2.0) ; platform_python_implementation != \"PyPy\" and pyt
 
 [extras]
 clickhouse = ["clickhouse-connect"]
+cockroachdb = ["asyncpg"]
 mcp = ["mcp"]
 mongodb = ["motor", "pymongo"]
 oracle = ["oracledb"]
 postgresql = ["asyncpg"]
 redis = ["redis"]
 sqlserver = ["pyodbc"]
+yugabytedb = ["asyncpg"]
 
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.10,<3.15"
-content-hash = "8d3072ddc9887e21e0fe16aab99369f82b6f3621892fe4a25fabead1fe14e51c"
+content-hash = "10fe48666c100feb906024a2b5c7ee7bc2ab2631e44187033522c30b3c06753c"

@@ -9,7 +9,17 @@ import sqlglot.optimizer
 
 logger = logging.getLogger("opennavicat.sql_dialect")
 
-DIALECTS = {"mysql": "mysql", "postgresql": "postgres", "postgres": "postgres"}
+DIALECTS = {
+    "mysql": "mysql",
+    "mariadb": "mysql",
+    "tidb": "mysql",
+    "starrocks": "mysql",
+    "doris": "mysql",
+    "postgresql": "postgres",
+    "postgres": "postgres",
+    "cockroachdb": "postgres",
+    "yugabytedb": "postgres",
+}
 
 
 def translate_sql(sql: str, source: str, target: str) -> str:

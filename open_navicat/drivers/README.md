@@ -15,7 +15,7 @@
 
 ## 当前支持的引擎
 
-`mysql`、`postgresql`、`sqlite`、`duckdb`、`mongodb`、`redis`、`sqlserver`、`clickhouse`、`oracle`（`conn engines` 可查看本机哪些驱动已装好）。
+`mysql`、`postgresql`、`sqlite`、`duckdb`、`mongodb`、`redis`、`sqlserver`、`clickhouse`、`oracle`、`tidb`、`starrocks`、`doris`、`cockroachdb`、`yugabytedb`、`qdrant`（`conn engines` 可查看本机哪些驱动已装好）。
 
 ## 接入一个新引擎
 

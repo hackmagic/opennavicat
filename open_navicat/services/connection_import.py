@@ -55,6 +55,15 @@ PROVIDER_ALIASES: dict[str, str] = {
     "redis": "redis",
     "clickhouse": "clickhouse",
     "oracle": "oracle",
+    "tidb": "tidb",
+    "starrocks": "starrocks",
+    "doris": "doris",
+    "apache doris": "doris",
+    "cockroachdb": "cockroachdb",
+    "cockroach": "cockroachdb",
+    "yugabytedb": "yugabytedb",
+    "yugabyte": "yugabytedb",
+    "qdrant": "qdrant",
 }
 
 #: Navicat connection-type strings found in .ncx files / registry subkeys.
@@ -75,6 +84,12 @@ NAVICAT_TYPE_ALIASES: dict[str, str] = {
     "redis": "redis",
     "clickhouse": "clickhouse",
     "oracle": "oracle",
+    "tidb": "tidb",
+    "starrocks": "starrocks",
+    "doris": "doris",
+    "cockroachdb": "cockroachdb",
+    "yugabytedb": "yugabytedb",
+    "qdrant": "qdrant",
 }
 
 #: DataGrip ``<driver-ref>`` prefixes mapped onto our engine slugs.
@@ -93,6 +108,13 @@ DATAGRIP_DRIVER_ALIASES: dict[str, str] = {
     "mongo": "mongodb",
     "mongodb": "mongodb",
     "redis": "redis",
+    "tidb": "tidb",
+    "starrocks": "starrocks",
+    "doris": "doris",
+    "cockroachdb": "cockroachdb",
+    "cockroach": "cockroachdb",
+    "yugabytedb": "yugabytedb",
+    "yugabyte": "yugabytedb",
 }
 
 #: JDBC subprotocol → engine, the fallback when ``<driver-ref>`` is absent.
@@ -109,6 +131,11 @@ DATAGRIP_SUBPROTOCOL_ALIASES: dict[str, str] = {
     "mongo": "mongodb",
     "mongodb": "mongodb",
     "redis": "redis",
+    "tidb": "tidb",
+    "starrocks": "starrocks",
+    "doris": "doris",
+    "cockroachdb": "cockroachdb",
+    "yugabytedb": "yugabytedb",
 }
 
 #: DBX ``db_type`` strings mapped onto our engine slugs.
@@ -117,7 +144,10 @@ DBX_TYPE_ALIASES: dict[str, str] = {
     "mariadb": "mysql",
     "postgres": "postgresql",
     "postgresql": "postgresql",
-    "cockroachdb": "postgresql",
+    "cockroachdb": "cockroachdb",
+    "cockroach": "cockroachdb",
+    "yugabytedb": "yugabytedb",
+    "yugabyte": "yugabytedb",
     "redshift": "postgresql",
     "sqlite": "sqlite",
     "duckdb": "duckdb",
@@ -128,6 +158,10 @@ DBX_TYPE_ALIASES: dict[str, str] = {
     "mongodb": "mongodb",
     "mongo": "mongodb",
     "redis": "redis",
+    "tidb": "tidb",
+    "starrocks": "starrocks",
+    "doris": "doris",
+    "qdrant": "qdrant",
 }
 
 #: Registry subkeys that are never connection entries.
