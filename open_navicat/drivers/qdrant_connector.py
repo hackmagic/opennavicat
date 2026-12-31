@@ -185,9 +185,7 @@ class QdrantConnector(BaseConnector):
             return []
         rows = result.get("collections", []) if isinstance(result, dict) else []
         names = [
-            str(item.get("name"))
-            for item in rows
-            if isinstance(item, dict) and item.get("name")
+            str(item.get("name")) for item in rows if isinstance(item, dict) and item.get("name")
         ]
         return sorted(names)
 
@@ -205,9 +203,7 @@ class QdrantConnector(BaseConnector):
         result = result if isinstance(result, dict) else {}
         params = (result.get("config") or {}).get("params") or {}
         vectors = params.get("vectors") or {}
-        columns = [
-            ColumnInfo(name="id", data_type="uuid", is_primary_key=True, ordinal_position=1)
-        ]
+        columns = [ColumnInfo(name="id", data_type="uuid", is_primary_key=True, ordinal_position=1)]
         if isinstance(vectors, dict) and "size" in vectors:
             columns.append(
                 ColumnInfo(
@@ -481,8 +477,7 @@ class QdrantConnector(BaseConnector):
             count = len(point_ids)
         else:
             conditions = [
-                {"key": str(key), "match": {"value": value}}
-                for key, value in (where or {}).items()
+                {"key": str(key), "match": {"value": value}} for key, value in (where or {}).items()
             ]
             if not conditions:
                 raise QueryExecutionError("Qdrant delete_row needs a WHERE clause")

@@ -44,9 +44,7 @@ class FakeClient:
 
 
 def make_connector(handler):
-    info = ConnectionInfo(
-        id="q1", name="test_qdrant", engine="qdrant", host="127.0.0.1", port=6333
-    )
+    info = ConnectionInfo(id="q1", name="test_qdrant", engine="qdrant", host="127.0.0.1", port=6333)
     conn = QdrantConnector(info)
     conn._client = FakeClient(handler)
     return conn
@@ -105,11 +103,7 @@ class TestQdrantConnector:
         def handler(method, path, payload):
             assert path.endswith("/points/query")
             assert payload["query"] == [0.1, 0.2]
-            return {
-                "result": {
-                    "points": [{"id": 3, "score": 0.9, "payload": {"title": "c"}}]
-                }
-            }
+            return {"result": {"points": [{"id": 3, "score": 0.9, "payload": {"title": "c"}}]}}
 
         conn = make_connector(handler)
         res = await conn.execute("SEARCH docs [0.1, 0.2] LIMIT 3")
@@ -118,9 +112,7 @@ class TestQdrantConnector:
         assert res.rows == [[0.9, 3, "c"]]
 
     async def test_execute_show_collections(self) -> None:
-        conn = make_connector(
-            lambda m, p, j: {"result": {"collections": [{"name": "docs"}]}}
-        )
+        conn = make_connector(lambda m, p, j: {"result": {"collections": [{"name": "docs"}]}})
         res = await conn.execute("SHOW COLLECTIONS")
         assert res.rows == [["docs"]]
 
@@ -226,9 +218,7 @@ class TestQdrantConnector:
                 pass
 
         monkeypatch.setattr(qdrant_mod.httpx, "AsyncClient", BoomClient)
-        info = ConnectionInfo(
-            id="q2", name="q", engine="qdrant", host="127.0.0.1", port=6333
-        )
+        info = ConnectionInfo(id="q2", name="q", engine="qdrant", host="127.0.0.1", port=6333)
         conn = QdrantConnector(info)
         assert await conn.connect() is False
         assert "refused" in str(conn._last_error)
